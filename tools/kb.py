@@ -428,6 +428,28 @@ def _data_summaries() -> list[tuple[str, str]]:
     return out
 
 
+def _is_data_record_summary_line(line: str) -> bool:
+    """Return whether a generated data-summary line represents a source row."""
+    return (line.startswith("- ")
+            and not line.startswith(("- meta:", "- …")))
+
+
+def _data_summary_index_fields(chunk: dict) -> tuple[str, str]:
+    """Separate record text from file-level summary metadata before indexing."""
+    lines = str(chunk.get("text") or "").splitlines()
+    record_lines = [line for line in lines if _is_data_record_summary_line(line)]
+    metadata_lines = []
+    for line in lines:
+        if _is_data_record_summary_line(line):
+            continue
+        value = line[2:] if line.startswith(("# ", "- ")) else line
+        if value.strip():
+            metadata_lines.append(value.strip())
+    if not metadata_lines and chunk.get("heading"):
+        metadata_lines.append(str(chunk["heading"]))
+    return "\n".join(record_lines), "\n".join(metadata_lines)
+
+
 def _corpus(*, allow_missing_articles: bool = False) -> list[tuple[Path, str]]:
     files: list[tuple[Path, str]] = []
     for rel in DOC_FILES:
@@ -550,8 +572,29 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
     if output.resolve() == DB_PATH.resolve():
         raise ValueError("building directly over the active KB is forbidden; use a staging path")
     building = output.with_name(output.name + ".building")
-    building.unlink(missing_ok=True)
+    for stale in (building, Path(str(building) + "-wal"), Path(str(building) + "-shm")):
+        stale.unlink(missing_ok=True)
     conn = sqlite3.connect(building)
+    try:
+        stats = _build_index(conn, output, quiet)
+        conn.close()
+        conn = None
+        os.replace(building, output)
+    except BaseException:
+        if conn is not None:
+            conn.close()
+        for partial in (building, Path(str(building) + "-wal"), Path(str(building) + "-shm")):
+            try:
+                partial.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+    if not quiet:
+        print(json.dumps(stats, ensure_ascii=False))
+    return stats
+
+
+def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) -> dict:
     conn.executescript(
         """CREATE TABLE chunks(
                id INTEGER PRIMARY KEY, path TEXT, start INTEGER, end INTEGER,
@@ -611,6 +654,9 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
             if len(norm) < 24 or norm in seen:
                 continue
             seen.add(norm)
+            record_text, metadata_text = _data_summary_index_fields(ch)
+            if not record_text.strip():
+                continue
             raw_path = KNOWLEDGE_DIR / rel
             try:
                 source_hash = hashlib.sha256(raw_path.read_bytes()).hexdigest()
@@ -618,7 +664,8 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
                 source_hash = ""
             data_meta = _metadata_for(raw_path, "knowledge/" + rel, source_hash, metadata)
             rows.append(("knowledge/" + ch["path"], ch["start"], ch["end"], "data",
-                         ch["heading"], ch["text"], json.dumps(data_meta, ensure_ascii=False), source_hash))
+                         metadata_text, record_text,
+                         json.dumps(data_meta, ensure_ascii=False), source_hash))
     if not rows:
         raise SystemExit("no corpus files found")
 
@@ -662,17 +709,14 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
         ("embedding_model", EMB_MODEL), ("embedding_dimensions", str(len(vecs[0]))),
         ("corpus_manifest_sha256", corpus_manifest), ("source_revision", revision),
         ("source_worktree_dirty", "1" if dirty else "0"),
+        ("data_record_text_version", "record-content-v1"),
     ])
     conn.commit()
     n = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
-    conn.close()
-    os.replace(building, output)
     stats = {"chunks": n, "files": len({r[0] for r in rows}),
              "data_tables": len(data_summaries), "output": str(output),
              "corpus_manifest_sha256": corpus_manifest, "source_revision": revision,
              "source_worktree_dirty": dirty}
-    if not quiet:
-        print(json.dumps(stats, ensure_ascii=False))
     return stats
 
 
@@ -760,6 +804,27 @@ def _scope_clause(kind: str | None, scope: str = "knowledge") -> tuple[str, tupl
     return where, tuple(args)
 
 
+def _fts_column_match_ids(conn: sqlite3.Connection, query: str,
+                          column: str, candidate_ids: set[int]) -> set[int]:
+    """Return candidate chunks with a lexical match in one FTS column."""
+    if column != "text" or not candidate_ids:
+        return set()
+    fq = _fts_query(query)
+    if not fq:
+        return set()
+    conn.execute("CREATE TEMP TABLE IF NOT EXISTS kb_match_candidate_ids (id INTEGER PRIMARY KEY)")
+    conn.execute("DELETE FROM kb_match_candidate_ids")
+    conn.executemany("INSERT INTO kb_match_candidate_ids(id) VALUES (?)",
+                     ((int(cid),) for cid in candidate_ids))
+    try:
+        return {int(row[0]) for row in conn.execute(
+            "SELECT fts.rowid FROM fts JOIN kb_match_candidate_ids c ON c.id=fts.rowid "
+            "WHERE fts MATCH ?", (f"{column} : ({fq})",))}
+    except sqlite3.Error:
+        # Failure to prove a content-column match must never authorize a ref.
+        return set()
+
+
 def _sparse(conn, query: str, candidates: int,
             allowed_ids: set[int] | None = None) -> list[tuple[int, float]]:
     """Run FTS ranking within the already-filtered corpus candidate set.
@@ -831,6 +896,10 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     if candidates is None:
         candidates = CANDIDATES
     conn = _open()
+    try:
+        index_features = dict(conn.execute("SELECT key,value FROM index_meta"))
+    except sqlite3.Error:
+        index_features = {}
     where, args = _scope_clause(kind, scope)
     columns = {row[1] for row in conn.execute("PRAGMA table_info(chunks)")}
     select_meta = ",meta_json,content_hash" if {"meta_json", "content_hash"} <= columns else ",NULL,NULL"
@@ -879,6 +948,13 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     if retrieval_mode in ("hybrid", "sparse"):
         sparse = _sparse(conn, query, candidates,
                          allowed_ids={r[0] for r in rows})
+    candidate_ids = {rows[i][0] for i in dense}
+    candidate_ids.update(cid for cid, _weight in sparse if cid in by_id)
+    data_candidate_ids = {cid for cid in candidate_ids if by_id[cid][4] == "data"}
+    record_content_match_ids = (
+        _fts_column_match_ids(conn, query, "text", data_candidate_ids)
+        if index_features.get("data_record_text_version") == "record-content-v1"
+        else set())
     conn.close()
     # RRF 的分数是「名次倒数」(1/(60+rank))，同分区分度必然只有百分之几 —— 报告里那串
     # 0.0159/0.0167 就是名次 60 前后的倒数，不是置信度。真要一个能读的数字，得看余弦：
@@ -914,10 +990,13 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
         out = []
         for cid in ordered:
             r = by_id[cid]
-            out.append({"path": r[1], "start": r[2], "end": r[3], "kind": r[4],
-                        "heading": r[5], "text": r[6], "score": round(scores[cid], 4),
-                        "sim": round(sim_by_id.get(cid, 0.0), 3),
-                        **_result_metadata(r)})
+            item = {"path": r[1], "start": r[2], "end": r[3], "kind": r[4],
+                    "heading": r[5], "text": r[6], "score": round(scores[cid], 4),
+                    "sim": round(sim_by_id.get(cid, 0.0), 3),
+                    **_result_metadata(r)}
+            if r[4] == "data":
+                item["record_content_match"] = cid in record_content_match_ids
+            out.append(item)
         return out
 
     # B：k 数文档而不是 chunk —— 同一 .md 的连号块合并成一条，正文裁到 1200 字符。
@@ -951,10 +1030,14 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
         if len(text) > 1200:
             text = text[:1200] + "…"
         top = by_id[lst[0][1]]
-        out.append({"path": path, "start": min(starts), "end": max(ends),
-                    "kind": top[4], "heading": top[5] or "", "text": text,
-                    "score": round(sc, 4), "sim": round(sim_by_id.get(lst[0][1], 0.0), 3),
-                    "n_chunks": len(parts), **_result_metadata(top)})
+        item = {"path": path, "start": min(starts), "end": max(ends),
+                "kind": top[4], "heading": top[5] or "", "text": text,
+                "score": round(sc, 4), "sim": round(sim_by_id.get(lst[0][1], 0.0), 3),
+                "n_chunks": len(parts), **_result_metadata(top)}
+        if top[4] == "data":
+            item["record_content_match"] = any(
+                cid in record_content_match_ids for _score, cid in lst[:3])
+        out.append(item)
     return out
 
 

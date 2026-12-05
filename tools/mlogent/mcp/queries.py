@@ -469,10 +469,67 @@ def evidence_scope(ref: str | None) -> str | None:
 def _selector_value(selector: str | None) -> str | None:
     if selector is None:
         return None
-    match = re.fullmatch(r"id=([A-Za-z0-9_.-]{1,128})", selector)
+    match = re.fullmatch(r"(?:id|name)=([A-Za-z0-9_.-]{1,128})", selector)
     if not match:
         raise ValueError("invalid_selector")
     return match.group(1)
+
+
+def _selector_records(data) -> list[dict]:
+    """Return JSON records using the same shapes supported by data summaries."""
+    if isinstance(data, list):
+        return [row for row in data if isinstance(row, dict)]
+    if not isinstance(data, dict):
+        return []
+    for key in ("records", "items", "entries", "rows", "data"):
+        if isinstance(data.get(key), list):
+            return [row for row in data[key] if isinstance(row, dict)]
+    if "id" in data or "name" in data:
+        return [data]
+    return [dict(value, id=key) for key, value in data.items()
+            if isinstance(value, dict)]
+
+
+def _data_summary_selector(hit: dict, path: str, raw: bytes) -> str | None:
+    """Map a single-record JSON summary chunk back to its source record."""
+    start, end = hit.get("start"), hit.get("end")
+    if type(start) is not int or type(end) is not int or start < 1 or end < start:
+        return None
+    try:
+        import kb
+        source_rel = path.removeprefix("knowledge/")
+        summary = next((text for rel, text in kb._data_summaries() if rel == source_rel), None)
+        if not isinstance(summary, str):
+            return None
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (ImportError, OSError, UnicodeError, ValueError):
+        return None
+    records = _selector_records(data)
+    lines = summary.splitlines()
+    chunk_lines = lines[start - 1:min(end, len(lines))]
+    # A chunk can contain several generated record summaries. FTS only proves
+    # that the chunk matched; it cannot prove which row matched. Refuse to
+    # point at one addressable row when another row in the same chunk could
+    # have been the retrieval target. The "?" placeholder is still counted.
+    record_lines = [line for line in chunk_lines
+                    if kb._is_data_record_summary_line(line)]
+    if len(record_lines) != 1:
+        return None
+    if hit.get("text") != "\n".join(record_lines):
+        return None
+    match = re.match(r"^-\s+([A-Za-z0-9_.-]{1,128})(?:\s|:)", record_lines[0])
+    if not match:
+        return None
+    value = match.group(1)
+    id_matches = [row for row in records if str(row.get("id")) == value]
+    if len(id_matches) == 1:
+        return "id=" + value
+    if id_matches:
+        return None
+    name_matches = [row for row in records if str(row.get("name")) == value]
+    if len(name_matches) == 1:
+        return "name=" + value
+    return None
 
 
 def _read_reference(args: dict) -> dict:
@@ -546,8 +603,9 @@ def _read_reference(args: dict) -> dict:
         if selector:
             wanted = _selector_value(selector)
             data = json.loads(source)
-            rows = data if isinstance(data, list) else [data]
-            matches = [row for row in rows if isinstance(row, dict) and str(row.get("id")) == wanted]
+            field = selector.split("=", 1)[0]
+            rows = _selector_records(data)
+            matches = [row for row in rows if str(row.get(field)) == wanted]
             if len(matches) != 1:
                 return {"schema": "mlog-kb-read/v1", "action": "read", "status": "error",
                         "error": {"code": "stale_evidence", "message": "Structured record no longer matches; run Search again."}}
@@ -620,10 +678,13 @@ def _compact_hit(hit: dict, *, scope: str, snapshot: dict, rank: int,
     start, end = hit.get("start"), hit.get("end")
     if type(start) is not int or type(end) is not int or start < 1 or end < start:
         start = end = None
+    trusted = None
     try:
         trusted = _trusted_path(path, scope=scope, allowed_paths=allowed_paths)
-        digest = hashlib.sha256(trusted.read_bytes()).hexdigest()
+        raw = trusted.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
     except (OSError, ValueError):
+        raw = None
         digest = None
     indexed_hash = hit.get("content_hash")
     if require_indexed_hash and (not isinstance(indexed_hash, str)
@@ -631,10 +692,22 @@ def _compact_hit(hit: dict, *, scope: str, snapshot: dict, rank: int,
         digest = None
     elif indexed_hash and digest != indexed_hash:
         digest = None
+    selector = None
+    if scope == "knowledge" and hit.get("kind") == "data":
+        # The indexer keeps file metadata in heading/path, apart from the
+        # record-only text column. A broad FTS hit on metadata must not be
+        # promoted into a citation for an unrelated JSON row.
+        selector = (_data_summary_selector(hit, path, raw)
+                    if raw is not None and hit.get("record_content_match") is True
+                    else None)
+        start = end = None
+        if selector is None:
+            digest = None
     evidence_ref = (_issue_reference(path=path, scope=scope, snapshot=snapshot,
                                      content_sha256=digest, start=start, end=end,
+                                     selector=selector,
                                      allowed_paths=allowed_paths, trusted_path=trusted)
-                    if digest else None)
+                    if digest and trusted is not None else None)
     excerpt = hit.get("text") or hit.get("snippet") or ""
     excerpt = " ".join(str(excerpt).split())
     if len(excerpt) > 120:
@@ -644,6 +717,7 @@ def _compact_hit(hit: dict, *, scope: str, snapshot: dict, rank: int,
             "document_id": hit.get("document_id"), "path": path,
             "line_range": ({"start": start, "end": end, "unit": "source_line"}
                            if start is not None else None),
+            "selector": selector,
             "content_sha256": digest, "game_version": game_version,
             "domain": hit.get("domain"), "status": hit.get("status"),
             "evidence_ref": evidence_ref,

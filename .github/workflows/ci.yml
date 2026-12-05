@@ -45,6 +45,9 @@ jobs:
       - name: MCP knowledge Search → Read C1
         run: python tests/kbruntime/run_mcp_knowledge_access_ci.py
 
+      - name: Knowledge index publisher integrity and recovery
+        run: python tests/kbruntime/test_kb_publisher_recovery.py
+
       - name: ModelScope distribution materials
         run: python tests/deploy/test_modelscope_distribution.py
 
