@@ -57,6 +57,12 @@ _CONTROLLED_TERMS = (
     ("相邻", ("adjacent",)),
     ("同队", ("same-team",)),
     ("热量", ("heat",)),
+    # Narrow bilingual bridges for reviewed Calibration misses. Keep these
+    # phrase-level and tied to the wording used by the active Knowledge corpus.
+    ("参数单位", ("seconds",)),
+    ("同步", ("clientdata",)),
+    ("其他玩家", ("clientdata",)),
+    ("撞碎", ("unitMoveBreakable", "smashed")),
 )
 
 

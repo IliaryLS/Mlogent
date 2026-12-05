@@ -36,9 +36,10 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                            ("evidence_ref", "path", "content_sha256") if key in evidence}
             read_result["status"] = "ok"
             if evidence.get("selector") is not None:
+                field, value = evidence["selector"].split("=", 1)
                 read_result.update({
                     "selector": evidence["selector"],
-                    "record": {"id": evidence["selector"].split("=", 1)[1], "value": "content"},
+                    "record": {field: value, "value": "content"},
                 })
             else:
                 line_range = evidence.get("line_range")
@@ -360,6 +361,33 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                 self.assertEqual(report["totals"]["readable_evidence_count"], 0)
                 self.assertTrue(any(failure["check"] == "evidence_payload"
                                     for failure in report["failures"]))
+
+    def test_structured_name_selector_is_validated_against_the_read_record(self):
+        evidence = {
+            "evidence_ref": "ev1_abcdefghijklmnopqrstuvwx",
+            "path": "knowledge/duo.json", "content_sha256": "c" * 64,
+            "selector": "name=wall", "line_range": None,
+        }
+        valid, _ = self._run_sparse_sample(evidence=evidence)
+        self.assertEqual(valid["failures"], [])
+        self.assertEqual(valid["rows"][0]["expected_evidence_coverage"], "covered")
+
+        invalid_records = (
+            {"name": "other", "value": "content"},
+            {"name": "wall", "value": "  "},
+            {"name": "wall"},
+        )
+        for record in invalid_records:
+            with self.subTest(record=record):
+                read = {"status": "ok", "evidence_ref": evidence["evidence_ref"],
+                        "path": evidence["path"], "content_sha256": evidence["content_sha256"],
+                        "selector": evidence["selector"], "record": record}
+                report, _ = self._run_sparse_sample(read, evidence=evidence)
+                self.assertEqual(report["rows"][0]["read_status"], "invalid_payload")
+                self.assertFalse(remote._read_matches_expected_reference(read, {
+                    "path": evidence["path"], "selector": evidence["selector"],
+                    "evidence_role": "direct_active_kb_support",
+                }))
 
     def test_search_payload_requires_selector_or_source_line_range(self):
         evidence = {

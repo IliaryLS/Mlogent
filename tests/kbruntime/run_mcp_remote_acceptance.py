@@ -170,7 +170,8 @@ def _has_nonempty_content(value) -> bool:
 def _search_payload_issue(evidence: dict) -> str | None:
     selector = evidence.get("selector")
     if selector is not None:
-        if not isinstance(selector, str) or re.fullmatch(r"id=([A-Za-z0-9_.-]{1,128})", selector) is None:
+        if (not isinstance(selector, str)
+                or re.fullmatch(r"(?:id|name)=([A-Za-z0-9_.-]{1,128})", selector) is None):
             return "Search evidence selector was invalid"
         if evidence.get("line_range") is not None:
             return "Search evidence mixed a selector with a physical line range"
@@ -183,15 +184,16 @@ def _search_payload_issue(evidence: dict) -> str | None:
 def _read_payload_issue(search_evidence: dict, read: dict) -> str | None:
     selector = search_evidence.get("selector")
     if selector is not None:
-        match = re.fullmatch(r"id=([A-Za-z0-9_.-]{1,128})", selector)
+        match = re.fullmatch(r"(id|name)=([A-Za-z0-9_.-]{1,128})", selector)
         if match is None or read.get("selector") != selector:
             return "Read selector did not match Search evidence"
         record = read.get("record")
         if not isinstance(record, dict) or not record:
             return "Read record was missing or empty"
-        if str(record.get("id")) != match.group(1):
-            return "Read record id did not match its selector"
-        content = {key: value for key, value in record.items() if key != "id"}
+        field, value = match.groups()
+        if str(record.get(field)) != value:
+            return "Read record field did not match its selector"
+        content = {key: value for key, value in record.items() if key != field}
         if not _has_nonempty_content(content):
             return "Read record had no non-empty content"
         return None
@@ -301,13 +303,14 @@ def _read_matches_expected_reference(read: dict, reference: dict) -> bool:
     if expected_selector is None:
         return True
 
-    match = re.fullmatch(r"id=([A-Za-z0-9_.-]{1,128})", expected_selector)
+    match = re.fullmatch(r"(id|name)=([A-Za-z0-9_.-]{1,128})", expected_selector)
     record = read.get("record")
     if match is None or not isinstance(record, dict) or not record:
         return False
-    if read.get("selector") != expected_selector or str(record.get("id")) != match.group(1):
+    field, value = match.groups()
+    if read.get("selector") != expected_selector or str(record.get(field)) != value:
         return False
-    return _has_nonempty_content({key: value for key, value in record.items() if key != "id"})
+    return _has_nonempty_content({key: value for key, value in record.items() if key != field})
 
 
 def _has_search_hit(result: dict) -> bool:
