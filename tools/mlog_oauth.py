@@ -21,6 +21,7 @@ import re
 import secrets
 import threading
 import time
+from contextlib import contextmanager
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 BASE = os.environ.get("MLOG_OAUTH_BASE", "https://mcp.iliary.life").rstrip("/")
@@ -33,11 +34,47 @@ CODE_TTL = 600
 ACCESS_TTL = 3600
 REFRESH_TTL = 30 * 86400
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 
 
 def _empty():
-    return {"clients": {}, "codes": {}, "tokens": {}, "refresh": {}}
+    return {"clients": {}, "codes": {}, "tokens": {}, "refresh": {}, "families": {}}
+
+
+@contextmanager
+def _store_lock():
+    """Serialize OAuth state changes across threads and worker processes."""
+    with _LOCK:
+        lock_path = STORE + ".lock"
+        os.makedirs(os.path.dirname(os.path.abspath(lock_path)), exist_ok=True)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            os.chmod(lock_path, 0o600)
+            if os.name == "nt":
+                import msvcrt
+                if os.fstat(fd).st_size == 0:
+                    os.write(fd, b"\0")
+                os.lseek(fd, 0, os.SEEK_SET)
+                while True:
+                    try:
+                        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.05)
+                try:
+                    yield
+                finally:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def _is_live(entry):
@@ -49,6 +86,24 @@ def _is_live(entry):
         return False
 
 
+def _client_active(data, client_id):
+    client = (data.get("clients") or {}).get(client_id)
+    return isinstance(client, dict) and client.get("disabled") is not True
+
+
+def _family_active(data, entry):
+    family_id = entry.get("family_id") if isinstance(entry, dict) else None
+    if not family_id:  # Backward compatibility for pre-family tokens.
+        return True
+    family = (data.get("families") or {}).get(family_id)
+    return (_is_live(family) and family.get("revoked") is not True
+            and family.get("client_id") == entry.get("client_id"))
+
+
+def _profile_available(profile):
+    return isinstance(profile, str) and ACL.profile_exists(profile)
+
+
 def _load_unlocked():
     try:
         with open(STORE, encoding="utf-8") as fh:
@@ -57,22 +112,23 @@ def _load_unlocked():
         return _empty()
     if not isinstance(data, dict):
         return _empty()
-    for key in ("clients", "codes", "tokens", "refresh"):
+    for key in ("clients", "codes", "tokens", "refresh", "families"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     return data
 
 
 def _load():
-    with _LOCK:
+    with _store_lock():
         return _load_unlocked()
 
 
 def _write_unlocked(data):
-    for bucket in ("codes", "tokens", "refresh"):
+    for bucket in ("codes", "tokens", "refresh", "families"):
         table = data.get(bucket) or {}
         for token, entry in list(table.items()):
-            if not _is_live(entry):
+            expiry = entry.get("exp") if isinstance(entry, dict) else None
+            if expiry is not None and not _is_live(entry):
                 table.pop(token, None)
     tmp = STORE + ".tmp"
     os.makedirs(os.path.dirname(STORE) or ".", exist_ok=True)
@@ -80,6 +136,8 @@ def _write_unlocked(data):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
         os.replace(tmp, STORE)
         os.chmod(STORE, 0o600)
     finally:
@@ -90,7 +148,7 @@ def _write_unlocked(data):
 
 
 def _save(data):
-    with _LOCK:
+    with _store_lock():
         _write_unlocked(data)
 
 
@@ -119,6 +177,8 @@ def as_metadata():
         "issuer": BASE,
         "authorization_endpoint": BASE + "/authorize",
         "token_endpoint": BASE + "/token",
+        "revocation_endpoint": BASE + "/revoke",
+        "revocation_endpoint_auth_methods_supported": ["none"],
         "registration_endpoint": BASE + "/register",
         "response_types_supported": ["code"],
         "grant_types_supported": ["authorization_code", "refresh_token"],
@@ -131,10 +191,13 @@ def as_metadata():
 
 def resolve(token):
     """The live token record (client_id, scope, profile, user) or None."""
-    if not ENABLED or not token:
+    if not token:
         return None
-    entry = (_load().get("tokens") or {}).get(token)
-    if _is_live(entry):
+    data = _load()
+    entry = (data.get("tokens") or {}).get(token)
+    if (_is_live(entry) and _client_active(data, entry.get("client_id"))
+            and _family_active(data, entry)
+            and _profile_available(entry.get("profile"))):
         return entry
     return None
 
@@ -198,9 +261,10 @@ def _register(body):
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
         "token_endpoint_auth_method": "none",
+        "disabled": False,
         "issued_at": int(time.time()),
     }
-    with _LOCK:
+    with _store_lock():
         data = _load_unlocked()
         data["clients"][client_id] = client
         _write_unlocked(data)
@@ -248,7 +312,7 @@ def _authorize_get(query, headers=None):
     data = _load()
     client_id = query.get("client_id") or ""
     client = data["clients"].get(client_id)
-    if not client:
+    if not client or not _client_active(data, client_id):
         return _text(400, "unknown client_id")
     redirect_uri = query.get("redirect_uri") or ""
     if redirect_uri not in client["redirect_uris"]:
@@ -273,8 +337,9 @@ def _authorize_get(query, headers=None):
 def _authorize_post(body, headers=None):
     form = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
     data = _load()
-    client = data["clients"].get(form.get("client_id") or "")
-    if not client:
+    client_id = form.get("client_id") or ""
+    client = data["clients"].get(client_id)
+    if not client or not _client_active(data, client_id):
         return _text(400, "unknown client_id")
     if (form.get("redirect_uri") or "") not in client["redirect_uris"]:
         return _text(400, "redirect_uri is not registered for this client")
@@ -287,11 +352,16 @@ def _authorize_post(body, headers=None):
         form.pop("login_ticket", None)
         form.pop("login_identity", None)
         return _page("登录凭据无效或已过期，请重新登录。", form, status=401)
+    if not isinstance(who, dict) or not _profile_available(who.get("profile")):
+        form.pop("login_ticket", None)
+        form.pop("login_identity", None)
+        return _page("当前账号的权限档未配置，暂时无法授权。", form, status=503)
     code = secrets.token_urlsafe(32)
-    with _LOCK:
+    with _store_lock():
         data = _load_unlocked()
         client = data["clients"].get(form["client_id"])
-        if not client or form["redirect_uri"] not in client["redirect_uris"]:
+        if (not client or not _client_active(data, form["client_id"])
+                or form["redirect_uri"] not in client["redirect_uris"]):
             return _text(400, "unknown client_id or redirect_uri")
         data["codes"][code] = {
             "client_id": form["client_id"],
@@ -310,13 +380,35 @@ def _authorize_post(body, headers=None):
     return _text(302, "", extra={"Location": location})
 
 
-def _issue(data, client_id, scope, profile="runner", user=""):
+def _new_family(data, client_id, scope, profile, user):
+    family_id = secrets.token_urlsafe(24)
+    data["families"][family_id] = {
+        "client_id": client_id,
+        "scope": scope,
+        "profile": profile,
+        "user": user,
+        "revoked": False,
+        "exp": time.time() + REFRESH_TTL,
+    }
+    return family_id
+
+
+def _issue(data, client_id, scope, profile="runner", user="", family_id=None):
     access = "mlog_at_" + secrets.token_urlsafe(32)
     refresh = "mlog_rt_" + secrets.token_urlsafe(32)
+    if family_id is None:
+        family_id = _new_family(data, client_id, scope, profile, user)
+    else:
+        family = data["families"].get(family_id)
+        if not isinstance(family, dict) or family.get("revoked") is True:
+            raise ValueError("Cannot issue tokens for an inactive grant family")
+        family["exp"] = time.time() + REFRESH_TTL
     data["tokens"][access] = {"client_id": client_id, "scope": scope, "profile": profile,
-                              "user": user, "exp": time.time() + ACCESS_TTL}
+                              "user": user, "family_id": family_id,
+                              "exp": time.time() + ACCESS_TTL}
     data["refresh"][refresh] = {"client_id": client_id, "scope": scope, "profile": profile,
-                                "user": user, "exp": time.time() + REFRESH_TTL}
+                                "user": user, "family_id": family_id,
+                                "exp": time.time() + REFRESH_TTL}
     return {
         "access_token": access,
         "token_type": "Bearer",
@@ -326,19 +418,94 @@ def _issue(data, client_id, scope, profile="runner", user=""):
     }
 
 
+def _revoke_family(data, family_id):
+    family = (data.get("families") or {}).get(family_id)
+    if isinstance(family, dict):
+        family["revoked"] = True
+    for bucket in ("tokens", "refresh"):
+        table = data.get(bucket) or {}
+        for token, entry in list(table.items()):
+            if isinstance(entry, dict) and entry.get("family_id") == family_id:
+                table.pop(token, None)
+
+
+def _revoke_legacy_grant(data, entry):
+    """Revoke legacy tokens lacking family IDs without crossing client/user boundaries."""
+    keys = ("client_id", "user", "scope", "profile")
+    identity = tuple(entry.get(key) for key in keys)
+    for bucket in ("tokens", "refresh"):
+        table = data.get(bucket) or {}
+        for token, candidate in list(table.items()):
+            if (isinstance(candidate, dict) and not candidate.get("family_id")
+                    and tuple(candidate.get(key) for key in keys) == identity):
+                table.pop(token, None)
+
+
+def disable_client(client_id):
+    """Disable one registered public client and revoke all of its OAuth state.
+
+    This is an administrative library operation; it is intentionally not
+    exposed as an unauthenticated HTTP endpoint.
+    """
+    if not isinstance(client_id, str) or not client_id:
+        return False
+    with _store_lock():
+        data = _load_unlocked()
+        client = data["clients"].get(client_id)
+        if not isinstance(client, dict):
+            return False
+        client["disabled"] = True
+        for family_id, family in list(data["families"].items()):
+            if isinstance(family, dict) and family.get("client_id") == client_id:
+                _revoke_family(data, family_id)
+        for bucket in ("codes", "tokens", "refresh"):
+            table = data.get(bucket) or {}
+            for token, entry in list(table.items()):
+                if isinstance(entry, dict) and entry.get("client_id") == client_id:
+                    table.pop(token, None)
+        _write_unlocked(data)
+    return True
+
+
+def _revoke(body):
+    form = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
+    token = (form.get("token") or "").strip()
+    if not token:
+        return _json(400, {"error": "invalid_request"})
+    hint = form.get("token_type_hint") or ""
+    buckets = ("refresh", "tokens") if hint == "refresh_token" else ("tokens", "refresh")
+    with _store_lock():
+        data = _load_unlocked()
+        bucket = next((name for name in buckets if token in data.get(name, {})), None)
+        entry = data.get(bucket, {}).get(token) if bucket else None
+        if (not isinstance(entry, dict)
+                or not form.get("client_id")
+                or entry.get("client_id") != form["client_id"]):
+            return _json(200, {})
+        family_id = entry.get("family_id")
+        if family_id:
+            _revoke_family(data, family_id)
+        else:
+            _revoke_legacy_grant(data, entry)
+        _write_unlocked(data)
+    return _json(200, {})
+
+
 def _token(body):
     form = {k: v[0] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
     grant = form.get("grant_type") or ""
     if grant not in {"authorization_code", "refresh_token"}:
         return _json(400, {"error": "unsupported_grant_type"})
-    with _LOCK:
+    with _store_lock():
         data = _load_unlocked()
         if grant == "authorization_code":
             code = form.get("code") or ""
             entry = data["codes"].get(code)
             if not _is_live(entry):
                 return _json(400, {"error": "invalid_grant"})
-            if entry.get("client_id") != form.get("client_id"):
+            if (entry.get("client_id") != form.get("client_id")
+                    or not _client_active(data, entry.get("client_id"))
+                    or not _profile_available(entry.get("profile") or "runner")):
                 return _json(400, {"error": "invalid_grant"})
             if form.get("redirect_uri") != entry.get("redirect_uri"):
                 return _json(400, {"error": "invalid_grant"})
@@ -353,13 +520,39 @@ def _token(body):
 
         refresh = form.get("refresh_token") or ""
         entry = data["refresh"].get(refresh)
-        if not _is_live(entry):
+        if not isinstance(entry, dict):
             return _json(400, {"error": "invalid_grant"})
-        if form.get("client_id") and entry.get("client_id") != form["client_id"]:
+        if entry.get("client_id") != form.get("client_id"):
             return _json(400, {"error": "invalid_grant"})
-        data["refresh"].pop(refresh, None)
+        if entry.get("used") is True:
+            if entry.get("family_id"):
+                _revoke_family(data, entry["family_id"])
+            else:
+                _revoke_legacy_grant(data, entry)
+            _write_unlocked(data)
+            return _json(400, {"error": "invalid_grant"})
+        if (not _is_live(entry) or not _client_active(data, entry.get("client_id"))
+                or not _family_active(data, entry)
+                or not _profile_available(entry.get("profile") or "runner")):
+            return _json(400, {"error": "invalid_grant"})
+        family_id = entry.get("family_id")
+        if not family_id:
+            # Old stores did not track grant families. Attach legacy access and
+            # refresh records for this same client/user grant before rotation.
+            family_id = _new_family(data, entry["client_id"], entry.get("scope") or "mcp",
+                                    entry.get("profile") or "runner", entry.get("user") or "")
+            keys = ("client_id", "user", "scope", "profile")
+            identity = tuple(entry.get(key) for key in keys)
+            for table_name in ("tokens", "refresh"):
+                for candidate in data[table_name].values():
+                    if (isinstance(candidate, dict) and not candidate.get("family_id")
+                            and tuple(candidate.get(key) for key in keys) == identity):
+                        candidate["family_id"] = family_id
+        entry["family_id"] = family_id
+        entry["used"] = True
         payload = _issue(data, entry["client_id"], entry.get("scope") or "mcp",
-                         entry.get("profile") or "runner", entry.get("user") or "")
+                         entry.get("profile") or "runner", entry.get("user") or "",
+                         family_id=family_id)
         _write_unlocked(data)
         return _json(200, payload)
 
@@ -388,4 +581,8 @@ def route(method, path, query, headers, body):
         return _text(405, "method not allowed", extra={"Allow": "GET, POST"})
     if path == "/token" and method == "POST":
         return _token(body)
+    if path == "/revoke" and method == "POST":
+        return _revoke(body)
+    if path == "/revoke":
+        return _text(405, "method not allowed", extra={"Allow": "POST"})
     return None

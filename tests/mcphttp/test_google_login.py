@@ -82,6 +82,11 @@ class GoogleLogin(unittest.TestCase):
         self.assertEqual(query["code_challenge_method"], ["S256"])
         self.assertNotIn("NEVER-LEAK", r[3]["Location"])
 
+    def test_login_copy_does_not_claim_a_fixed_profile(self):
+        markup = google.login_markup(self.fields)
+        self.assertIn("Google 登录配置的权限档决定", markup)
+        self.assertNotIn("reader", markup)
+
     def test_callback_rejects_wrong_browser_and_replay(self):
         self.start()
         with patch.object(google, "_json_request") as request:

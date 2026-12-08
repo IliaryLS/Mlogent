@@ -114,7 +114,23 @@ OAuth 登录口令通过 `users` 表匹配，环境变量中的 `MLOG_OAUTH_PASS
 `MLOG_OAUTH_BASE` 指定发布的 issuer URL，`MLOG_OAUTH_STORE` 指定持久化状态文件；默认写入
 仓库 `out/oauth_state.json`，文件权限为 `0600`。备份和迁移时保留该文件与 `out/` 数据。
 
-`MLOG_USERS_FILE`、`MLOG_OAUTH_BASE`、`MLOG_OAUTH_STORE` 和 `MLOG_OAUTH_PASSWORD` 都应配置在
+`/revoke` 实现 RFC 7009 撤销端点；公开客户端需提交自己的 `client_id`。撤销一个 access
+或 refresh token 会撤销它所属的 grant family。Refresh Token 轮换后重放旧令牌会撤销整个
+family，包括该 family 已签发的 access token。GitHub 登录默认使用 `reader` 档；设置
+`MLOG_GITHUB_PROFILE` 可指定 `MLOG_USERS_FILE` 中已定义的精确权限档。配置为空、拼错或
+不存在时 GitHub 登录失败关闭，不会静默切换到其他档位。
+
+停用动态客户端只能由管理员在服务器本地执行；命令会停用客户端并撤销它的授权码和令牌：
+
+```bash
+MLOG_OAUTH_STORE=/var/lib/mlogent/oauth_state.json \
+  python tools/mlog_oauth_admin.py disable-client CLIENT_ID
+```
+
+请以 MCP 服务账号运行，并将 `MLOG_OAUTH_STORE` 指向服务实际使用的状态文件。该操作没有
+对应的匿名 HTTP 管理接口。
+
+`MLOG_USERS_FILE`、`MLOG_GITHUB_PROFILE`、`MLOG_OAUTH_BASE`、`MLOG_OAUTH_STORE` 和 `MLOG_OAUTH_PASSWORD` 都应配置在
 服务环境文件中，不要写入仓库。`/health` 的 `tools` 数量只统计 `mlog_mcp` 工具，完整权限过滤
 结果以 MCP `tools/list` 为准。
 

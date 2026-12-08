@@ -54,6 +54,9 @@ jobs:
       - name: Remote MCP C2 runner unit tests
         run: python tests/kbruntime/test_mcp_remote_acceptance.py
 
+      - name: OAuth lifecycle and profile mapping
+        run: python tests/mcphttp/test_oauth_lifecycle.py
+
       - name: Chinese-English retrieval terminology
         run: python tests/cjken/run_cjken_tests.py
 
