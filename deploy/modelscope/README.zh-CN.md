@@ -1,61 +1,91 @@
-# ModelScope MCP 分发草案
+# Mlogent MCP 服务（第三方分发说明）
 
-## 状态
+Mlogent 是面向 **Mindustry（v160+）逻辑开发（`mlog` / Mindcode）与自动化工程** 的 Model Context Protocol（MCP）工具服务。通过标准 MCP 接口，Agent 与开发者可以直接检索权威游戏与逻辑知识库、执行静态语法与数值流诊断、生成或编译逻辑代码、在无头仿真环境中验证行为，并在明确授权的前提下与 Mindustry 世界会话交互。
 
-本目录整理的是平台无关的候选资料，**不是已验证可直接提交的 ModelScope 原生配置包**。2026-12-04，本地 Agent 以只读方式核对了官方创建文档、当前登录态下的创建表单，以及一个现有 Hosted 服务详情页。
+- **源码仓库**：`https://github.com/IliaryLS/Mlogent`
+- **远程 Streamable HTTP 端点**：`https://mcp.iliary.life/mcp`
+- **认证协议**：OAuth 2.1 Authorization Code + PKCE（`S256`）、RFC 7591 动态客户端注册、Refresh Token 轮换与 RFC 7009 令牌撤销（`/revoke`）
+- **默认第三方权限档**：`reader`（仅开放只读知识与数据检索，高权限开发与世界交互工具默认隔离）
 
-当前创建表单显示 GitHub 仓库、英文名称、中文名称、Owner、Visibility 和 Hosting type 字段。可见性只有 **Public**，没有观察到私有草稿选项。本轮没有提交表单，也没有创建草稿、服务或付费实例。现有 Hosted 服务详情页显示 Remote 和 Stdio 连接页签，其中 Remote 的传输类型标注为 Streamable HTTP。具体观察记录见 `verification.json`。
+---
 
-现在需要区分平台路径与 Mlogent 的实际集成状态：
+## 核心能力与工具目录（8 个聚合工具）
 
-- **Remote：** ModelScope 文档和 UI 均展示 Streamable HTTP 路径，但尚未测试 Mlogent Endpoint 是否被接受，也没有完成 OAuth/MCP 全链路验证。继续保留为未提交的候选方案。
-- **Hosted：** 平台提供 Hosted 部署选项，但没有证据证明 Hosted adapter 能保留每位 Mlogent 用户的 OAuth subject、profile、ACL 和配额。继续 **BLOCKED**，不得使用维护者共享凭据。
-- **Stdio：** 平台文档和 UI 均展示 STDIO 路径，但 Mlogent 尚未完成打包、提交或通过 ModelScope 运行。
+为降低模型调用决策成本并保持清晰的权限边界，Mlogent 将能力收敛为 **8 个核心 MCP 工具**（同时在 `tools/call` 服务端保留旧版细分工具名的向后兼容路由）：
 
-官方仓库 `modelscope/modelscope-mcp-server` 链接到了 MCP Plaza 项目页，并记录该服务器自身的传输方式，但其 GitHub 描述已标记为 deprecated。它没有定义当前第三方发布表单或逐用户 OAuth 委托契约。官方 `modelscope/mcp-central` 仓库描述的是 MCP 服务集合，也不是发布表单或认证契约。来源与证据均记录在 `verification.json`。
+| 工具名称 | 主要参数 / 子动作 (`kind` / `action` / `target`) | 功能说明 | 默认最低权限档 |
+| :--- | :--- | :--- | :--- |
+| **`mlog_kb`** | `kind`: `search` \| `read` \| `data` \| `source` \| `context` \| `artifact` *(含 `code` 需额外授权)* | 检索 Mindustry v160 专题文档、方块/单位/炮塔/状态/规则结构化数据表、源码锚点与证据片段 | `reader`（公共默认） |
+| **`mlog_analyze`** | `mode`: `check` \| `ir` \| `values` \| `full` | 对 `.mlog` 或 `.msch` 内处理器执行静态规则检查、控制流 IR 导出与常量/域传播分析 | `developer` |
+| **`mlog_code`** | `action`: `generate` \| `modify` \| `compile` | 基于模板/规范生成 `mlog`、对现有代码做结构化补丁，或将 Mindcode（`.mnd`）编译为 `mlog` | `developer` |
+| **`mlog_sim`** | `mode`: `simulate` \| `validate` | 运行确定性无头 Mindustry v160 仿真，输出处理器状态、指令轨迹与场景断言结果 | `developer` |
+| **`mlog_schem`** | `action`: `decode` \| `encode` \| `inspect` | 解析 `.msch` 蓝图（Base64/文件）中的方块、连线与逻辑代码，或将布局编码为已校验蓝图 | `developer` |
+| **`mlog_sig_submit`** | `signature`, `evidence`, `version`, `notes` | 提交新发现的指令行为或运行时特征签名以供审阅 | `contributor` |
+| **`mlog_world_read`** | `target`: `status` \| `processors` \| `blocks` \| `units` \| `maps` | 只读查询已连接 Mindustry 世界会话的连接状态、处理器代码/变量、建筑与单位信息 | `world_reader` |
+| **`mlog_world_write`** | `action`: `patch_logic` \| `deploy_schem` \| `exec_cmd` \| `rollback` | 在显式授权下修改世界处理器逻辑（自动保存快照修订）、放置蓝图或执行白名单指令 | `world_admin` |
 
-## 已准备资料
+> **权限与可见性说明（Fail-Closed）**：公共第三方 OAuth 登录默认映射至 `reader` 权限档（且 `repo_code=false`）。在此权限档下，`tools/list` 仅暴露 `mlog_kb`（且不包含 `kind="code"`），其余 7 个工具及未授权子动作在服务端 `tools/call` 入口处直接拒绝。如需 `developer` 或世界交互权限，需由服务维护者显式配置对应账户 profile。
 
-`service-metadata.json` 保存中英文简介、现有项目图标与 GitHub 地址、公开 MCP Endpoint、OAuth discovery 地址以及 Reader 工具目录。该 JSON 使用仓库自有的草案格式，**不代表 ModelScope 已公开或接受这一字段格式**。
+---
 
-建议分类 `Developer Tools` / `开发者工具` 和 tags 仅是内容候选；已核对的创建表单没有显示分类或 tag 字段。仓库采用 MIT 许可（`LICENSE`）。图标使用选定的 Mindustry world-processor 图片，上游美术资源仍遵循其上游条款。
+## 典型工作流
 
-`remote-connection.json` 是 Mlogent 已有文档所用的通用远程 MCP 客户端配置，不含 Bearer Token 或 ModelScope 凭据。兼容的客户端应通过 Mlogent 的 OAuth 2.1 授权码流程、PKCE S256 和动态客户端注册取得用户自己的访问令牌。ModelScope 平台账号（若平台要求登录）与 Mlogent 上游用户授权是两套不同身份。
+1. **规范与数值核验（`mlog_kb`）**：先用 `kind="search"` 或 `kind="data"` 查询指令语义、方块/炮塔精确属性及版本限制，获取可溯源的 `evidence_ref`，再通过 `kind="read"` 按行读取原文证据。
+2. **编写、编译与静态检查（`mlog_code` + `mlog_analyze`）**：使用 `mlog_code` 生成或编译 Mindcode / `mlog`，并通过 `mlog_analyze` 检查指令上限、死循环风险与类型/常量错误。
+3. **无头仿真验证（`mlog_sim`）**：在连接真实游戏世界前，使用 `mlog_sim` 挂载虚拟方块与连线运行指定 tick，验证输出变量与副作用断言。
+4. **蓝图打包与世界部署（`mlog_schem` + `mlog_world_*`）**：将验证通过的代码打包为 `.msch`，或在获得世界写入授权后通过 `mlog_world_write` 写入并保留可回滚修订。
 
-## 安装与连接
+---
 
-Remote 配置目前只是客户端级候选示例，不是已确认可由 ModelScope 导入的文件。不要通过只有 Public 可见性的创建表单提交它。只有在出现经明确授权的非公开测试路径后，才继续验证 Endpoint 连接和 Mlogent 逐用户 OAuth 流程。
+## 远程客户端接入（Streamable HTTP + OAuth 2.1）
 
-从仓库克隆进行本地开发时，可运行 `python tools/mlog_mcp.py` 启动 stdio 服务，并按主 README 中的本地 MCP 客户端格式配置。Local stdio 不使用公开服务的 OAuth 或远程 ACL 边界，不能用来替代远程分发入口。
+### 1. 端点与元数据发现
 
-- MCP Endpoint：<https://mcp.iliary.life/mcp>
-- OAuth issuer：<https://mcp.iliary.life>
-- Protected Resource 元数据：<https://mcp.iliary.life/.well-known/oauth-protected-resource>
-- Authorization Server 元数据：<https://mcp.iliary.life/.well-known/oauth-authorization-server>
+支持 MCP `Streamable HTTP` 与标准 MCP OAuth 发现机制的客户端（如 Claude Code、Cursor、兼容 MCP SDK v2 的客户端）只需配置远程 URL，客户端会自动通过以下端点完成发现与授权：
 
-Remote 对 Mlogent 仍然**未验证**。只有 Endpoint 被接受，并且 OAuth discovery、授权、Token/refresh、MCP initialize、tools/list 与只读 tools/call 全部通过端到端测试后，才能称为集成完成。若平台要求维护者 Token 或共享服务身份，不得使用该模式。
+- **MCP Endpoint**：`https://mcp.iliary.life/mcp`
+- **Protected Resource Metadata**：`https://mcp.iliary.life/.well-known/oauth-protected-resource`
+- **Authorization Server Metadata**：`https://mcp.iliary.life/.well-known/oauth-authorization-server`
 
-## Hosted 决策
+### 2. 客户端配置示例（不含任何凭据）
 
-**Hosted adapter：因逐用户 OAuth 委托契约尚未得到验证而 BLOCKED。** Mlogent HTTP 服务会将每个 OAuth access token 映射到对应用户及 ACL profile。全局 ModelScope 凭据或维护者 Token 会合并这些身份，并绕过 Mlogent 对不同用户实施的 ACL 与配额。本目录不包含 Hosted adapter 或共享凭据。
+```json
+{
+  "mcpServers": {
+    "mlogent": {
+      "type": "streamable-http",
+      "url": "https://mcp.iliary.life/mcp"
+    }
+  }
+}
+```
 
-## Playground 源码阻塞
+### 3. OAuth 2.1 + PKCE 授权与令牌生命周期
 
-现有网站地址为 <https://mcp.iliary.life/>。Mlogent 项目源码仓库已明确为 <https://github.com/IliaryLS/Mlogent>。尚未确认的仅是线上 `/www/wwwroot/mlogent-site` 通用首页部署产物，究竟由该仓库中的哪个目录/构建目标生成，还是由其他位置单独维护。部署目录本身不是 Git checkout，不能直接反推出源码路径；目前检查的本地工作区以及 `IliaryLS/Mlogent`、`IliaryLS/Mlogent-Ops` 仓库中，尚未定位到权威的通用首页前端路径。
+- **授权流程**：客户端通过动态客户端注册（或预配置 `client_id`）发起带 `code_challenge_method=S256` 的授权请求；用户在 Mlogent 同意页完成身份验证（支持 GitHub / Google / 账号授权）后，客户端换取 `access_token` 与 `refresh_token`。
+- **身份边界**：ModelScope 平台登录态或平台 Token **不等同于** Mlogent 用户身份；所有 MCP 请求均依据 Mlogent 签发的 OAuth Token 所绑定的服务端 profile 执行 ACL 校验。
+- **刷新与撤销**：`refresh_token` 采用单次轮换机制（重放已轮换令牌会触发整条令牌族吊销）；客户端或用户可调用 RFC 7009 `/revoke` 端点立即吊销当前令牌族，维护者亦可通过本地管理命令停用特定动态客户端。
 
-Mlogent 当前 checkout 有 OAuth/MCP 后端（`tools/mlog_oauth.py`、`tools/mlog_mcp_http_profiles.py`）和 MCP Apps 页面 `tools/mlogent/mcp/ui/`（`dashboard.html`、`signature.html`、`style.css`、`app.js`）。`apps.py` 将这些页面注册为 `ui://` 资源；`app.js` 通过 `parent.postMessage` 和 `ui/initialize` 与 MCP 客户端宿主通信。它们是 MCP Apps，不是通用网站页面源码，不能伪装成浏览器 Playground。OAuth 同意页由 `tools/mlog_oauth.py` 动态生成，也不是网站首页。找到权威首页源码路径前，无法安全地集成通用 Playground。本草案不会新建第二个网站，也不重复实现 MCP Apps。
+---
 
-## 后续步骤
+## 本地 Stdio 模式（仅限本地源码开发）
 
-1. 在出现非公开测试路径并获得明确授权前，Remote 候选配置保持未提交。
-2. 先验证 ModelScope 是否接受 Mlogent Endpoint，并完成逐用户 OAuth/MCP 全链路测试，再将 Remote 标记为集成通过。
-3. 除非有文档和测试证明逐用户身份委托能保留 Mlogent ACL 与配额，否则 Hosted 始终保持 BLOCKED。
-4. 只有仍然需要 Stdio 分发时，才继续构建并运行 Mlogent STDIO 包；平台支持不等于服务验证通过。
-5. 在已确认的 Mlogent 项目仓库中定位通用首页源码路径/构建目标（或确认它是否单独维护）后再实现 Playground，不得用 MCP Apps 或 OAuth 同意页替代。
-6. 未经单独明确授权，不公开发布、不创建付费 Hosted 实例，也不修改生产服务。
+若从 GitHub 克隆仓库在本地运行，可使用 stdio 传输启动（此模式不经过远程 OAuth 网关与 hosted ACL 边界，仅用于本地开发与自测）：
 
-## 连接与权限说明
+```json
+{
+  "mcpServers": {
+    "mlogent-local": {
+      "command": "python",
+      "args": ["tools/mlog_mcp.py"]
+    }
+  }
+}
+```
 
-- 优先使用支持 MCP OAuth discovery 并能打开 Mlogent 登录/授权页的 ModelScope Remote 客户端。不要要求用户把长期 Bearer Token 粘贴进 Playground 或发布表单。
-- Metadata 中的 Reader 工具目录只是快照；运行时 `tools/list` 和 Mlogent access token 对应的 profile 才是权威结果。隐藏工具不是安全边界，服务端对每次调用仍会执行 ACL、限流和资源调度。
-- ModelScope 自身服务使用的账号与 Token 不会授权访问 Mlogent。
+---
+
+## 许可证与分发状态
+
+- **开源协议**：MIT License（见仓库根目录 `LICENSE`）
+- **当前分发状态**：本目录文件为 ModelScope MCP 广场第三方分发候选资料（跟踪于 `IliaryLS/Mlogent` Issue #12 / #15 / #16 / #17 / #27）；最终公开上架前须在维护者授权下完成平台字段与端到端兼容核验。

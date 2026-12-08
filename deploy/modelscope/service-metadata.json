@@ -1,108 +1,118 @@
 {
-  "schema": "mlogent-modelscope-draft/v1",
-  "platform_field_mapping": "unverified",
-  "name": "mlogent-mindustry-mcp",
-  "display_name": {
-    "en": "Mlogent — Mindustry Logic and Blueprint Tools",
-    "zh-CN": "Mlogent — Mindustry 逻辑与蓝图工具"
-  },
-  "category_candidate": {
-    "en": "Developer Tools",
-    "zh-CN": "开发者工具"
-  },
-  "tags_candidate": [
-    "Mindustry",
-    "MCP",
-    "Logic",
-    "Blueprints",
-    "Knowledge Base"
+  "schema_status": "candidate_pending_platform_form_verification",
+  "tracking_issues": [
+    "https://github.com/IliaryLS/Mlogent/issues/12",
+    "https://github.com/IliaryLS/Mlogent/issues/15",
+    "https://github.com/IliaryLS/Mlogent/issues/16",
+    "https://github.com/IliaryLS/Mlogent/issues/17",
+    "https://github.com/IliaryLS/Mlogent/issues/27"
   ],
-  "description": {
-    "en": "Analyze, inspect, simulate, and edit Mindustry logic and blueprints. Search the versioned Mindustry knowledge base. Available tools depend on the user's Mlogent OAuth profile and the hosted runtime.",
-    "zh-CN": "分析、检查、模拟和编辑 Mindustry 逻辑与蓝图，并查询版本化的 Mindustry 知识库。可用工具取决于用户的 Mlogent OAuth 权限档和服务端运行时。"
+  "repository": {
+    "owner": "IliaryLS",
+    "name": "Mlogent",
+    "full_name": "IliaryLS/Mlogent",
+    "url": "https://github.com/IliaryLS/Mlogent",
+    "license": "MIT"
   },
-  "repository": "https://github.com/IliaryLS/Mlogent",
-  "homepage": "https://mcp.iliary.life/",
-  "icon": "https://raw.githubusercontent.com/IliaryLS/Mlogent/main/docs/assets/mlogent-icon.png",
-  "license": {
-    "spdx_id": "MIT",
-    "file": "LICENSE"
+  "listing": {
+    "name_en": "Mlogent",
+    "name_zh": "Mlogent Mindustry 逻辑智能体工具链",
+    "summary_en": "Agent-oriented MCP server for Mindustry v160+ mlog and Mindcode knowledge retrieval, static analysis, compilation, headless simulation, and authorized world interaction.",
+    "summary_zh": "面向 Mindustry v160+ 的逻辑开发（mlog / Mindcode）MCP 服务，提供权威知识与实体数据检索、静态诊断、编译、无头仿真与经授权的世界交互。",
+    "tags": [
+      "mindustry",
+      "mlog",
+      "mindcode",
+      "game-dev",
+      "static-analysis",
+      "simulation",
+      "knowledge-base"
+    ],
+    "visibility": "public_after_maintainer_approval",
+    "hosting_type": "remote_streamable_http"
   },
-  "remote_candidate": {
-    "transport": "streamable-http",
+  "transport": {
+    "protocol": "mcp",
+    "mode": "streamable-http",
     "endpoint": "https://mcp.iliary.life/mcp",
-    "oauth_issuer": "https://mcp.iliary.life",
-    "oauth_resource_metadata": "https://mcp.iliary.life/.well-known/oauth-protected-resource",
-    "oauth_authorization_server_metadata": "https://mcp.iliary.life/.well-known/oauth-authorization-server",
-    "authorization_flow": "authorization_code",
-    "client_registration": "dynamic",
-    "pkce_method": "S256",
-    "static_bearer_token": false,
-    "platform_support_verified": false
-  },
-  "hosted": {
-    "status": "BLOCKED",
-    "reason": "No verified contract for preserving each upstream Mlogent OAuth user's identity, ACL profile, and quota through a ModelScope-hosted adapter."
-  },
-  "reader_tool_catalog_snapshot": [
-    "mlog_doctor",
-    "mlog_check",
-    "mlog_ir",
-    "mlog_values",
-    "mlog_fidelity",
-    "mlog_kb",
-    "mlog_fetch"
-  ],
-  "tool_capabilities": [
-    {
-      "name": "mlog_doctor",
-      "summary": {
-        "en": "Check the MCP server and optional local runtime readiness.",
-        "zh-CN": "检查 MCP 服务及可选本地运行时是否就绪。"
-      }
-    },
-    {
-      "name": "mlog_check",
-      "summary": {
-        "en": "Run static analysis on mlog source or a Mindustry schematic.",
-        "zh-CN": "对 mlog 源码或 Mindustry 蓝图执行静态分析。"
-      }
-    },
-    {
-      "name": "mlog_ir",
-      "summary": {
-        "en": "Inspect control flow, unreachable statements, and dead stores.",
-        "zh-CN": "检查控制流、不可达语句和无效写入。"
-      }
-    },
-    {
-      "name": "mlog_values",
-      "summary": {
-        "en": "Report abstract values and provable constant branches.",
-        "zh-CN": "分析抽象值和可证明的常量分支。"
-      }
-    },
-    {
-      "name": "mlog_fidelity",
-      "summary": {
-        "en": "Explain which Mindustry behaviors the offline executor reproduces.",
-        "zh-CN": "说明离线执行器复现了哪些 Mindustry 行为及其边界。"
-      }
-    },
-    {
-      "name": "mlog_kb",
-      "summary": {
-        "en": "Search the versioned knowledge base and read bounded evidence windows.",
-        "zh-CN": "搜索版本化知识库并读取受限长度的证据片段。"
-      }
-    },
-    {
-      "name": "mlog_fetch",
-      "summary": {
-        "en": "Read a bounded window from a prior artifact reference.",
-        "zh-CN": "按 artifact 引用读取此前结果的指定片段。"
-      }
+    "discovery": {
+      "oauth_protected_resource": "https://mcp.iliary.life/.well-known/oauth-protected-resource",
+      "oauth_authorization_server": "https://mcp.iliary.life/.well-known/oauth-authorization-server"
     }
-  ],
-  "tool_catalog_authority": "OAuth-authorized runtime tools/list; server ACL remains authoritative"
+  },
+  "auth": {
+    "type": "oauth2.1",
+    "grant_types": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "pkce_required": true,
+    "pkce_methods": [
+      "S256"
+    ],
+    "dynamic_client_registration": true,
+    "token_revocation_rfc7009": true,
+    "refresh_token_rotation": true,
+    "default_public_profile": "reader",
+    "default_repo_code_enabled": false
+  },
+  "tools_surface": {
+    "surface_version": "v2_consolidated",
+    "total_public_tools": 8,
+    "legacy_v1_aliases_supported_in_call": true,
+    "default_reader_visible_tools": [
+      "mlog_kb"
+    ],
+    "tools": [
+      {
+        "name": "mlog_kb",
+        "routing_arg": "kind",
+        "sub_actions": ["search", "read", "data", "code", "source", "context", "artifact"],
+        "min_profile": "reader",
+        "notes": "kind='code' requires repo_code=true on the bound OAuth profile."
+      },
+      {
+        "name": "mlog_analyze",
+        "routing_arg": "mode",
+        "sub_actions": ["check", "ir", "values", "full"],
+        "min_profile": "developer"
+      },
+      {
+        "name": "mlog_code",
+        "routing_arg": "action",
+        "sub_actions": ["generate", "modify", "compile"],
+        "min_profile": "developer"
+      },
+      {
+        "name": "mlog_sim",
+        "routing_arg": "mode",
+        "sub_actions": ["simulate", "validate"],
+        "min_profile": "developer"
+      },
+      {
+        "name": "mlog_schem",
+        "routing_arg": "action",
+        "sub_actions": ["decode", "encode", "inspect"],
+        "min_profile": "developer"
+      },
+      {
+        "name": "mlog_sig_submit",
+        "routing_arg": null,
+        "sub_actions": [],
+        "min_profile": "contributor"
+      },
+      {
+        "name": "mlog_world_read",
+        "routing_arg": "target",
+        "sub_actions": ["status", "processors", "blocks", "units", "maps"],
+        "min_profile": "world_reader"
+      },
+      {
+        "name": "mlog_world_write",
+        "routing_arg": "action",
+        "sub_actions": ["patch_logic", "deploy_schem", "exec_cmd", "rollback"],
+        "min_profile": "world_admin"
+      }
+    ]
+  }
 }
