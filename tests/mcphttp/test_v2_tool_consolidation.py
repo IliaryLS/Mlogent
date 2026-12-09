@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
@@ -55,39 +55,116 @@ class V2ToolConsolidationTests(unittest.TestCase):
             self.assertEqual(len(v1_cat), len(mlog_mcp.TOOLS))
             self.assertIn("mlog_gen", [t["name"] for t in v1_cat])
 
-    def test_legacy_v1_aliases_normalize_to_canonical_v2_calls(self):
+    def test_legacy_v1_aliases_normalize_and_preserve_domain_action_fields(self):
         cases = [
-            ("mlog_fetch", {"ref": "a123"}, "mlog_kb", "artifact"),
-            ("mlog_check", {"path": "demo.mlog"}, "mlog_analyze", "check"),
-            ("mlog_ir", {"path": "demo.mlog"}, "mlog_analyze", "ir"),
-            ("mlog_values", {"path": "demo.mlog"}, "mlog_analyze", "values"),
-            ("mlog_gen", {"logic": "end"}, "mlog_code", "generate"),
-            ("mindcode_compile", {"source": "end;", "map": True}, "mlog_code", "compile"),
-            ("mlog_validate", {"logic": "end"}, "mlog_sim", "validate"),
-            ("mlog_schem_decode", {"schematic": "bXNjaA=="}, "mlog_schem", "decode"),
-            ("mlog_schem_encode", {"mlog": "end"}, "mlog_schem", "encode"),
-            ("world_status", {}, "mlog_world_read", "status"),
-            ("world_inspect", {"x": 1, "y": 2}, "mlog_world_read", "processors"),
-            ("world_edit", {"code": "end"}, "mlog_world_write", "patch_logic"),
-            ("mlog_task", {"action": "list"}, "mlog_ops", "task"),
+            ("mlog_fetch", {"ref": "a123"}, "mlog_kb", "artifact", {"ref": "a123"}),
+            ("mlog_fidelity", {"action": "show", "capability": "radars"}, "mlog_kb", "fidelity", {"action": "show", "capability": "radars"}),
+            ("mlog_check", {"path": "demo.mlog"}, "mlog_analyze", "check", {"path": "demo.mlog"}),
+            ("mlog_ir", {"path": "demo.mlog"}, "mlog_analyze", "ir", {"path": "demo.mlog"}),
+            ("mlog_values", {"path": "demo.mlog"}, "mlog_analyze", "values", {"path": "demo.mlog"}),
+            ("mlog_gen", {"logic": "end"}, "mlog_code", "generate", {"logic": "end"}),
+            ("mindcode_compile", {"source": "end;", "map": True}, "mlog_code", "compile", {"source": "end;", "map": True}),
+            ("mlog_validate", {"logic": "end"}, "mlog_sim", "validate", {"logic": "end"}),
+            ("mlog_explore", {"action": "list"}, "mlog_sim", "explore", {"action": "list"}),
+            ("mlog_schem_decode", {"schematic": "bXNjaA=="}, "mlog_schem", "decode", {"blueprint_code": "bXNjaA=="}),
+            ("mlog_schem_encode", {"mlog": "end"}, "mlog_schem", "encode", {"mlog": "end"}),
+            ("mlog_revision", {"action": "rollback", "revision": "r1"}, "mlog_schem", "revision", {"action": "rollback", "revision": "r1"}),
+            ("marker_from_svg", {"svg": "<svg/>"}, "mlog_schem", "marker_svg", {"svg": "<svg/>"}),
+            ("world_status", {}, "mlog_world_read", "status", {}),
+            ("world_inspect", {"x": 1, "y": 2}, "mlog_world_read", "processors", {"x": 1, "y": 2}),
+            ("world_edit", {"code": "end"}, "mlog_world_write", "patch_logic", {"code": "end"}),
+            ("world_load", {"save": "demo.msav"}, "mlog_world_write", "load", {"save": "demo.msav"}),
+            ("world_switch_map", {"map": "ancient"}, "mlog_world_write", "switch_map", {"map": "ancient"}),
+            ("mlog_task", {"action": "list"}, "mlog_ops", "task", {"action": "list"}),
         ]
-        for raw_name, raw_args, expected_tool, expected_action in cases:
+        for raw_name, raw_args, expected_tool, expected_sub, expected_clean_args in cases:
             with self.subTest(alias=raw_name):
                 self.assertIn(raw_name, LEGACY_TOOL_ALIASES)
                 call = normalize_tool_call(raw_name, raw_args)
                 self.assertEqual(call.canonical_tool, expected_tool)
-                self.assertEqual(call.sub_action, expected_action)
+                self.assertEqual(call.sub_action, expected_sub)
                 self.assertEqual(call.legacy_name, raw_name)
-                if raw_name == "mindcode_compile":
-                    self.assertTrue(call.arguments["source_map"])
-                if raw_name == "mlog_schem_decode":
-                    self.assertEqual(call.arguments["blueprint_code"], "bXNjaA==")
+                self.assertEqual(call.arguments, expected_clean_args)
+
+    def test_v1_domain_action_parameters_reach_actual_handlers_intact(self):
+        mock_task = MagicMock(return_value={"count": 0, "tasks": []})
+        mock_rev = MagicMock(return_value={"ok": True, "revision": "0" * 32})
+        mock_svg = MagicMock(return_value={"mlog": "draw clear 0 0 0 0 0 0\n"})
+        world_calls: list[tuple[str, dict]] = []
+
+        def fake_world(tool_name):
+            def _fn(args):
+                world_calls.append((tool_name, dict(args)))
+                return {"ok": True, "tool": tool_name}
+            return _fn
+
+        with patch.dict(
+            mlog_mcp.HANDLERS,
+            {
+                "mlog_task": mock_task,
+                "mlog_revision": mock_rev,
+                "marker_from_svg": mock_svg,
+            },
+        ):
+            ok_task, _ = dispatch_v2_tool("mlog_task", {"action": "list"}, mlog_module=mlog_mcp)
+            self.assertTrue(ok_task)
+            mock_task.assert_called_once_with({"action": "list"})
+
+            ok_rev, _ = dispatch_v2_tool(
+                "mlog_revision",
+                {"action": "rollback", "revision": "0" * 32, "blueprint_code": "bXNjaA=="},
+                mlog_module=mlog_mcp,
+            )
+            self.assertTrue(ok_rev)
+            mock_rev.assert_called_once_with(
+                {"action": "rollback", "revision": "0" * 32, "blueprint_code": "bXNjaA=="}
+            )
+
+            ok_svg, _ = dispatch_v2_tool("marker_from_svg", {"svg": "<svg/>"}, mlog_module=mlog_mcp)
+            self.assertTrue(ok_svg)
+            mock_svg.assert_called_once_with({"svg": "<svg/>"})
+
+            for v1_world, v2_action in (
+                ("world_start", "start"),
+                ("world_scene", "scene"),
+                ("world_reset", "reset"),
+                ("world_load", "load"),
+                ("world_switch_map", "switch_map"),
+            ):
+                ok_w, _ = dispatch_v2_tool(
+                    v1_world, {"map": "arena"}, mlog_module=mlog_mcp, world_adapter=fake_world
+                )
+                self.assertTrue(ok_w)
+                ok_w2, _ = dispatch_v2_tool(
+                    "mlog_world_write",
+                    {"action": v2_action, "map": "arena"},
+                    mlog_module=mlog_mcp,
+                    world_adapter=fake_world,
+                )
+                self.assertTrue(ok_w2)
+
+            self.assertEqual(
+                world_calls,
+                [
+                    ("world_start", {"map": "arena"}),
+                    ("world_start", {"map": "arena"}),
+                    ("world_scene", {"map": "arena"}),
+                    ("world_scene", {"map": "arena"}),
+                    ("world_reset", {"map": "arena"}),
+                    ("world_reset", {"map": "arena"}),
+                    ("world_load", {"map": "arena"}),
+                    ("world_load", {"map": "arena"}),
+                    ("world_switch_map", {"map": "arena"}),
+                    ("world_switch_map", {"map": "arena"}),
+                ],
+            )
 
     def test_conflicting_routing_arguments_on_legacy_aliases_are_rejected(self):
         conflicts = [
             ("mlog_gen", {"action": "compile", "source": "end;"}),
             ("mlog_fetch", {"kind": "code", "query": "def"}),
             ("mlog_check", {"mode": "doctor"}),
+            ("mlog_extract", {"mode": "encode", "mlog": "end"}),
             ("world_status", {"target": "processors"}),
             ("world_edit", {"action": "exec_cmd", "command": "stop"}),
         ]
@@ -108,6 +185,26 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 )
                 self.assertEqual(status, 200)
                 self.assertEqual(reply["error"]["code"], -32602)
+
+    def test_reader_field_allowlist_enforced_equally_across_v1_and_v2(self):
+        # Reader cannot pass workspace 'path' or 'out' to either mlog_gen (V1) or mlog_code(action="generate") (V2)
+        for tool_name, args in (
+            ("mlog_gen", {"source": "secret.mlog", "author": "alice"}),
+            ("mlog_code", {"action": "generate", "source": "secret.mlog", "author": "alice"}),
+            ("mlog_extract", {"path": "secret.msch"}),
+            ("mlog_schem", {"mode": "decode", "path": "secret.msch"}),
+            ("mlog_schem", {"mode": "decode", "blueprint_code": "bXNjaA==", "format": "mindcode"}),
+            ("mlog_sim", {"mode": "simulate", "logic": "end", "ticks": 500}),
+        ):
+            with self.subTest(tool=tool_name, args=args):
+                refusal = mlog_acl.argument_refusal("reader", tool_name, args)
+                self.assertIsNotNone(refusal)
+
+        # Inline reader calls pass argument_refusal identically in V1 and V2
+        self.assertIsNone(mlog_acl.argument_refusal("reader", "mlog_gen", {"logic": "end", "author": "alice"}))
+        self.assertIsNone(
+            mlog_acl.argument_refusal("reader", "mlog_code", {"action": "generate", "logic": "end", "author": "alice"})
+        )
 
     def test_legacy_profile_acl_folds_into_sub_action_allowlist(self):
         folded = normalize_profile_acl({
@@ -198,52 +295,56 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 self.assertEqual(denied_code["error"]["code"], -32602)
 
     def test_same_name_v2_suboperations_are_not_intercepted_by_legacy_handlers(self):
-        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}):
-            with patch.dict(
-                mlog_mcp.HANDLERS,
+        mock_fetch = MagicMock(return_value={"fetched": "a999"})
+        mock_validate = MagicMock(return_value={"validated": True, "logic": "end"})
+        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}), patch.dict(
+            mlog_mcp.HANDLERS,
+            {
+                "mlog_fetch": mock_fetch,
+                "mlog_validate": mock_validate,
+            },
+        ):
+            status_kb, reply_kb = mlog_mcp_http_profiles.dispatch(
                 {
-                    "mlog_fetch": lambda a: {"fetched": a["ref"]},
-                    "mlog_validate": lambda a: {"validated": True, "logic": a.get("logic")},
+                    "jsonrpc": "2.0",
+                    "id": 11,
+                    "method": "tools/call",
+                    "params": {"name": "mlog_kb", "arguments": {"kind": "artifact", "ref": "a999"}},
                 },
-            ):
-                status_kb, reply_kb = mlog_mcp_http_profiles.dispatch(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 11,
-                        "method": "tools/call",
-                        "params": {"name": "mlog_kb", "arguments": {"kind": "artifact", "ref": "a999"}},
-                    },
-                    profile="runner",
-                    principal="v2-same-name-test",
-                )
-                self.assertEqual(status_kb, 200)
-                self.assertFalse(reply_kb["result"]["isError"])
-                self.assertEqual(json.loads(reply_kb["result"]["content"][0]["text"]), {"fetched": "a999"})
+                profile="runner",
+                principal="v2-same-name-test",
+            )
+            self.assertEqual(status_kb, 200)
+            self.assertFalse(reply_kb["result"]["isError"])
+            mock_fetch.assert_called_once_with({"ref": "a999"})
+            self.assertEqual(json.loads(reply_kb["result"]["content"][0]["text"]), {"fetched": "a999"})
 
-                status_sim, reply_sim = mlog_mcp_http_profiles.dispatch(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 12,
-                        "method": "tools/call",
-                        "params": {"name": "mlog_sim", "arguments": {"mode": "validate", "logic": "end"}},
-                    },
-                    profile="runner",
-                    principal="v2-same-name-test",
-                )
-                self.assertEqual(status_sim, 200)
-                self.assertFalse(reply_sim["result"]["isError"])
-                self.assertEqual(
-                    json.loads(reply_sim["result"]["content"][0]["text"]),
-                    {"validated": True, "logic": "end"},
-                )
+            status_sim, reply_sim = mlog_mcp_http_profiles.dispatch(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 12,
+                    "method": "tools/call",
+                    "params": {"name": "mlog_sim", "arguments": {"mode": "validate", "logic": "end"}},
+                },
+                profile="runner",
+                principal="v2-same-name-test",
+            )
+            self.assertEqual(status_sim, 200)
+            self.assertFalse(reply_sim["result"]["isError"])
+            mock_validate.assert_called_once_with({"logic": "end"})
+            self.assertEqual(
+                json.loads(reply_sim["result"]["content"][0]["text"]),
+                {"validated": True, "logic": "end"},
+            )
 
-    def test_http_and_shared_v2_dispatcher_parity_and_simulation_image_response(self):
+    def test_simulation_runs_exactly_once_without_typeerror_retry(self):
         png = base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
         )
+        calls: list[tuple[dict, bool]] = []
 
-        def fake_sim(args, *, images=None):
-            self.assertNotIn("mode", args)
+        def sim_with_images(args, *, images=None):
+            calls.append((dict(args), images is not None))
             if images is not None:
                 images.append({
                     "type": "image",
@@ -252,17 +353,13 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 })
             return {"vars": {"n": 7}, "mode": "ticks", "executed": True}
 
-        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}), patch.dict(
-            mlog_mcp.HANDLERS, {"mlog_sim": fake_sim}
-        ):
-            handled, direct_out = dispatch_v2_tool(
-                "mlog_sim",
-                {"mode": "simulate", "logic": "set n 7\nend\n", "marker_preview": True},
-                mlog_module=mlog_mcp,
-            )
-            self.assertTrue(handled)
-            self.assertEqual(direct_out["vars"]["n"], 7)
+        def sim_without_images_raising_typeerror(args):
+            calls.append((dict(args), False))
+            raise TypeError("internal type error inside simulator")
 
+        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}), patch.dict(
+            mlog_mcp.HANDLERS, {"mlog_sim": sim_with_images}
+        ):
             status, http_reply = mlog_mcp_http_profiles.dispatch(
                 {
                     "jsonrpc": "2.0",
@@ -277,11 +374,30 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 principal="v2-image-test",
             )
             self.assertEqual(status, 200)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0], ({"logic": "set n 7\nend\n", "marker_preview": True}, True))
             res = http_reply["result"]
             self.assertFalse(res["isError"])
-            self.assertEqual(json.loads(res["content"][0]["text"]), direct_out)
             image_block = next(item for item in res["content"] if item["type"] == "image")
             self.assertEqual(base64.b64decode(image_block["data"]), png)
+
+        # Ensure a TypeError raised inside a handler without `images` is NOT retried a second time
+        calls.clear()
+        with patch.dict(mlog_mcp.HANDLERS, {"mlog_sim": sim_without_images_raising_typeerror}):
+            status_err, err_reply = mlog_mcp_http_profiles.dispatch(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 22,
+                    "method": "tools/call",
+                    "params": {"name": "mlog_sim", "arguments": {"mode": "simulate", "logic": "end"}},
+                },
+                profile="runner",
+                principal="v2-no-retry-test",
+            )
+            self.assertEqual(status_err, 200)
+            self.assertEqual(len(calls), 1)
+            self.assertTrue(err_reply["result"]["isError"])
+            self.assertIn("TypeError", err_reply["result"]["content"][0]["text"])
 
     def test_mcp_apps_signature_flow_works_with_v2_profile_acls(self):
         apps = Apps(mlog_mcp, mlog_mcp_http_profiles.W)
@@ -347,6 +463,7 @@ class V2ToolConsolidationTests(unittest.TestCase):
         self.assertEqual(mlog_resource_policy.category("mlog_code", {"action": "compile"}), "heavy")
         self.assertEqual(mlog_resource_policy.category("mlog_code", {"action": "generate"}), "bounded")
         self.assertEqual(mlog_resource_policy.category("mlog_sim", {"mode": "simulate"}), "heavy")
+        self.assertEqual(mlog_resource_policy.category("mlog_world_write", {"action": "switch_map"}), "heavy")
         self.assertIn("ticks", mlog_resource_policy.refusal("mlog_sim", {"mode": "simulate", "ticks": 1801}))
 
         sim_reqs = mlog_resource_scheduler.requests_for_tool(

@@ -37,7 +37,14 @@ def category(name, arguments=None):
         return "heavy"
     if call.canonical_tool == "mlog_analyze" and call.sub_action == "diff":
         return "heavy"
-    if call.canonical_tool == "mlog_world_write" and call.sub_action in ("deploy_schem", "lifecycle"):
+    if call.canonical_tool == "mlog_world_write" and call.sub_action in (
+        "deploy_schem",
+        "start",
+        "scene",
+        "reset",
+        "load",
+        "switch_map",
+    ):
         return "heavy"
     if call.canonical_tool in ("mlog_kb", "mlog_world_read"):
         return "light"

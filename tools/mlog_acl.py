@@ -48,21 +48,41 @@ WORK_TOOLS = frozenset({
     "mlog_gen", "mlog_inject", "mlog_sim", "mlog_signature_submit",
     "mlog_code", "mlog_schem", "mlog_sig_submit",
 })
+
+# Canonical (canonical_tool, sub_action) -> allowed business argument keys for the 'reader' profile.
+# Both V1 aliases and V2 consolidated calls normalize to these pairs before enforcement.
+V2_READER_FIELDS: dict[tuple[str, str | None], tuple[str, ...]] = {
+    ("mlog_analyze", "doctor"): (),
+    ("mlog_analyze", "check"): ("path", "level", "limit", "cost"),
+    ("mlog_analyze", "ir"): ("path",),
+    ("mlog_analyze", "values"): ("path",),
+    ("mlog_schem", "decode"): ("blueprint_code", "mlog", "index", "all", "format"),
+    ("mlog_schem", "inspect"): ("blueprint_code", "mlog", "index", "all", "format"),
+    ("mlog_schem", "encode"): ("blueprint_code", "index", "mlog", "author", "allow_unsigned",
+                               "preview", "expected_sha256"),
+    ("mlog_schem", "revision"): ("revision", "action", "blueprint_code"),
+    ("mlog_code", "generate"): ("logic", "name", "author", "allow_unsigned", "links", "blocks"),
+    ("mlog_code", "modify"): ("blueprint_code", "index", "mlog", "author", "allow_unsigned",
+                              "preview", "expected_sha256"),
+    ("mlog_sim", "validate"): ("logic", "mind", "ticks", "expect", "level"),
+    ("mlog_sim", "simulate"): ("logic", "ticks", "steps", "processor", "power", "power_profile",
+                               "power_target", "scene_json", "units", "unit_pos", "core_items",
+                               "update", "links", "trace_vars", "marker_preview", "world_probe", "rt"),
+}
+
+# Legacy V1 view kept in sync for backward-compatible callers/tests inspecting READER_FIELDS.
 READER_FIELDS = {
-    "mlog_check": ("path", "level", "limit", "cost"),
-    "mlog_ir": ("path",),
-    "mlog_values": ("path",),
-    "mlog_extract": ("blueprint_code", "mlog", "index", "all", "format"),
-    "mlog_gen": ("logic", "name", "author", "allow_unsigned", "links", "blocks"),
-    "mlog_inject": ("blueprint_code", "index", "mlog", "author", "allow_unsigned",
-                    "preview", "expected_sha256"),
-    "mlog_revision": ("revision", "action", "blueprint_code"),
+    "mlog_check": V2_READER_FIELDS[("mlog_analyze", "check")],
+    "mlog_ir": V2_READER_FIELDS[("mlog_analyze", "ir")],
+    "mlog_values": V2_READER_FIELDS[("mlog_analyze", "values")],
+    "mlog_extract": V2_READER_FIELDS[("mlog_schem", "decode")],
+    "mlog_gen": V2_READER_FIELDS[("mlog_code", "generate")],
+    "mlog_inject": V2_READER_FIELDS[("mlog_schem", "encode")],
+    "mlog_revision": V2_READER_FIELDS[("mlog_schem", "revision")],
     "mlog_signature_request": ("operation", "arguments"),
     "mlog_signature_submit": ("request_id", "author"),
-    "mlog_validate": ("logic", "mind", "ticks", "expect", "level"),
-    "mlog_sim": ("logic", "ticks", "steps", "processor", "power", "power_profile",
-                 "power_target", "scene_json", "units", "unit_pos", "core_items",
-                 "update", "links", "trace_vars", "marker_preview", "world_probe", "rt"),
+    "mlog_validate": V2_READER_FIELDS[("mlog_sim", "validate")],
+    "mlog_sim": V2_READER_FIELDS[("mlog_sim", "simulate")],
 }
 
 
@@ -162,16 +182,16 @@ def _compiled_profile(profile):
 
 
 def argument_refusal(profile, tool, arguments):
-    """Enforce profile-specific inputs and repository-code permissions."""
+    """Enforce profile-specific inputs and repository-code permissions on normalized calls."""
     try:
         call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
     except ValueError as exc:
         return str(exc)
     norm_args = call.arguments
     if call.canonical_tool == "mlog_kb" and not repo_code_access(profile):
-        if norm_args.get("kind") == "code":
+        if call.sub_action == "code":
             return "This profile is not authorized to search repository Python source."
-        if norm_args.get("action", "search") == "read" or norm_args.get("kind") == "read":
+        if call.sub_action == "read" or norm_args.get("action") == "read":
             try:
                 from mlogent.mcp.queries import evidence_scope
             except ImportError:
@@ -190,10 +210,19 @@ def argument_refusal(profile, tool, arguments):
         extra = set(sub) - set(READER_FIELDS[op])
         if extra:
             return "The reader profile cannot pass %s to %s." % (", ".join(sorted(extra)), op)
-    if tool in READER_FIELDS:
+    if tool in ("mlog_signature_request", "mlog_signature_submit"):
         extra = set(arguments) - set(READER_FIELDS[tool])
         if extra:
             return "The reader profile cannot pass %s to %s." % (", ".join(sorted(extra)), tool)
+    key = (call.canonical_tool, call.sub_action)
+    if key in V2_READER_FIELDS:
+        extra = set(norm_args) - set(V2_READER_FIELDS[key])
+        if extra:
+            label = f"{call.canonical_tool}({call.sub_action})" if call.sub_action else call.canonical_tool
+            return "The reader profile cannot pass %s to %s." % (", ".join(sorted(extra)), label)
+    if call.canonical_tool == "mlog_schem" and call.sub_action in ("decode", "inspect"):
+        if norm_args.get("format", "mlog") != "mlog":
+            return "The reader profile supports mlog extraction only."
     if call.canonical_tool == "mlog_sim":
         max_ticks, max_steps = reader_sim_limits()
         if "ticks" in norm_args and (type(norm_args["ticks"]) is not int or norm_args["ticks"] > max_ticks):
@@ -234,17 +263,37 @@ def public_tool(tool, profile="reader"):
                                " This profile cannot search or read repository Python source."}
     if profile != "reader":
         return tool
-    if name not in READER_FIELDS:
-        return tool
-    schema = dict(tool["inputSchema"])
-    allowed = set(READER_FIELDS[name])
-    properties = {k: v for k, v in (schema.get("properties") or {}).items() if k in allowed}
-    schema["properties"] = properties
-    if "required" in schema:
-        schema["required"] = [k for k in schema["required"] if k in allowed]
-    if name in ("mlog_extract", "mlog_inject"):
-        schema.pop("oneOf", None)
-    return {**tool, "inputSchema": schema}
+    if name in READER_FIELDS:
+        schema = dict(tool["inputSchema"])
+        allowed = set(READER_FIELDS[name])
+        properties = {k: v for k, v in (schema.get("properties") or {}).items() if k in allowed}
+        schema["properties"] = properties
+        if "required" in schema:
+            schema["required"] = [k for k in schema["required"] if k in allowed]
+        if name in ("mlog_extract", "mlog_inject"):
+            schema.pop("oneOf", None)
+        return {**tool, "inputSchema": schema}
+
+    # Prune V2 consolidated tool properties to the union of reader-allowed fields across permitted sub-actions.
+    matching_keys = [k for k in V2_READER_FIELDS if k[0] == name]
+    if matching_keys:
+        allowed_sub = compiled.get("tool_actions", {}).get(name)
+        allowed_props: set[str] = set()
+        routing_key, _ = ACTION_FIELD_MAP.get(name, (None, None))
+        if routing_key:
+            allowed_props.add(routing_key)
+        for (_, sub), fields in V2_READER_FIELDS.items():
+            if _ == name and (allowed_sub is None or sub in allowed_sub):
+                allowed_props.update(fields)
+        schema = dict(tool["inputSchema"])
+        properties = {k: v for k, v in (schema.get("properties") or {}).items() if k in allowed_props}
+        if name == "mlog_schem" and isinstance(properties.get("format"), dict):
+            properties["format"] = {**properties["format"], "enum": ["mlog"]}
+        schema["properties"] = properties
+        if "required" in schema:
+            schema["required"] = [k for k in schema["required"] if k in allowed_props]
+        return {**tool, "inputSchema": schema}
+    return tool
 
 
 def static_profile():
