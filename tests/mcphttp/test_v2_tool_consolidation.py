@@ -1,4 +1,4 @@
-"""Tests for consolidated 8-tool MCP v2 surface, v1 backward compatibility, and ACL boundaries."""
+"""Tests for consolidated 8-tool MCP v2 surface, authoritative handler registry coverage, and ACL boundaries."""
 from __future__ import annotations
 
 import base64
@@ -22,13 +22,16 @@ import mlog_mcp  # noqa: E402
 import mlog_mcp_http_profiles  # noqa: E402
 import mlog_resource_policy  # noqa: E402
 import mlog_resource_scheduler  # noqa: E402
-from mlogent.mcp.apps import Apps  # noqa: E402
+from mlogent.mcp.apps import Apps, NAMES as APPS_TOOL_NAMES  # noqa: E402
 from mlogent.mcp.router import (  # noqa: E402
     LEGACY_TOOL_ALIASES,
+    MCP_APPS_TOOLS,
     TOOLS_V2,
+    V2_SUBACTION_TO_HANDLER,
     dispatch_v2_tool,
     normalize_profile_acl,
     normalize_tool_call,
+    registry_coverage_report,
     select_tools_catalog,
 )
 
@@ -44,16 +47,154 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 "mlog_code",
                 "mlog_sim",
                 "mlog_schem",
-                "mlog_sig_submit",
                 "mlog_world_read",
                 "mlog_world_write",
+                "mlog_ops",
             ],
         )
-        self.assertNotIn("mlog_ops", names)
+        self.assertEqual(len(names), 8)
         with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v1"}):
             v1_cat = select_tools_catalog(mlog_mcp.TOOLS)
             self.assertEqual(len(v1_cat), len(mlog_mcp.TOOLS))
             self.assertIn("mlog_gen", [t["name"] for t in v1_cat])
+
+    def test_authoritative_handler_registry_completeness_and_zero_uncovered(self):
+        world_handlers = getattr(mlog_mcp_http_profiles.W, "HANDLERS", None)
+        report = registry_coverage_report(mlog_mcp.HANDLERS, world_handlers)
+
+        # 100% of mlog_mcp.HANDLERS (16/16) are mapped into V2 sub-operations
+        self.assertEqual(report["mlog_handlers_total"], len(mlog_mcp.HANDLERS))
+        self.assertEqual(report["mapped_mlog_count"], len(mlog_mcp.HANDLERS))
+        self.assertEqual(report["passthrough_mlog_handlers"], [])
+
+        # Zero broken V2 sub-operation targets (every V2 target resolves to a real handler)
+        self.assertEqual(report["uncovered_count"], 0, report["broken_v2_targets"])
+
+        # Every mapped V1 handler in mlog_mcp.HANDLERS actually exists and is callable
+        for (v2_tool, sub), (domain, handler_key) in V2_SUBACTION_TO_HANDLER.items():
+            if domain == "mlog":
+                self.assertIn(handler_key, mlog_mcp.HANDLERS, f"{v2_tool}:{sub} -> {handler_key}")
+                self.assertTrue(callable(mlog_mcp.HANDLERS[handler_key]))
+            elif world_handlers is not None:
+                self.assertIn(handler_key, world_handlers, f"{v2_tool}:{sub} -> {handler_key}")
+                self.assertTrue(callable(world_handlers[handler_key]))
+
+        # MCP Apps tools match Apps.NAMES and are isolated from mlog_mcp.HANDLERS
+        self.assertEqual(MCP_APPS_TOOLS, APPS_TOOL_NAMES)
+        for app_tool in MCP_APPS_TOOLS:
+            self.assertNotIn(app_tool, mlog_mcp.HANDLERS)
+
+    def test_passthrough_legacy_world_tools_are_preserved_without_silent_drop(self):
+        # Unconsolidated world tools (e.g. world_logic_vars) remain discoverable & callable
+        # when explicitly granted in a profile, and map to 'world' resource leases.
+        folded = normalize_profile_acl({"tools": ["world_status", "world_logic_vars"]})
+        self.assertEqual(folded["tools"], ["mlog_world_read"])
+        self.assertEqual(folded["passthrough_tools"], ["world_logic_vars"])
+
+        with tempfile.TemporaryDirectory(prefix="mlog-v2-pass-") as temp:
+            users_file = Path(temp) / "users.json"
+            users_file.write_text(
+                json.dumps({
+                    "static_profile": "world_custom",
+                    "profiles": {
+                        "world_custom": {
+                            "label": "World Custom",
+                            "rpm": 30,
+                            "tools": ["world_status", "world_logic_vars"],
+                        },
+                    },
+                }),
+                encoding="utf-8",
+            )
+            with patch.object(mlog_acl, "USERS_FILE", str(users_file)):
+                self.assertTrue(mlog_acl.allows("world_custom", "world_logic_vars"))
+                self.assertTrue(mlog_acl.can_discover_tool("world_custom", "world_logic_vars"))
+                self.assertFalse(mlog_acl.allows("world_custom", "world_js"))
+
+                fake_world = type(
+                    "FakeWorld",
+                    (),
+                    {
+                        "TOOLS": [
+                            {"name": "world_status", "inputSchema": {"type": "object", "properties": {}}},
+                            {"name": "world_logic_vars", "inputSchema": {"type": "object", "properties": {}}},
+                        ],
+                        "HANDLERS": {
+                            "world_status": lambda a: {"ok": True},
+                            "world_logic_vars": lambda a: {"ok": True, "vars": {"x": 1}},
+                        },
+                        "_READ_CACHEABLE": {"world_status", "world_logic_vars"},
+                        "handle": staticmethod(
+                            lambda req, emit=None: emit({
+                                "jsonrpc": "2.0",
+                                "id": req.get("id"),
+                                "result": {
+                                    "content": [{"type": "text", "text": json.dumps({"ok": True, "vars": {"x": 1}})}],
+                                    "isError": False,
+                                },
+                            })
+                        ),
+                    },
+                )
+                with patch.object(mlog_mcp_http_profiles, "W", fake_world):
+                    status, reply = mlog_mcp_http_profiles.dispatch(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 55,
+                            "method": "tools/call",
+                            "params": {"name": "world_logic_vars", "arguments": {"x": 1, "y": 2}},
+                        },
+                        profile="world_custom",
+                        principal="passthrough-test",
+                    )
+                    self.assertEqual(status, 200)
+                    self.assertFalse(reply["result"]["isError"])
+                    self.assertEqual(json.loads(reply["result"]["content"][0]["text"])["vars"], {"x": 1})
+
+    def test_discovery_vs_execution_acl_separation_for_partial_subaction_profiles(self):
+        # A user with only `mlog_gen` permission MUST discover `mlog_code` in `tools/list`
+        # (with `action` enum pruned to ["generate"]), and can ONLY execute `generate`.
+        with tempfile.TemporaryDirectory(prefix="mlog-v2-acl-") as temp:
+            users_file = Path(temp) / "users.json"
+            users_file.write_text(
+                json.dumps({
+                    "static_profile": "gen_only",
+                    "profiles": {
+                        "gen_only": {"label": "Gen Only", "rpm": 30, "tools": ["mlog_gen"]},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            with patch.object(mlog_acl, "USERS_FILE", str(users_file)), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}
+            ):
+                self.assertTrue(mlog_acl.can_discover_tool("gen_only", "mlog_code"))
+                self.assertTrue(mlog_acl.allows("gen_only", "mlog_gen"))
+                self.assertTrue(mlog_acl.allows("gen_only", "mlog_code", {"action": "generate"}))
+                self.assertFalse(mlog_acl.allows("gen_only", "mlog_code", {"action": "compile"}))
+                self.assertFalse(mlog_acl.allows("gen_only", "mindcode_compile", {"source": "end;"}))
+
+                status, listed = mlog_mcp_http_profiles.dispatch(
+                    {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                    profile="gen_only",
+                )
+                self.assertEqual(status, 200)
+                tools = listed["result"]["tools"]
+                self.assertEqual([t["name"] for t in tools], ["mlog_code"])
+                self.assertEqual(tools[0]["inputSchema"]["properties"]["action"]["enum"], ["generate"])
+
+                # Execution of `compile` fails closed before reaching compiler
+                _, denied = mlog_mcp_http_profiles.dispatch(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "tools/call",
+                        "params": {"name": "mlog_code", "arguments": {"action": "compile", "source": "end;"}},
+                    },
+                    profile="gen_only",
+                    principal="gen-only-test",
+                )
+                self.assertTrue(denied["result"]["isError"])
 
     def test_legacy_v1_aliases_normalize_and_preserve_domain_action_fields(self):
         cases = [
@@ -66,8 +207,8 @@ class V2ToolConsolidationTests(unittest.TestCase):
             ("mindcode_compile", {"source": "end;", "map": True}, "mlog_code", "compile", {"source": "end;", "map": True}),
             ("mlog_validate", {"logic": "end"}, "mlog_sim", "validate", {"logic": "end"}),
             ("mlog_explore", {"action": "list"}, "mlog_sim", "explore", {"action": "list"}),
-            ("mlog_schem_decode", {"schematic": "bXNjaA=="}, "mlog_schem", "decode", {"blueprint_code": "bXNjaA=="}),
-            ("mlog_schem_encode", {"mlog": "end"}, "mlog_schem", "encode", {"mlog": "end"}),
+            ("mlog_extract", {"blueprint_code": "bXNjaA=="}, "mlog_schem", "decode", {"blueprint_code": "bXNjaA=="}),
+            ("mlog_inject", {"mlog": "end"}, "mlog_schem", "encode", {"mlog": "end"}),
             ("mlog_revision", {"action": "rollback", "revision": "r1"}, "mlog_schem", "revision", {"action": "rollback", "revision": "r1"}),
             ("marker_from_svg", {"svg": "<svg/>"}, "mlog_schem", "marker_svg", {"svg": "<svg/>"}),
             ("world_status", {}, "mlog_world_read", "status", {}),
@@ -187,7 +328,6 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 self.assertEqual(reply["error"]["code"], -32602)
 
     def test_reader_field_allowlist_enforced_equally_across_v1_and_v2(self):
-        # Reader cannot pass workspace 'path' or 'out' to either mlog_gen (V1) or mlog_code(action="generate") (V2)
         for tool_name, args in (
             ("mlog_gen", {"source": "secret.mlog", "author": "alice"}),
             ("mlog_code", {"action": "generate", "source": "secret.mlog", "author": "alice"}),
@@ -200,36 +340,10 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 refusal = mlog_acl.argument_refusal("reader", tool_name, args)
                 self.assertIsNotNone(refusal)
 
-        # Inline reader calls pass argument_refusal identically in V1 and V2
         self.assertIsNone(mlog_acl.argument_refusal("reader", "mlog_gen", {"logic": "end", "author": "alice"}))
         self.assertIsNone(
             mlog_acl.argument_refusal("reader", "mlog_code", {"action": "generate", "logic": "end", "author": "alice"})
         )
-
-    def test_legacy_profile_acl_folds_into_sub_action_allowlist(self):
-        folded = normalize_profile_acl({
-            "tools": ["mlog_gen"],
-            "repo_code": False,
-        })
-        self.assertEqual(folded["tools"], ["mlog_code"])
-        self.assertEqual(folded["tool_actions"]["mlog_code"], {"generate"})
-
-        with tempfile.TemporaryDirectory(prefix="mlog-v2-acl-") as temp:
-            users_file = Path(temp) / "users.json"
-            users_file.write_text(
-                json.dumps({
-                    "static_profile": "gen_only",
-                    "profiles": {
-                        "gen_only": {"label": "Gen Only", "rpm": 30, "tools": ["mlog_gen"]},
-                    },
-                }),
-                encoding="utf-8",
-            )
-            with patch.object(mlog_acl, "USERS_FILE", str(users_file)):
-                self.assertTrue(mlog_acl.allows("gen_only", "mlog_gen"))
-                self.assertTrue(mlog_acl.allows("gen_only", "mlog_code", {"action": "generate"}))
-                self.assertFalse(mlog_acl.allows("gen_only", "mlog_code", {"action": "compile"}))
-                self.assertFalse(mlog_acl.allows("gen_only", "mindcode_compile", {"source": "end;"}))
 
     def test_c2_mlog_kb_only_and_reader_boundaries_hold_on_v2_surface(self):
         with tempfile.TemporaryDirectory(prefix="mlog-v2-kb-only-") as temp:
@@ -381,7 +495,6 @@ class V2ToolConsolidationTests(unittest.TestCase):
             image_block = next(item for item in res["content"] if item["type"] == "image")
             self.assertEqual(base64.b64decode(image_block["data"]), png)
 
-        # Ensure a TypeError raised inside a handler without `images` is NOT retried a second time
         calls.clear()
         with patch.dict(mlog_mcp.HANDLERS, {"mlog_sim": sim_without_images_raising_typeerror}):
             status_err, err_reply = mlog_mcp_http_profiles.dispatch(

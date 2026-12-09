@@ -46,7 +46,7 @@ PASSWORD_ITERATIONS = 600_000
 
 WORK_TOOLS = frozenset({
     "mlog_gen", "mlog_inject", "mlog_sim", "mlog_signature_submit",
-    "mlog_code", "mlog_schem", "mlog_sig_submit",
+    "mlog_code", "mlog_schem",
 })
 
 # Canonical (canonical_tool, sub_action) -> allowed business argument keys for the 'reader' profile.
@@ -62,8 +62,6 @@ V2_READER_FIELDS: dict[tuple[str, str | None], tuple[str, ...]] = {
                                "preview", "expected_sha256"),
     ("mlog_schem", "revision"): ("revision", "action", "blueprint_code"),
     ("mlog_code", "generate"): ("logic", "name", "author", "allow_unsigned", "links", "blocks"),
-    ("mlog_code", "modify"): ("blueprint_code", "index", "mlog", "author", "allow_unsigned",
-                              "preview", "expected_sha256"),
     ("mlog_sim", "validate"): ("logic", "mind", "ticks", "expect", "level"),
     ("mlog_sim", "simulate"): ("logic", "ticks", "steps", "processor", "power", "power_profile",
                                "power_target", "scene_json", "units", "unit_pos", "core_items",
@@ -177,8 +175,38 @@ def _compiled_profile(profile):
     prof = get(profile)
     raw_tools = prof.get("tools") or []
     if "*" in raw_tools:
-        return {"tools": ["*"], "tool_actions": {}, "repo_code": repo_code_access(profile)}
+        return {
+            "tools": ["*"],
+            "passthrough_tools": ["*"],
+            "tool_actions": {},
+            "repo_code": repo_code_access(profile),
+        }
     return normalize_profile_acl(prof)
+
+
+def can_discover_tool(profile, tool):
+    """Tool-level visibility check for `tools/list`.
+
+    Separated from operation-level execution checks (`allows`), so a user with
+    permission for at least one sub-action (e.g. `mlog_code` -> `generate`)
+    still discovers `mlog_code` in `tools/list`, with disallowed actions pruned.
+    """
+    raw_allowed = get(profile).get("tools") or []
+    if "*" in raw_allowed:
+        return True
+    try:
+        call = normalize_tool_call(tool, {})
+    except ValueError:
+        return False
+    compiled = _compiled_profile(profile)
+    if call.is_passthrough_legacy:
+        return call.canonical_tool in compiled.get("passthrough_tools", [])
+    if call.canonical_tool not in compiled["tools"]:
+        return False
+    allowed_actions = compiled["tool_actions"].get(call.canonical_tool)
+    if allowed_actions is not None and len(allowed_actions) == 0:
+        return False
+    return True
 
 
 def argument_refusal(profile, tool, arguments):
@@ -274,7 +302,6 @@ def public_tool(tool, profile="reader"):
             schema.pop("oneOf", None)
         return {**tool, "inputSchema": schema}
 
-    # Prune V2 consolidated tool properties to the union of reader-allowed fields across permitted sub-actions.
     matching_keys = [k for k in V2_READER_FIELDS if k[0] == name]
     if matching_keys:
         allowed_sub = compiled.get("tool_actions", {}).get(name)
@@ -382,6 +409,7 @@ def match_password(password):
 
 
 def allows(profile, tool, arguments=None):
+    """Operation-level execution permission check on `(canonical_tool, sub_action)`."""
     raw_allowed = get(profile).get("tools") or []
     try:
         call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
@@ -390,6 +418,8 @@ def allows(profile, tool, arguments=None):
     if "*" in raw_allowed:
         return True
     compiled = _compiled_profile(profile)
+    if call.is_passthrough_legacy:
+        return call.canonical_tool in compiled.get("passthrough_tools", [])
     if call.canonical_tool not in compiled["tools"]:
         return False
     allowed_actions = compiled["tool_actions"].get(call.canonical_tool)
@@ -403,7 +433,7 @@ def filter_tools(profile, tools):
     if "*" in raw_allowed:
         return list(tools)
     return [t for t in tools
-            if allows(profile, t.get("name") if isinstance(t, dict) else t)]
+            if can_discover_tool(profile, t.get("name") if isinstance(t, dict) else t)]
 
 
 def deny_message(profile, tool):

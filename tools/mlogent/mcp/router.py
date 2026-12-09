@@ -1,4 +1,4 @@
-"""tools/mlogent/mcp/router.py -- Consolidated 8-tool MCP v2 surface and v1 compatibility router."""
+"""tools/mlogent/mcp/router.py -- Authoritative V2 8-tool MCP surface & V1 compatibility router."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -105,8 +105,8 @@ TOOLS_V2: list[dict[str, Any]] = [
     {
         "name": "mlog_code",
         "description": (
-            "Generate mlog from templates/specs, apply structured edits to existing mlog/schematics, "
-            "or compile Mindcode (.mnd) to mlog with optional source maps and static checks."
+            "Generate mlog from templates/specs or compile Mindcode (.mnd) to mlog "
+            "with optional source maps and static checks."
         ),
         "inputSchema": {
             "type": "object",
@@ -114,10 +114,10 @@ TOOLS_V2: list[dict[str, Any]] = [
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["generate", "modify", "compile"],
-                    "description": "'generate' (from template/spec), 'modify' (patch existing mlog/msch), 'compile' (Mindcode -> mlog).",
+                    "enum": ["generate", "compile"],
+                    "description": "'generate' (from mlog source/logic) or 'compile' (Mindcode -> mlog).",
                 },
-                "source": {"type": "string", "description": "Existing mlog/msch (for modify) or Mindcode source (for compile)."},
+                "source": {"type": "string", "description": "Workspace-relative .mlog (generate) or Mindcode source (compile)."},
                 "logic": {"type": "string", "description": "Inline mlog code (for generate)."},
                 "path": {"type": "string", "description": "Workspace-relative input file path."},
                 "out": {"type": "string", "description": "Optional workspace-relative output path."},
@@ -126,19 +126,11 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "allow_unsigned": {"type": "boolean", "default": False},
                 "links": {"type": "array", "items": {"type": "string"}},
                 "blocks": {"type": "array", "items": {"type": "string"}},
-                "template": {"type": "string", "description": "Template ID or structured generation spec (for generate)."},
-                "edits": {
-                    "type": "array",
-                    "items": {"type": "object"},
-                    "description": "Structured edit operations (for modify).",
-                },
-                "params": {"type": "object", "description": "Key-value parameters for template generation or compiler flags."},
                 "target": {"type": "string", "default": "7.0"},
                 "level": {"type": "string", "enum": ["summary", "diagnostics", "full"], "default": "diagnostics"},
                 "optimize": {"type": "boolean", "default": True, "description": "Enable Mindcode optimizer (for compile)."},
                 "source_map": {"type": "boolean", "default": False, "description": "Emit Mindcode-to-mlog line mapping."},
                 "map": {"type": "boolean", "default": False, "description": "Alias for source_map."},
-                "verify": {"type": "boolean", "default": True, "description": "Run static mlog_check on output."},
             },
             "additionalProperties": False,
         },
@@ -161,7 +153,7 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "action": {"type": "string", "description": "Domain sub-action (e.g. 'list' or 'run' for mode='explore')."},
                 "logic": {"type": "string", "description": "Inline mlog code."},
                 "mind": {"type": "string", "description": "Inline Mindcode source (for validate)."},
-                "source": {"type": "string", "description": "Inline mlog, Mindcode, or .msch Base64."},
+                "mlog": {"type": "string", "description": "Inline mlog source (for trace label resolution)."},
                 "path": {"type": "string", "description": "Workspace-relative .mlog, .mnd, .msch, or scenario JSON path."},
                 "mnd_path": {"type": "string"},
                 "scene": {"type": "string"},
@@ -169,7 +161,6 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "save": {"type": "string"},
                 "project": {"type": "string"},
                 "project_every": {"type": "integer"},
-                "scenario": {"type": "object", "description": "Inline Scenario v2 definition (blocks, links, ticks, assertions)."},
                 "ticks": {"type": "integer", "minimum": 1, "maximum": 1800, "default": 60},
                 "steps": {"type": "integer", "minimum": 1, "maximum": 50000},
                 "rt": {"type": "number"},
@@ -182,9 +173,14 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "core_items": {"type": "string"},
                 "update": {"type": "string", "enum": ["all", "none"]},
                 "links": {"type": "string", "enum": ["auto", "off"]},
-                "trace_vars": {"type": "array", "items": {"type": "string"}},
+                "trace": {"type": "string"},
                 "trace_ref": {"type": "string"},
+                "baseline_trace": {"type": "string"},
                 "baseline_ref": {"type": "string"},
+                "trace_vars": {"type": "array", "items": {"type": "string"}},
+                "vars": {"type": "array", "items": {"type": "string"}},
+                "label": {"type": "string"},
+                "offset": {"type": "integer"},
                 "template": {"type": "string"},
                 "seeds": {"type": "array", "items": {"type": "integer"}},
                 "params": {"type": "object"},
@@ -193,10 +189,13 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "shrink": {"type": "boolean"},
                 "marker_preview": {"type": "boolean", "default": False},
                 "world_probe": {"type": "object"},
-                "instruction_trace": {"type": "boolean", "default": False},
                 "expect": {"type": "object", "description": "Expected variable/block assertions for mode='validate'."},
                 "level": {"type": "string", "enum": ["summary", "diagnostics", "full"]},
                 "via": {"type": "string"},
+                "task": {"type": "string"},
+                "task_id": {"type": "string"},
+                "hypothesis": {"type": "string"},
+                "next_step": {"type": "string"},
             },
             "additionalProperties": False,
         },
@@ -234,23 +233,6 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "preview": {"type": "boolean", "default": False},
                 "expected_sha256": {"type": "string"},
                 "revision": {"type": "string"},
-                "layout": {"type": "object", "description": "Schematic blocks, dimensions, and tags."},
-                "include_code": {"type": "boolean", "default": True},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "mlog_sig_submit",
-        "description": "Submit an observed Mindustry instruction or runtime behavior signature for review.",
-        "inputSchema": {
-            "type": "object",
-            "required": ["signature"],
-            "properties": {
-                "signature": {"type": "string", "description": "Canonical instruction or behavior signature string."},
-                "evidence": {"type": "string", "description": "Minimal reproduction snippet or runtime observation."},
-                "version": {"type": "string", "default": "v160"},
-                "notes": {"type": "string"},
             },
             "additionalProperties": False,
         },
@@ -280,8 +262,8 @@ TOOLS_V2: list[dict[str, Any]] = [
     {
         "name": "mlog_world_write",
         "description": (
-            "Authorized mutation on a connected Mindustry world session: patch processor logic "
-            "(with automatic revision snapshot), place a schematic, run an allowed console command, or control world lifecycle."
+            "Authorized mutation on a connected Mindustry world session: patch processor logic, "
+            "place a schematic, run an allowed console command, or control world lifecycle."
         ),
         "inputSchema": {
             "type": "object",
@@ -313,9 +295,49 @@ TOOLS_V2: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "mlog_ops",
+        "description": (
+            "Workflow task state persistence and simulation/world observation diffing."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["mode"],
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": ["task", "observe"],
+                    "description": "'task' (taskstate show/list/resume/note/clear) or 'observe' (compare two observation JSON snapshots).",
+                },
+                "action": {
+                    "type": "string",
+                    "enum": ["show", "list", "resume", "note", "clear"],
+                    "description": "Domain sub-action for mode='task'.",
+                },
+                "task_id": {"type": "string"},
+                "source": {"type": "string"},
+                "hypothesis": {"type": "string"},
+                "next_step": {"type": "string"},
+                "a": {"type": "string", "description": "First observation JSON path (for mode='observe')."},
+                "b": {"type": "string", "description": "Second observation JSON path (for mode='observe')."},
+                "spec": {"type": "object"},
+                "level": {"type": "string", "enum": ["summary", "diagnostics", "full"]},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
-V2_CANONICAL_TOOLS: frozenset[str] = frozenset({tool["name"] for tool in TOOLS_V2} | {"mlog_ops"})
+V2_CANONICAL_TOOLS: frozenset[str] = frozenset(tool["name"] for tool in TOOLS_V2)
+
+# MCP Apps opt-in UI tools (managed by mlogent.mcp.apps.Apps, not mlog_mcp.HANDLERS).
+# Note: `mlog_sig_submit` does NOT exist in mlog_mcp.HANDLERS; interactive signature submission
+# is implemented exclusively by `mlog_signature_request` -> `mlog_signature_submit` in Apps.
+MCP_APPS_TOOLS: frozenset[str] = frozenset({
+    "mlog_signature_request",
+    "mlog_signature_submit",
+    "world_dashboard",
+})
 
 
 @dataclass(frozen=True)
@@ -325,76 +347,119 @@ class NormalizedCall:
     arguments: dict[str, Any]      # Clean business arguments (routing selector stripped)
     legacy_name: str | None
     resource_class: str
+    is_passthrough_legacy: bool = False
 
 
-# Legacy V1 tool name -> (canonical_v2_tool, sub_action)
-# sub_action is kept separate from business arguments so domain parameters such as
-# `action="list"` on `mlog_task` or `action="rollback"` on `mlog_revision` remain intact.
+# Authoritative V1 mlog_mcp.HANDLERS (16/16) + mapped world_mcp.HANDLERS -> (canonical_v2_tool, sub_action)
 LEGACY_TOOL_ALIASES: dict[str, tuple[str, str | None]] = {
-    # 1. Knowledge, Artifacts & Fidelity
+    # 1. mlog_kb (3 V1 handlers)
+    "mlog_kb": ("mlog_kb", "search"),
     "mlog_fetch": ("mlog_kb", "artifact"),
     "mlog_fidelity": ("mlog_kb", "fidelity"),
 
-    # 2. Static Analysis & Doctor
+    # 2. mlog_analyze (5 V1 handlers)
     "mlog_doctor": ("mlog_analyze", "doctor"),
     "mlog_check": ("mlog_analyze", "check"),
     "mlog_ir": ("mlog_analyze", "ir"),
     "mlog_values": ("mlog_analyze", "values"),
     "mlog_diff": ("mlog_analyze", "diff"),
 
-    # 3. Code Generation / Modification / Compilation
+    # 3. mlog_code (2 V1 handlers)
     "mlog_gen": ("mlog_code", "generate"),
-    "mlog_modify": ("mlog_code", "modify"),
     "mindcode_compile": ("mlog_code", "compile"),
-    "mlog_compile": ("mlog_code", "compile"),
 
-    # 4. Simulation, Validation, Trace & Exploration
+    # 4. mlog_sim (5 V1 handlers)
+    "mlog_sim": ("mlog_sim", "simulate"),
     "mlog_validate": ("mlog_sim", "validate"),
     "mlog_trace": ("mlog_sim", "trace"),
     "mlog_explore": ("mlog_sim", "explore"),
     "scenario_run": ("mlog_sim", "scenario"),
 
-    # 5. Schematics, Revisions & Marker SVG
+    # 5. mlog_schem (4 V1 handlers)
     "mlog_extract": ("mlog_schem", "decode"),
-    "mlog_schem_decode": ("mlog_schem", "decode"),
     "mlog_inject": ("mlog_schem", "encode"),
-    "mlog_schem_encode": ("mlog_schem", "encode"),
-    "mlog_pack": ("mlog_schem", "encode"),
     "mlog_revision": ("mlog_schem", "revision"),
     "marker_from_svg": ("mlog_schem", "marker_svg"),
 
-    # 6. Signature Submission
-    "mlog_signature_submit": ("mlog_sig_submit", None),
-
-    # 7. World Read
+    # 6. mlog_world_read (8 V1 world handlers)
     "world_status": ("mlog_world_read", "status"),
-    "mlog_world_status": ("mlog_world_read", "status"),
     "world_inspect": ("mlog_world_read", "processors"),
-    "mlog_world_inspect": ("mlog_world_read", "processors"),
     "world_blocks": ("mlog_world_read", "blocks"),
     "world_units": ("mlog_world_read", "units"),
     "world_players": ("mlog_world_read", "players"),
     "world_maps": ("mlog_world_read", "maps"),
     "world_schematics": ("mlog_world_read", "schematics"),
     "world_cache_stats": ("mlog_world_read", "cache_stats"),
-    "world_dashboard": ("mlog_world_read", "status"),
 
-    # 8. World Write (1-to-1 lifecycle & mutation actions)
+    # 7. mlog_world_write (8 V1 world handlers)
     "world_edit": ("mlog_world_write", "patch_logic"),
-    "mlog_world_edit": ("mlog_world_write", "patch_logic"),
     "world_schematic": ("mlog_world_write", "deploy_schem"),
     "world_exec": ("mlog_world_write", "exec_cmd"),
-    "mlog_world_exec": ("mlog_world_write", "exec_cmd"),
     "world_start": ("mlog_world_write", "start"),
     "world_scene": ("mlog_world_write", "scene"),
     "world_reset": ("mlog_world_write", "reset"),
     "world_load": ("mlog_world_write", "load"),
     "world_switch_map": ("mlog_world_write", "switch_map"),
 
-    # Internal Ops (not in public TOOLS_V2)
+    # 8. mlog_ops (2 V1 handlers)
     "mlog_task": ("mlog_ops", "task"),
-    "mlog_experiment": ("mlog_ops", "experiment"),
     "mlog_observe": ("mlog_ops", "observe"),
+}
+
+# Authoritative mapping from (canonical_tool, sub_action) -> backing V1 handler name
+V2_SUBACTION_TO_HANDLER: dict[tuple[str, str], tuple[str, str]] = {
+    ("mlog_kb", "search"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "read"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "data"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "knowledge"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "all"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "code"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "source"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "context"): ("mlog", "mlog_kb"),
+    ("mlog_kb", "artifact"): ("mlog", "mlog_fetch"),
+    ("mlog_kb", "fidelity"): ("mlog", "mlog_fidelity"),
+
+    ("mlog_analyze", "doctor"): ("mlog", "mlog_doctor"),
+    ("mlog_analyze", "check"): ("mlog", "mlog_check"),
+    ("mlog_analyze", "ir"): ("mlog", "mlog_ir"),
+    ("mlog_analyze", "values"): ("mlog", "mlog_values"),
+    ("mlog_analyze", "diff"): ("mlog", "mlog_diff"),
+
+    ("mlog_code", "generate"): ("mlog", "mlog_gen"),
+    ("mlog_code", "compile"): ("mlog", "mindcode_compile"),
+
+    ("mlog_sim", "simulate"): ("mlog", "mlog_sim"),
+    ("mlog_sim", "validate"): ("mlog", "mlog_validate"),
+    ("mlog_sim", "trace"): ("mlog", "mlog_trace"),
+    ("mlog_sim", "explore"): ("mlog", "mlog_explore"),
+    ("mlog_sim", "scenario"): ("mlog", "scenario_run"),
+
+    ("mlog_schem", "decode"): ("mlog", "mlog_extract"),
+    ("mlog_schem", "inspect"): ("mlog", "mlog_extract"),
+    ("mlog_schem", "encode"): ("mlog", "mlog_inject"),
+    ("mlog_schem", "revision"): ("mlog", "mlog_revision"),
+    ("mlog_schem", "marker_svg"): ("mlog", "marker_from_svg"),
+
+    ("mlog_world_read", "status"): ("world", "world_status"),
+    ("mlog_world_read", "processors"): ("world", "world_inspect"),
+    ("mlog_world_read", "blocks"): ("world", "world_blocks"),
+    ("mlog_world_read", "units"): ("world", "world_units"),
+    ("mlog_world_read", "players"): ("world", "world_players"),
+    ("mlog_world_read", "maps"): ("world", "world_maps"),
+    ("mlog_world_read", "schematics"): ("world", "world_schematics"),
+    ("mlog_world_read", "cache_stats"): ("world", "world_cache_stats"),
+
+    ("mlog_world_write", "patch_logic"): ("world", "world_edit"),
+    ("mlog_world_write", "deploy_schem"): ("world", "world_schematic"),
+    ("mlog_world_write", "exec_cmd"): ("world", "world_exec"),
+    ("mlog_world_write", "start"): ("world", "world_start"),
+    ("mlog_world_write", "scene"): ("world", "world_scene"),
+    ("mlog_world_write", "reset"): ("world", "world_reset"),
+    ("mlog_world_write", "load"): ("world", "world_load"),
+    ("mlog_world_write", "switch_map"): ("world", "world_switch_map"),
+
+    ("mlog_ops", "task"): ("mlog", "mlog_task"),
+    ("mlog_ops", "observe"): ("mlog", "mlog_observe"),
 }
 
 ACTION_FIELD_MAP: dict[str, tuple[str | None, str | None]] = {
@@ -403,11 +468,13 @@ ACTION_FIELD_MAP: dict[str, tuple[str | None, str | None]] = {
     "mlog_code": ("action", None),
     "mlog_sim": ("mode", "simulate"),
     "mlog_schem": ("mode", None),
-    "mlog_sig_submit": (None, None),
     "mlog_world_read": ("target", "status"),
     "mlog_world_write": ("action", None),
     "mlog_ops": ("mode", None),
 }
+
+# Same-name tools whose V2 schema adds a routing selector (`kind` on mlog_kb, `mode` on mlog_sim).
+SAME_NAME_V2_TOOLS: frozenset[str] = frozenset({"mlog_kb", "mlog_sim"})
 
 
 def is_v2_schema_enabled() -> bool:
@@ -434,19 +501,25 @@ def _resolve_resource_class(tool: str, sub_action: str | None) -> str:
 
 
 def normalize_tool_call(name: str, raw_args: dict[str, Any] | None) -> NormalizedCall:
-    """Resolve legacy v1 tool names or v2 tools into (canonical_tool, sub_action, business_args).
-
-    Routing selectors are stripped from ``business_args`` so domain parameters (such as
-    ``action="list"`` on ``mlog_task`` or ``action="rollback"`` on ``mlog_revision``)
-    are never clobbered or rejected as conflicts. Explicit conflicting routing selectors
-    passed to a V1 alias raise ``ValueError``.
-    """
+    """Resolve V2 consolidated calls, V1 mapped aliases, or passthrough legacy tools."""
     if raw_args is not None and not isinstance(raw_args, dict):
         raise ValueError("Tool arguments must be an object.")
     args = dict(raw_args or {})
     legacy_name: str | None = None
 
-    if name in LEGACY_TOOL_ALIASES:
+    if name in SAME_NAME_V2_TOOLS:
+        canonical_tool = name
+        routing_key, default_val = ACTION_FIELD_MAP[canonical_tool]
+        if canonical_tool == "mlog_kb" and args.get("action") == "read" and "kind" not in args:
+            sub_action = "read"
+        elif routing_key:
+            raw_selector = args.pop(routing_key, None)
+            sub_action = raw_selector if raw_selector is not None else default_val
+        else:
+            sub_action = None
+        if sub_action == default_val and routing_key not in (raw_args or {}):
+            legacy_name = name
+    elif name in LEGACY_TOOL_ALIASES:
         legacy_name = name
         canonical_tool, expected_sub = LEGACY_TOOL_ALIASES[name]
         routing_key, _ = ACTION_FIELD_MAP.get(canonical_tool, (None, None))
@@ -457,20 +530,14 @@ def normalize_tool_call(name: str, raw_args: dict[str, Any] | None) -> Normalize
                     f"Conflicting routing argument {routing_key}={supplied!r} for legacy tool {name!r} (expected {expected_sub!r})."
                 )
         sub_action = expected_sub
-        if name in ("mindcode_compile", "mlog_compile") and "source_map" in args:
+        if name == "mindcode_compile" and "source_map" in args:
             if "map" in args and args["map"] is not None and bool(args["map"]) != bool(args["source_map"]):
                 raise ValueError("Conflicting 'map' and 'source_map' arguments.")
             args.setdefault("map", bool(args.pop("source_map")))
-        if name in ("mlog_schem_decode", "mlog_schem_encode") and "schematic" in args:
-            if "blueprint_code" in args and args["blueprint_code"] is not None and args["blueprint_code"] != args["schematic"]:
-                raise ValueError("Conflicting 'schematic' and 'blueprint_code' arguments.")
-            args.setdefault("blueprint_code", args.pop("schematic"))
-    else:
+    elif name in V2_CANONICAL_TOOLS:
         canonical_tool = name
         routing_key, default_val = ACTION_FIELD_MAP.get(canonical_tool, (None, None))
-        if canonical_tool == "mlog_kb" and args.get("action") == "read" and "kind" not in args:
-            sub_action = "read"
-        elif routing_key:
+        if routing_key:
             raw_selector = args.pop(routing_key, None)
             sub_action = raw_selector if raw_selector is not None else default_val
         else:
@@ -484,6 +551,16 @@ def normalize_tool_call(name: str, raw_args: dict[str, Any] | None) -> Normalize
             if "blueprint_code" in args and args["blueprint_code"] is not None and args["blueprint_code"] != args["schematic"]:
                 raise ValueError("Conflicting 'schematic' and 'blueprint_code' arguments.")
             args.setdefault("blueprint_code", args.pop("schematic"))
+    else:
+        # Unconsolidated legacy world / MCP Apps tool: preserve explicit passthrough path
+        return NormalizedCall(
+            canonical_tool=name,
+            sub_action=None,
+            arguments=args,
+            legacy_name=name,
+            resource_class="world_rw" if name.startswith("world_") else "cpu_light",
+            is_passthrough_legacy=True,
+        )
 
     return NormalizedCall(
         canonical_tool=canonical_tool,
@@ -491,15 +568,21 @@ def normalize_tool_call(name: str, raw_args: dict[str, Any] | None) -> Normalize
         arguments=args,
         legacy_name=legacy_name,
         resource_class=_resolve_resource_class(canonical_tool, sub_action),
+        is_passthrough_legacy=False,
     )
 
 
 def normalize_profile_acl(profile: dict[str, Any]) -> dict[str, Any]:
-    """Fold legacy v1 tool allowlists in users.json into canonical v2 tool + sub-action ACLs."""
+    """Fold legacy V1 tool allowlists in users.json into canonical V2 tool + sub-action ACLs.
+
+    Unconsolidated passthrough legacy tools (e.g. ``world_js``, ``world_logic_vars``,
+    ``mlog_signature_request``) are preserved verbatim in ``passthrough_tools``.
+    """
     raw_tools = profile.get("tools", [])
     repo_code = bool(profile.get("repo_code", False))
 
     canonical_tools: set[str] = set()
+    passthrough_tools: set[str] = set()
     action_allowlist: dict[str, set[str] | None] = {}
 
     for entry in raw_tools:
@@ -521,9 +604,11 @@ def normalize_profile_acl(profile: dict[str, Any]) -> dict[str, Any]:
                             existing.add("code")
             else:
                 action_allowlist[v2_tool] = None
-        else:
+        elif entry in V2_CANONICAL_TOOLS:
             canonical_tools.add(entry)
             action_allowlist.setdefault(entry, None)
+        else:
+            passthrough_tools.add(entry)
 
     if "mlog_kb" in canonical_tools and not repo_code:
         kb_kinds = {"search", "read", "data", "knowledge", "all", "source", "context", "artifact", "fidelity"}
@@ -539,6 +624,7 @@ def normalize_profile_acl(profile: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "tools": sorted(canonical_tools),
+        "passthrough_tools": sorted(passthrough_tools),
         "tool_actions": action_allowlist,
         "repo_code": repo_code,
     }
@@ -561,10 +647,36 @@ def _accepts_kwarg(fn: Callable[..., Any], kwarg: str) -> bool:
     return False
 
 
-def _resolve_mlog_fn(mlog_module: Any, handler_key: str, attr_name: str) -> Callable[..., Any]:
+_MLOG_HANDLER_ATTRS: dict[str, str] = {
+    "mlog_doctor": "tool_doctor",
+    "mlog_check": "tool_check",
+    "mlog_ir": "tool_ir",
+    "mlog_values": "tool_values",
+    "mlog_gen": "tool_gen",
+    "mlog_extract": "tool_extract",
+    "mlog_inject": "tool_inject",
+    "mlog_revision": "tool_revision",
+    "mlog_sim": "tool_sim",
+    "mlog_trace": "tool_trace",
+    "marker_from_svg": "tool_marker_from_svg",
+    "mindcode_compile": "tool_mindcode_compile",
+    "mlog_validate": "tool_mlog_validate",
+    "mlog_task": "tool_task",
+    "scenario_run": "tool_scenario_run",
+    "mlog_diff": "tool_diff",
+    "mlog_fidelity": "tool_fidelity",
+    "mlog_observe": "tool_observe",
+    "mlog_explore": "tool_explore",
+    "mlog_fetch": "tool_fetch",
+    "mlog_kb": "tool_kb",
+}
+
+
+def _resolve_mlog_fn(mlog_module: Any, handler_key: str) -> Callable[..., Any]:
     """Resolve handler supporting both patch.dict(HANDLERS, ...) and patch.object(mlog_mcp, ...)."""
     handlers = getattr(mlog_module, "HANDLERS", {})
-    attr_fn = getattr(mlog_module, attr_name, None)
+    attr_name = _MLOG_HANDLER_ATTRS.get(handler_key, "")
+    attr_fn = getattr(mlog_module, attr_name, None) if attr_name else None
     dict_fn = handlers.get(handler_key) if isinstance(handlers, dict) else None
 
     if attr_fn is not None and dict_fn is not None and attr_fn is not dict_fn:
@@ -588,303 +700,93 @@ def dispatch_v2_tool(
     world_adapter: Callable[[str], Callable[[dict[str, Any]], Any]] | None = None,
     images: list[dict[str, Any]] | None = None,
 ) -> tuple[bool, Any]:
-    """Normalize and execute any v2 tool or v1 alias using live module handlers.
+    """Normalize and execute any V2 tool or mapped V1 alias using authoritative handlers.
 
-    Returns ``(handled, result)``. Raises ``ValueError`` for invalid/conflicting
-    routing arguments so callers can surface protocol errors consistently.
+    Returns ``(handled, result)``. Passthrough legacy tools return ``(False, None)`` so
+    the caller routes them to their existing legacy handler unchanged.
     """
     call = normalize_tool_call(name, raw_args)
-    tool = call.canonical_tool
-    args = call.arguments
-
-    if tool not in V2_CANONICAL_TOOLS:
+    if call.is_passthrough_legacy:
         return False, None
 
-    if tool == "mlog_kb":
-        kind = call.sub_action or "search"
-        if kind == "artifact":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_fetch", "tool_fetch")(args)
-        if kind == "fidelity":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_fidelity", "tool_fidelity")(args)
-        kb_fn = _resolve_mlog_fn(mlog_module, "mlog_kb", "tool_kb")
-        if kind == "read" or args.get("action") == "read":
+    tool = call.canonical_tool
+    sub = call.sub_action
+    args = call.arguments
+
+    if tool == "mlog_analyze" and sub == "full":
+        return True, {
+            "check": _resolve_mlog_fn(mlog_module, "mlog_check")(args),
+            "ir": _resolve_mlog_fn(mlog_module, "mlog_ir")(args),
+            "values": _resolve_mlog_fn(mlog_module, "mlog_values")(args),
+        }
+
+    if sub is None:
+        raise ValueError(f"Missing sub-operation selector for tool {tool!r}")
+
+    target = V2_SUBACTION_TO_HANDLER.get((tool, sub))
+    if target is None:
+        routing_key, _ = ACTION_FIELD_MAP.get(tool, ("mode", None))
+        raise ValueError(f"Unsupported {tool} {routing_key}: {sub!r}")
+
+    domain, handler_name = target
+    if domain == "world":
+        if world_adapter is None:
+            raise RuntimeError("World tools are unavailable on this transport")
+        return True, world_adapter(handler_name)(args)
+
+    fn = _resolve_mlog_fn(mlog_module, handler_name)
+    if handler_name == "mlog_kb":
+        if sub == "read" or args.get("action") == "read":
             forwarded = dict(args)
             forwarded["action"] = "read"
-            return True, kb_fn(forwarded)
+            return True, fn(forwarded)
         forwarded = dict(args)
         forwarded.setdefault("action", "search")
-        if kind in ("search", "data", "source", "context"):
-            forwarded["kind"] = "knowledge"
-        else:
-            forwarded["kind"] = kind
-        return True, kb_fn(forwarded)
+        forwarded["kind"] = "knowledge" if sub in ("search", "data", "source", "context") else sub
+        return True, fn(forwarded)
 
-    if tool == "mlog_analyze":
-        mode = call.sub_action or "check"
-        if mode == "doctor":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_doctor", "tool_doctor")(args)
-        if mode == "check":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_check", "tool_check")(args)
-        if mode == "ir":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_ir", "tool_ir")(args)
-        if mode == "values":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_values", "tool_values")(args)
-        if mode == "diff":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_diff", "tool_diff")(args)
-        if mode == "full":
-            return True, {
-                "check": _resolve_mlog_fn(mlog_module, "mlog_check", "tool_check")(args),
-                "ir": _resolve_mlog_fn(mlog_module, "mlog_ir", "tool_ir")(args),
-                "values": _resolve_mlog_fn(mlog_module, "mlog_values", "tool_values")(args),
-            }
-        raise ValueError(f"Unsupported mlog_analyze mode: {mode!r}")
+    if handler_name == "mlog_sim" and images is not None and _accepts_kwarg(fn, "images"):
+        return True, fn(args, images=images)
 
-    if tool == "mlog_code":
-        action = call.sub_action
-        if action == "generate":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_gen", "tool_gen")(args)
-        if action == "modify":
-            modify_fn = getattr(mlog_module, "tool_modify", None) or _resolve_mlog_fn(mlog_module, "mlog_inject", "tool_inject")
-            return True, modify_fn(args)
-        if action == "compile":
-            return True, _resolve_mlog_fn(mlog_module, "mindcode_compile", "tool_mindcode_compile")(args)
-        raise ValueError(f"Unsupported mlog_code action: {action!r}")
-
-    if tool == "mlog_sim":
-        mode = call.sub_action or "simulate"
-        if mode == "validate":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_validate", "tool_mlog_validate")(args)
-        if mode == "trace":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_trace", "tool_trace")(args)
-        if mode == "explore":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_explore", "tool_explore")(args)
-        if mode == "scenario":
-            return True, _resolve_mlog_fn(mlog_module, "scenario_run", "tool_scenario_run")(args)
-        if mode == "simulate":
-            sim_fn = _resolve_mlog_fn(mlog_module, "mlog_sim", "tool_sim")
-            if images is not None and _accepts_kwarg(sim_fn, "images"):
-                return True, sim_fn(args, images=images)
-            return True, sim_fn(args)
-        raise ValueError(f"Unsupported mlog_sim mode: {mode!r}")
-
-    if tool == "mlog_schem":
-        action = call.sub_action
-        if action in ("decode", "inspect"):
-            return True, _resolve_mlog_fn(mlog_module, "mlog_extract", "tool_extract")(args)
-        if action == "encode":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_inject", "tool_inject")(args)
-        if action == "revision":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_revision", "tool_revision")(args)
-        if action == "marker_svg":
-            return True, _resolve_mlog_fn(mlog_module, "marker_from_svg", "tool_marker_from_svg")(args)
-        raise ValueError(f"Unsupported mlog_schem mode: {action!r}")
-
-    if tool == "mlog_sig_submit":
-        handlers = getattr(mlog_module, "HANDLERS", {})
-        sig_fn = (
-            (handlers.get("mlog_sig_submit") if isinstance(handlers, dict) else None)
-            or (handlers.get("mlog_signature_submit") if isinstance(handlers, dict) else None)
-            or getattr(mlog_module, "tool_sig_submit", None)
-            or getattr(mlog_module, "tool_signature_submit", None)
-        )
-        if sig_fn is None:
-            raise ValueError(f"unknown tool {name}")
-        return True, sig_fn(args)
-
-    if tool == "mlog_world_read":
-        if world_adapter is None:
-            raise RuntimeError("World tools are unavailable on this transport")
-        target = call.sub_action or "status"
-        mapping = {
-            "status": "world_status",
-            "processors": "world_inspect",
-            "blocks": "world_blocks",
-            "units": "world_units",
-            "players": "world_players",
-            "maps": "world_maps",
-            "schematics": "world_schematics",
-            "cache_stats": "world_cache_stats",
-        }
-        world_tool = mapping.get(target)
-        if not world_tool:
-            raise ValueError(f"Unsupported mlog_world_read target: {target!r}")
-        return True, world_adapter(world_tool)(args)
-
-    if tool == "mlog_world_write":
-        if world_adapter is None:
-            raise RuntimeError("World tools are unavailable on this transport")
-        action = call.sub_action
-        mapping = {
-            "patch_logic": "world_edit",
-            "deploy_schem": "world_schematic",
-            "exec_cmd": "world_exec",
-            "start": "world_start",
-            "scene": "world_scene",
-            "reset": "world_reset",
-            "load": "world_load",
-            "switch_map": "world_switch_map",
-        }
-        world_tool = mapping.get(action or "")
-        if not world_tool:
-            raise ValueError(f"Unsupported mlog_world_write action: {action!r}")
-        return True, world_adapter(world_tool)(args)
-
-    if tool == "mlog_ops":
-        action = call.sub_action
-        if action == "task":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_task", "tool_task")(args)
-        if action == "experiment":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_explore", "tool_explore")(args)
-        if action == "observe":
-            return True, _resolve_mlog_fn(mlog_module, "mlog_observe", "tool_observe")(args)
-        raise ValueError(f"Unsupported mlog_ops mode: {action!r}")
-
-    return False, None
+    return True, fn(args)
 
 
-def build_v2_handlers(
-    *,
-    kb_handler: Callable[[dict[str, Any]], Any],
-    fetch_handler: Callable[[dict[str, Any]], Any],
-    fidelity_handler: Callable[[dict[str, Any]], Any] | None = None,
-    doctor_handler: Callable[[dict[str, Any]], Any] | None = None,
-    check_handler: Callable[[dict[str, Any]], Any],
-    ir_handler: Callable[[dict[str, Any]], Any],
-    values_handler: Callable[[dict[str, Any]], Any],
-    diff_handler: Callable[[dict[str, Any]], Any] | None = None,
-    gen_handler: Callable[[dict[str, Any]], Any],
-    modify_handler: Callable[[dict[str, Any]], Any],
-    compile_handler: Callable[[dict[str, Any]], Any],
-    sim_handler: Callable[[dict[str, Any]], Any],
-    validate_handler: Callable[[dict[str, Any]], Any],
-    trace_handler: Callable[[dict[str, Any]], Any] | None = None,
-    explore_handler: Callable[[dict[str, Any]], Any] | None = None,
-    scenario_handler: Callable[[dict[str, Any]], Any] | None = None,
-    schem_decode_handler: Callable[[dict[str, Any]], Any],
-    schem_encode_handler: Callable[[dict[str, Any]], Any],
-    revision_handler: Callable[[dict[str, Any]], Any] | None = None,
-    marker_svg_handler: Callable[[dict[str, Any]], Any] | None = None,
-    sig_submit_handler: Callable[[dict[str, Any]], Any],
-    world_handlers: dict[str, Callable[[dict[str, Any]], Any]],
-    ops_handlers: dict[str, Callable[[dict[str, Any]], Any]],
-) -> dict[str, Callable[[dict[str, Any]], Any]]:
-    """Wire canonical v2 tools directly onto explicit domain callables."""
+def registry_coverage_report(
+    mlog_handlers: dict[str, Any],
+    world_handlers: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute exact handler coverage counts across mlog_mcp and world_mcp registries."""
+    mlog_keys = set(mlog_handlers.keys())
+    world_keys = set((world_handlers or {}).keys())
+    all_keys = mlog_keys | world_keys
 
-    def handle_kb(args: dict[str, Any]) -> Any:
-        call = normalize_tool_call("mlog_kb", args)
-        kind = call.sub_action or "search"
-        clean = call.arguments
-        if kind == "artifact":
-            return fetch_handler(clean)
-        if kind == "fidelity" and fidelity_handler is not None:
-            return fidelity_handler(clean)
-        if kind == "read" or clean.get("action") == "read":
-            forwarded = dict(clean)
-            forwarded["action"] = "read"
-            return kb_handler(forwarded)
-        forwarded = dict(clean)
-        forwarded.setdefault("action", "search")
-        forwarded["kind"] = "knowledge" if kind in ("search", "data", "source", "context") else kind
-        return kb_handler(forwarded)
+    mapped_mlog = sorted(k for k in mlog_keys if k in LEGACY_TOOL_ALIASES)
+    mapped_world = sorted(k for k in world_keys if k in LEGACY_TOOL_ALIASES)
+    mapped_all = sorted(k for k in all_keys if k in LEGACY_TOOL_ALIASES)
 
-    def handle_analyze(args: dict[str, Any]) -> Any:
-        call = normalize_tool_call("mlog_analyze", args)
-        mode = call.sub_action or "check"
-        clean = call.arguments
-        if mode == "doctor" and doctor_handler is not None:
-            return doctor_handler(clean)
-        if mode == "check":
-            return check_handler(clean)
-        if mode == "ir":
-            return ir_handler(clean)
-        if mode == "values":
-            return values_handler(clean)
-        if mode == "diff" and diff_handler is not None:
-            return diff_handler(clean)
-        if mode == "full":
-            return {
-                "check": check_handler(clean),
-                "ir": ir_handler(clean),
-                "values": values_handler(clean),
-            }
-        raise ValueError(f"Unsupported mlog_analyze mode: {mode!r}")
+    passthrough_mlog = sorted(mlog_keys - set(mapped_mlog))
+    passthrough_world = sorted(world_keys - set(mapped_world))
+    passthrough_all = sorted(all_keys - set(mapped_all))
 
-    def handle_code(args: dict[str, Any]) -> Any:
-        call = normalize_tool_call("mlog_code", args)
-        action = call.sub_action
-        clean = call.arguments
-        if action == "generate":
-            return gen_handler(clean)
-        if action == "modify":
-            return modify_handler(clean)
-        if action == "compile":
-            return compile_handler(clean)
-        raise ValueError(f"Unsupported mlog_code action: {action!r}")
-
-    def handle_sim(args: dict[str, Any], *, images: list[dict[str, Any]] | None = None) -> Any:
-        call = normalize_tool_call("mlog_sim", args)
-        mode = call.sub_action or "simulate"
-        clean = call.arguments
-        if mode == "validate":
-            return validate_handler(clean)
-        if mode == "simulate":
-            if images is not None and _accepts_kwarg(sim_handler, "images"):
-                return sim_handler(clean, images=images)
-            return sim_handler(clean)
-        if mode == "trace" and trace_handler is not None:
-            return trace_handler(clean)
-        if mode == "explore" and explore_handler is not None:
-            return explore_handler(clean)
-        if mode == "scenario" and scenario_handler is not None:
-            return scenario_handler(clean)
-        raise ValueError(f"Unsupported mlog_sim mode: {mode!r}")
-
-    def handle_schem(args: dict[str, Any]) -> Any:
-        call = normalize_tool_call("mlog_schem", args)
-        action = call.sub_action
-        clean = call.arguments
-        if action in ("decode", "inspect"):
-            return schem_decode_handler(clean)
-        if action == "encode":
-            return schem_encode_handler(clean)
-        if action == "revision" and revision_handler is not None:
-            return revision_handler(clean)
-        if action == "marker_svg" and marker_svg_handler is not None:
-            return marker_svg_handler(clean)
-        raise ValueError(f"Unsupported mlog_schem mode: {action!r}")
-
-    def handle_world_read(args: dict[str, Any]) -> Any:
-        call = normalize_tool_call("mlog_world_read", args)
-        target = call.sub_action or "status"
-        fn = world_handlers.get(f"read:{target}")
-        if not fn:
-            raise ValueError(f"Unsupported mlog_world_read target: {target!r}")
-        return fn(call.arguments)
-
-    def handle_world_write(args: dict[str, Any]) -> Any:
-        call = normalize_tool_call("mlog_world_write", args)
-        action = call.sub_action
-        fn = world_handlers.get(f"write:{action}")
-        if not fn:
-            raise ValueError(f"Unsupported mlog_world_write action: {action!r}")
-        return fn(call.arguments)
-
-    def handle_ops(args: dict[str, Any]) -> Any:
-        call = normalize_tool_call("mlog_ops", args)
-        action = call.sub_action
-        fn = ops_handlers.get(action or "")
-        if not fn:
-            raise ValueError(f"Unsupported mlog_ops mode: {action!r}")
-        return fn(call.arguments)
+    # Every V2 sub-operation must point to a real registered handler
+    broken_v2_targets: list[str] = []
+    for (v2_tool, sub), (domain, h_name) in sorted(V2_SUBACTION_TO_HANDLER.items()):
+        pool = mlog_keys if domain == "mlog" else world_keys
+        if domain == "world" and world_handlers is None:
+            continue
+        if h_name not in pool:
+            broken_v2_targets.append(f"{v2_tool}:{sub}->{domain}:{h_name}")
 
     return {
-        "mlog_kb": handle_kb,
-        "mlog_analyze": handle_analyze,
-        "mlog_code": handle_code,
-        "mlog_sim": handle_sim,
-        "mlog_schem": handle_schem,
-        "mlog_sig_submit": sig_submit_handler,
-        "mlog_world_read": handle_world_read,
-        "mlog_world_write": handle_world_write,
-        "mlog_ops": handle_ops,
+        "total_legacy_handlers": len(all_keys),
+        "mlog_handlers_total": len(mlog_keys),
+        "world_handlers_total": len(world_keys),
+        "mapped_to_v2_count": len(mapped_all),
+        "mapped_mlog_count": len(mapped_mlog),
+        "mapped_world_count": len(mapped_world),
+        "passthrough_legacy_count": len(passthrough_all),
+        "passthrough_mlog_handlers": passthrough_mlog,
+        "passthrough_world_handlers": passthrough_world,
+        "uncovered_count": len(broken_v2_targets),
+        "broken_v2_targets": broken_v2_targets,
     }
