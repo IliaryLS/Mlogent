@@ -15,4 +15,4 @@ Research-only draft under issue #31. This is a historical audit inventory, not a
 5. Keep research isolated from official corpus; implement #31 gates and independent acceptance before merging/publishing. No runtime/public API or production changes in this bootstrap.
 
 ## Frozen baseline
-31 of 456 logic blueprints (6.80%), 6,596 original instructions including repeats; 669 total blueprints in frozen index. 21 partial runtime records, 8 pending, 2 blocked. No full-blueprint runtime or performance certification. Unique algorithm coverage is unknown until canonical hashes are computed. This is a backfill from the review conversation and linked issues, not a fresh re-audit of all source files.
+34 of 456 logic blueprints (7.46%), 7,599 original instructions including repeats; 669 total blueprints in frozen index. 24 partial runtime records, 8 pending, 2 blocked. No full-blueprint runtime or performance certification. Unique algorithm coverage is unknown until canonical hashes are computed. Entries #1–#31 are backfilled from historical review conversations and linked issues; entries #32–#34 were refetched and partially verified on v160.7 against the frozen index.
