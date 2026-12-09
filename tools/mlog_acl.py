@@ -8,10 +8,23 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
+import sys
 import tempfile
 import threading
 import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from mlogent.mcp.router import (  # noqa: E402
+    ACTION_FIELD_MAP,
+    normalize_profile_acl,
+    normalize_tool_call,
+)
 
 USERS_FILE = os.environ.get("MLOG_USERS_FILE", "/etc/mlogent/users.json")
 
@@ -32,14 +45,25 @@ _BUCKETS = {}
 PASSWORD_SCHEME = "pbkdf2_sha256"
 PASSWORD_ITERATIONS = 600_000
 
-WORK_TOOLS = frozenset({"mlog_gen", "mlog_inject", "mlog_sim", "mlog_signature_submit"})
+WORK_TOOLS = frozenset({
+    "mlog_gen", "mlog_inject", "mlog_sim", "mlog_signature_submit",
+    "mlog_code", "mlog_schem", "mlog_sig_submit",
+})
 READER_FIELDS = {
-    "mlog_gen": frozenset({"logic", "name", "links", "blocks", "author", "allow_unsigned"}),
-    "mlog_inject": frozenset({"blueprint_code", "index", "mlog", "author", "allow_unsigned",
-                              "preview", "expected_sha256"}),
-    "mlog_sim": frozenset({"logic", "ticks", "steps", "processor", "world_probe", "power",
-                           "power_profile", "marker_preview", "trace_vars", "units", "unit_pos",
-                           "core_items", "rt", "update", "links"}),
+    "mlog_check": ("path", "level", "limit", "cost"),
+    "mlog_ir": ("path",),
+    "mlog_values": ("path",),
+    "mlog_extract": ("blueprint_code", "mlog", "index", "all", "format"),
+    "mlog_gen": ("logic", "name", "author", "allow_unsigned", "links", "blocks"),
+    "mlog_inject": ("blueprint_code", "index", "mlog", "author", "allow_unsigned",
+                    "preview", "expected_sha256"),
+    "mlog_revision": ("revision", "action", "blueprint_code"),
+    "mlog_signature_request": ("operation", "arguments"),
+    "mlog_signature_submit": ("request_id", "author"),
+    "mlog_validate": ("logic", "mind", "ticks", "expect", "level"),
+    "mlog_sim": ("logic", "ticks", "steps", "processor", "power", "power_profile",
+                 "power_target", "scene_json", "units", "unit_pos", "core_items",
+                 "update", "links", "trace_vars", "marker_preview", "world_probe", "rt"),
 }
 
 
@@ -93,7 +117,9 @@ def profile_exists(name):
 
 
 def quota_bucket(profile, tool=None):
-    return "work" if profile == "reader" and tool in WORK_TOOLS else "default"
+    call = normalize_tool_call(tool or "", {})
+    effective = call.legacy_name or call.canonical_tool or tool
+    return "work" if profile == "reader" and (tool in WORK_TOOLS or effective in WORK_TOOLS) else "default"
 
 
 def repo_code_access(profile):
@@ -104,60 +130,92 @@ def repo_code_access(profile):
 def rpm(name, tool=None):
     try:
         work = quota_bucket(name, tool) == "work"
-        field, default = ("work_rpm", 10) if work else ("rpm", 30)
-        return max(1, min(10_000, int(get(name).get(field) or default)))
+        raw = get(name).get("work_rpm" if work else "rpm")
+        if raw is None and work:
+            raw = 6
+        return max(1, min(10_000, int(raw or 30)))
     except (TypeError, ValueError):
-        return 10 if quota_bucket(name, tool) == "work" else 30
+        return 6 if quota_bucket(name, tool) == "work" else 30
 
 
 def reader_sim_limits():
-    configured = get("reader").get("simulation_limits") or {}
-    if not isinstance(configured, dict):
-        configured = {}
-    result = {}
-    for field, default, maximum in (("ticks", 600, 1200), ("steps", 1200, 2400)):
-        value = configured.get(field, default)
-        result[field] = min(maximum, value) if type(value) is int and value > 0 else default
-    return result
+    prof = get("reader")
+    try:
+        ticks = int(prof.get("max_sim_ticks") or 240)
+    except (TypeError, ValueError):
+        ticks = 240
+    try:
+        steps = int(prof.get("max_sim_steps") or 1200)
+    except (TypeError, ValueError):
+        steps = 1200
+    return max(1, min(1800, ticks)), max(1, min(50_000, steps))
+
+
+def _compiled_profile(profile):
+    prof = get(profile)
+    raw_tools = prof.get("tools") or []
+    if "*" in raw_tools:
+        return {"tools": ["*"], "tool_actions": {}, "repo_code": repo_code_access(profile)}
+    return normalize_profile_acl(prof)
 
 
 def argument_refusal(profile, tool, arguments):
     """Enforce profile-specific inputs and repository-code permissions."""
-    if tool == "mlog_kb" and not repo_code_access(profile):
-        if arguments.get("kind") == "code":
+    call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
+    norm_args = call.arguments
+    if call.canonical_tool == "mlog_kb" and not repo_code_access(profile):
+        if norm_args.get("kind") == "code":
             return "This profile is not authorized to search repository Python source."
-        if arguments.get("action", "search") == "read":
+        if norm_args.get("action", "search") == "read" or norm_args.get("kind") == "read":
             try:
                 from mlogent.mcp.queries import evidence_scope
             except ImportError:
                 return "This profile cannot verify the evidence scope for repository source access."
-            if evidence_scope(arguments.get("evidence_ref")) == "repo_python_ast":
+            if evidence_scope(norm_args.get("evidence_ref")) == "repo_python_ast":
                 return "This profile is not authorized to read repository Python source."
     if profile != "reader":
         return None
     if tool == "mlog_signature_request" and "request_id" not in arguments:
-        operation, nested = arguments.get("operation"), arguments.get("arguments")
-        if operation in ("mlog_gen", "mlog_inject") and isinstance(nested, dict):
-            return argument_refusal(profile, operation, nested)
-    allowed = READER_FIELDS.get(tool)
-    if allowed is None:
-        return None
-    extra = sorted(set(arguments) - allowed)
-    if extra:
-        return "Public offline tools do not accept server paths, projection outputs or these parameters: " + ", ".join(extra)
-    required = "blueprint_code" if tool == "mlog_inject" else "logic"
-    if not isinstance(arguments.get(required), str) or not arguments[required].strip():
-        return "The public profile requires inline " + required + "."
-    if tool == "mlog_sim":
-        for field, maximum in reader_sim_limits().items():
-            if field in arguments and (type(arguments[field]) is not int or not 1 <= arguments[field] <= maximum):
-                return "Public simulation {} must be an integer between 1 and {}.".format(field, maximum)
+        op = arguments.get("operation")
+        if op not in ("mlog_gen", "mlog_inject"):
+            return "The reader profile can sign mlog_gen or mlog_inject requests only."
+        sub = arguments.get("arguments")
+        if not isinstance(sub, dict):
+            return "Signature request arguments must be an object."
+        extra = set(sub) - set(READER_FIELDS[op])
+        if extra:
+            return "The reader profile cannot pass %s to %s." % (", ".join(sorted(extra)), op)
+    if tool in READER_FIELDS:
+        extra = set(arguments) - set(READER_FIELDS[tool])
+        if extra:
+            return "The reader profile cannot pass %s to %s." % (", ".join(sorted(extra)), tool)
+    if call.canonical_tool == "mlog_sim":
+        max_ticks, max_steps = reader_sim_limits()
+        if "ticks" in norm_args and (type(norm_args["ticks"]) is not int or norm_args["ticks"] > max_ticks):
+            return "The reader profile is limited to %d simulation ticks." % max_ticks
+        if "steps" in norm_args and (type(norm_args["steps"]) is not int or norm_args["steps"] > max_steps):
+            return "The reader profile is limited to %d simulation steps." % max_steps
     return None
 
 
 def public_tool(tool, profile="reader"):
     """Advertise the argument and source-access restrictions for a profile."""
     name = tool.get("name")
+    compiled = _compiled_profile(profile)
+    if isinstance(tool, dict) and name in compiled.get("tool_actions", {}):
+        allowed_actions = compiled["tool_actions"][name]
+        action_key, _ = ACTION_FIELD_MAP.get(name, (None, None))
+        if action_key and allowed_actions is not None:
+            schema = dict(tool["inputSchema"])
+            properties = dict(schema.get("properties") or {})
+            prop = properties.get(action_key)
+            if isinstance(prop, dict) and isinstance(prop.get("enum"), list):
+                properties[action_key] = {
+                    **prop,
+                    "enum": [value for value in prop["enum"] if value in allowed_actions],
+                }
+                schema["properties"] = properties
+                tool = {**tool, "inputSchema": schema}
     if name == "mlog_kb" and not repo_code_access(profile):
         schema = dict(tool["inputSchema"])
         properties = dict(schema.get("properties") or {})
@@ -174,16 +232,14 @@ def public_tool(tool, profile="reader"):
     if name not in READER_FIELDS:
         return tool
     schema = dict(tool["inputSchema"])
-    fields = {k: dict(v) for k, v in schema["properties"].items() if k in READER_FIELDS[name]}
-    if name == "mlog_sim":
-        for field, limit in reader_sim_limits().items():
-            fields[field] = {**fields[field], "maximum": limit}
-    schema.pop("oneOf", None)
-    schema.update(properties=fields, additionalProperties=False,
-                  required=["blueprint_code", "index", "mlog"] if name == "mlog_inject" else ["logic"])
-    return {**tool, "inputSchema": schema,
-            "description": tool["description"] + " Public profile: inline input only; "
-                           "generation, injection and simulation share {} calls/minute.".format(rpm("reader", name))}
+    allowed = set(READER_FIELDS[name])
+    properties = {k: v for k, v in (schema.get("properties") or {}).items() if k in allowed}
+    schema["properties"] = properties
+    if "required" in schema:
+        schema["required"] = [k for k in schema["required"] if k in allowed]
+    if name in ("mlog_extract", "mlog_inject"):
+        schema.pop("oneOf", None)
+    return {**tool, "inputSchema": schema}
 
 
 def static_profile():
@@ -271,17 +327,28 @@ def match_password(password):
     return None
 
 
-def allows(profile, tool):
-    allowed = get(profile).get("tools") or []
-    return "*" in allowed or tool in allowed
+def allows(profile, tool, arguments=None):
+    raw_allowed = get(profile).get("tools") or []
+    if "*" in raw_allowed:
+        return True
+    if arguments is None and tool in raw_allowed:
+        return True
+    compiled = _compiled_profile(profile)
+    call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
+    if call.canonical_tool not in compiled["tools"]:
+        return False
+    allowed_actions = compiled["tool_actions"].get(call.canonical_tool)
+    if allowed_actions is not None and call.sub_action not in allowed_actions:
+        return False
+    return True
 
 
 def filter_tools(profile, tools):
-    allowed = get(profile).get("tools") or []
-    if "*" in allowed:
+    raw_allowed = get(profile).get("tools") or []
+    if "*" in raw_allowed:
         return list(tools)
     return [t for t in tools
-            if (t.get("name") if isinstance(t, dict) else t) in allowed]
+            if allows(profile, t.get("name") if isinstance(t, dict) else t)]
 
 
 def deny_message(profile, tool):
@@ -291,12 +358,12 @@ def deny_message(profile, tool):
             % (prof.get("label") or profile, tool, "、".join(allowed)))
 
 
-def allow(principal, profile, tool=None):
+def allow(principal, profile):
     """Sliding-window rate limit; returns (ok, retry_after_seconds)."""
-    limit = rpm(profile, tool)
+    limit = rpm(profile)
     now = time.time()
     with _LOCK:
-        queue = _BUCKETS.setdefault((principal, profile, quota_bucket(profile, tool)), [])
+        queue = _BUCKETS.setdefault(principal, [])
         while queue and now - queue[0] > 60.0:
             queue.pop(0)
         if len(queue) >= limit:
