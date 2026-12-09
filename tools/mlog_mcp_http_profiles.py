@@ -31,8 +31,10 @@ import mlog_oauth as OAUTH  # noqa: E402
 import mlog_resource_scheduler as RES  # noqa: E402
 from mlogent.mcp.router import (  # noqa: E402
     TOOLS_V2,
-    build_v2_handlers,
+    dispatch_v2_tool,
+    is_v2_schema_enabled,
     normalize_tool_call,
+    select_tools_catalog,
 )
 
 try:
@@ -90,50 +92,6 @@ def _world_adapter(world_tool_name: str):
     return _call
 
 
-def _v2_handlers():
-    return build_v2_handlers(
-        kb_handler=M.tool_kb,
-        fetch_handler=M.tool_fetch,
-        fidelity_handler=M.tool_fidelity,
-        doctor_handler=M.tool_doctor,
-        check_handler=M.tool_check,
-        ir_handler=M.tool_ir,
-        values_handler=M.tool_values,
-        diff_handler=M.tool_diff,
-        gen_handler=M.tool_gen,
-        modify_handler=getattr(M, "tool_modify", M.tool_inject),
-        compile_handler=M.tool_mindcode_compile,
-        sim_handler=M.tool_sim,
-        validate_handler=M.tool_mlog_validate,
-        trace_handler=M.tool_trace,
-        explore_handler=M.tool_explore,
-        scenario_handler=M.tool_scenario_run,
-        schem_decode_handler=M.tool_extract,
-        schem_encode_handler=M.tool_inject,
-        revision_handler=M.tool_revision,
-        sig_submit_handler=getattr(M, "tool_sig_submit", getattr(M, "tool_signature_submit", M.tool_revision)),
-        world_handlers={
-            "read:status": _world_adapter("world_status"),
-            "read:processors": _world_adapter("world_inspect"),
-            "read:blocks": _world_adapter("world_inspect"),
-            "read:units": _world_adapter("world_inspect"),
-            "read:players": _world_adapter("world_players"),
-            "read:maps": _world_adapter("world_maps"),
-            "read:schematics": _world_adapter("world_schematics"),
-            "write:patch_logic": _world_adapter("world_edit"),
-            "write:deploy_schem": _world_adapter("world_schematic"),
-            "write:exec_cmd": _world_adapter("world_exec"),
-            "write:rollback": _world_adapter("world_edit"),
-            "write:lifecycle": _world_adapter("world_reset"),
-        },
-        ops_handlers={
-            "task": M.tool_task,
-            "experiment": M.tool_explore,
-            "observe": M.tool_observe,
-        },
-    )
-
-
 def dispatch(payload, profile="runner", principal="static", apps=None):
     """Run one JSON-RPC object (or a batch) and return (status, reply_or_None)."""
     if isinstance(payload, list):
@@ -168,6 +126,10 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         arguments = _params.get("arguments", {})
         if not isinstance(arguments, dict):
             return 200, _rpc_error(payload, -32602, "Tool arguments must be an object.")
+        try:
+            normalize_tool_call(_name, arguments)
+        except ValueError as exc:
+            return 200, _rpc_error(payload, -32602, str(exc))
         if not ACL.allows(profile, _name, arguments):
             return 200, {"jsonrpc": "2.0", "id": payload.get("id"),
                          "result": {"content": [{"type": "text",
@@ -203,25 +165,32 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
             elif (W is not None and _method == "tools/call"
                     and _name in getattr(W, "HANDLERS", {})):
                 W.handle(payload, emit=collected.append)
-            elif _method == "tools/call" and _name not in getattr(M, "HANDLERS", {}):
-                call = normalize_tool_call(_name, arguments)
-                handlers_v2 = _v2_handlers()
-                fn = handlers_v2.get(call.canonical_tool)
-                if fn is None:
-                    collected.append(_rpc_error(payload, -32602, f"unknown tool {_name}"))
-                else:
-                    try:
-                        images = []
-                        out = M.tool_sim(call.arguments, images=images) if (call.canonical_tool == "mlog_sim" and call.sub_action == "simulate") else fn(call.arguments)
+            elif _method == "tools/call" and getattr(M.handle, "__module__", "") == "mlog_mcp":
+                try:
+                    images = []
+                    handled, out = dispatch_v2_tool(
+                        _name,
+                        arguments,
+                        mlog_module=M,
+                        world_adapter=_world_adapter,
+                        images=images,
+                    )
+                    if handled:
                         text = json.dumps(out, ensure_ascii=False)
+                        if _name == "mlog_kb" and hasattr(M, "_log_kb_metrics"):
+                            M._log_kb_metrics(out, text, (time.time() - _t0) * 1000)
                         collected.append({"jsonrpc": "2.0", "id": payload.get("id"),
                                           "result": {"content": [{"type": "text", "text": text}, *images],
                                                      "isError": False}})
-                    except Exception as exc:
-                        collected.append({"jsonrpc": "2.0", "id": payload.get("id"),
-                                          "result": {"content": [{"type": "text",
-                                                                  "text": "%s: %s" % (type(exc).__name__, exc)}],
-                                                     "isError": True}})
+                    else:
+                        M.handle(payload, emit=collected.append)
+                except Exception as exc:
+                    if _name == "mlog_kb" and hasattr(M, "_log_kb_metrics"):
+                        M._log_kb_metrics(None, "", (time.time() - _t0) * 1000, type(exc).__name__)
+                    collected.append({"jsonrpc": "2.0", "id": payload.get("id"),
+                                      "result": {"content": [{"type": "text",
+                                                              "text": "%s: %s" % (type(exc).__name__, exc)}],
+                                                 "isError": True}})
             else:
                 M.handle(payload, emit=collected.append)
     except RES.ResourceError as exc:
@@ -262,9 +231,8 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         _res = _reply.get("result")
         if isinstance(_res, dict) and isinstance(_res.get("tools"), list):
             unpatched_core = getattr(M.handle, "__module__", "") == "mlog_mcp"
-            use_v2 = os.environ.get("MLOG_MCP_SCHEMA_VERSION", "v2").strip().lower() == "v2"
-            if unpatched_core and use_v2:
-                _res["tools"] = list(TOOLS_V2)
+            if unpatched_core and is_v2_schema_enabled():
+                _res["tools"] = select_tools_catalog(M.TOOLS)
             elif W is not None:
                 _res["tools"] = _res["tools"] + list(W.TOOLS)
             if apps is not None:
@@ -368,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             if not self._guard():
                 return
-            tool_count = len(TOOLS_V2) if os.environ.get("MLOG_MCP_SCHEMA_VERSION", "v2").strip().lower() == "v2" else len(M.TOOLS)
+            tool_count = len(TOOLS_V2) if is_v2_schema_enabled() else len(M.TOOLS)
             self._send(200, {
                 "ok": True, "name": M.NAME, "version": M.VERSION,
                 "protocol": M.PROTO, "tools": tool_count,
@@ -474,7 +442,7 @@ def main(argv=None) -> int:
         print("cannot listen on %s:%d: %s" % (args.bind, args.port, exc), file=sys.stderr)
         return 1
     host, port = httpd.server_address[:2]
-    tool_count = len(TOOLS_V2) if os.environ.get("MLOG_MCP_SCHEMA_VERSION", "v2").strip().lower() == "v2" else len(M.TOOLS)
+    tool_count = len(TOOLS_V2) if is_v2_schema_enabled() else len(M.TOOLS)
     print(json.dumps({"listening": "http://%s:%d/mcp" % (host, port),
                       "health": "http://%s:%d/health" % (host, port),
                       "tools": tool_count, "auth": bool(args.token),

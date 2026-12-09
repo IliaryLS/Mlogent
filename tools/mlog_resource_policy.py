@@ -25,7 +25,10 @@ HEAVY_LIMITS = {"ticks": 1800, "steps": 50_000}
 
 
 def category(name, arguments=None):
-    call = normalize_tool_call(name, arguments if isinstance(arguments, dict) else {})
+    try:
+        call = normalize_tool_call(name, arguments if isinstance(arguments, dict) else {})
+    except ValueError:
+        return "bounded"
     if call.canonical_tool == "mlog_sim":
         if call.sub_action == "validate" and not (call.arguments.get("ticks") or call.arguments.get("steps")):
             return "bounded"
@@ -46,7 +49,10 @@ def category(name, arguments=None):
 
 
 def refusal(name, arguments):
-    call = normalize_tool_call(name, arguments if isinstance(arguments, dict) else {})
+    try:
+        call = normalize_tool_call(name, arguments if isinstance(arguments, dict) else {})
+    except ValueError as exc:
+        return str(exc)
     norm_args = call.arguments
     tier = category(name, norm_args)
     size = len(json.dumps(arguments, ensure_ascii=True, separators=(",", ":")))

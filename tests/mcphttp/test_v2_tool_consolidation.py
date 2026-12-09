@@ -1,6 +1,7 @@
 """Tests for consolidated 8-tool MCP v2 surface, v1 backward compatibility, and ACL boundaries."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -21,16 +22,19 @@ import mlog_mcp  # noqa: E402
 import mlog_mcp_http_profiles  # noqa: E402
 import mlog_resource_policy  # noqa: E402
 import mlog_resource_scheduler  # noqa: E402
+from mlogent.mcp.apps import Apps  # noqa: E402
 from mlogent.mcp.router import (  # noqa: E402
     LEGACY_TOOL_ALIASES,
     TOOLS_V2,
+    dispatch_v2_tool,
     normalize_profile_acl,
     normalize_tool_call,
+    select_tools_catalog,
 )
 
 
 class V2ToolConsolidationTests(unittest.TestCase):
-    def test_v2_catalog_exposes_exact_eight_public_tools(self):
+    def test_v2_catalog_exposes_exact_eight_public_tools_and_preserves_v1_fallback(self):
         names = [tool["name"] for tool in TOOLS_V2]
         self.assertEqual(
             names,
@@ -46,6 +50,10 @@ class V2ToolConsolidationTests(unittest.TestCase):
             ],
         )
         self.assertNotIn("mlog_ops", names)
+        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v1"}):
+            v1_cat = select_tools_catalog(mlog_mcp.TOOLS)
+            self.assertEqual(len(v1_cat), len(mlog_mcp.TOOLS))
+            self.assertIn("mlog_gen", [t["name"] for t in v1_cat])
 
     def test_legacy_v1_aliases_normalize_to_canonical_v2_calls(self):
         cases = [
@@ -74,6 +82,32 @@ class V2ToolConsolidationTests(unittest.TestCase):
                     self.assertTrue(call.arguments["source_map"])
                 if raw_name == "mlog_schem_decode":
                     self.assertEqual(call.arguments["blueprint_code"], "bXNjaA==")
+
+    def test_conflicting_routing_arguments_on_legacy_aliases_are_rejected(self):
+        conflicts = [
+            ("mlog_gen", {"action": "compile", "source": "end;"}),
+            ("mlog_fetch", {"kind": "code", "query": "def"}),
+            ("mlog_check", {"mode": "doctor"}),
+            ("world_status", {"target": "processors"}),
+            ("world_edit", {"action": "exec_cmd", "command": "stop"}),
+        ]
+        for alias, bad_args in conflicts:
+            with self.subTest(alias=alias):
+                with self.assertRaisesRegex(ValueError, "Conflicting routing argument"):
+                    normalize_tool_call(alias, bad_args)
+                self.assertFalse(mlog_acl.allows("runner", alias, bad_args))
+                status, reply = mlog_mcp_http_profiles.dispatch(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 77,
+                        "method": "tools/call",
+                        "params": {"name": alias, "arguments": bad_args},
+                    },
+                    profile="runner",
+                    principal="conflict-test",
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(reply["error"]["code"], -32602)
 
     def test_legacy_profile_acl_folds_into_sub_action_allowlist(self):
         folded = normalize_profile_acl({
@@ -163,25 +197,151 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 )
                 self.assertEqual(denied_code["error"]["code"], -32602)
 
-    def test_http_dispatch_routes_v2_calls_to_underlying_handlers(self):
-        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}), patch.object(
-            mlog_mcp, "tool_check", return_value=[{"program": "inline", "counts": {"ERR": 0}}]
-        ) as mock_check:
-            status, reply = mlog_mcp_http_profiles.dispatch(
+    def test_same_name_v2_suboperations_are_not_intercepted_by_legacy_handlers(self):
+        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}):
+            with patch.dict(
+                mlog_mcp.HANDLERS,
+                {
+                    "mlog_fetch": lambda a: {"fetched": a["ref"]},
+                    "mlog_validate": lambda a: {"validated": True, "logic": a.get("logic")},
+                },
+            ):
+                status_kb, reply_kb = mlog_mcp_http_profiles.dispatch(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 11,
+                        "method": "tools/call",
+                        "params": {"name": "mlog_kb", "arguments": {"kind": "artifact", "ref": "a999"}},
+                    },
+                    profile="runner",
+                    principal="v2-same-name-test",
+                )
+                self.assertEqual(status_kb, 200)
+                self.assertFalse(reply_kb["result"]["isError"])
+                self.assertEqual(json.loads(reply_kb["result"]["content"][0]["text"]), {"fetched": "a999"})
+
+                status_sim, reply_sim = mlog_mcp_http_profiles.dispatch(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 12,
+                        "method": "tools/call",
+                        "params": {"name": "mlog_sim", "arguments": {"mode": "validate", "logic": "end"}},
+                    },
+                    profile="runner",
+                    principal="v2-same-name-test",
+                )
+                self.assertEqual(status_sim, 200)
+                self.assertFalse(reply_sim["result"]["isError"])
+                self.assertEqual(
+                    json.loads(reply_sim["result"]["content"][0]["text"]),
+                    {"validated": True, "logic": "end"},
+                )
+
+    def test_http_and_shared_v2_dispatcher_parity_and_simulation_image_response(self):
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+        )
+
+        def fake_sim(args, *, images=None):
+            self.assertNotIn("mode", args)
+            if images is not None:
+                images.append({
+                    "type": "image",
+                    "mimeType": "image/png",
+                    "data": base64.b64encode(png).decode("ascii"),
+                })
+            return {"vars": {"n": 7}, "mode": "ticks", "executed": True}
+
+        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}), patch.dict(
+            mlog_mcp.HANDLERS, {"mlog_sim": fake_sim}
+        ):
+            handled, direct_out = dispatch_v2_tool(
+                "mlog_sim",
+                {"mode": "simulate", "logic": "set n 7\nend\n", "marker_preview": True},
+                mlog_module=mlog_mcp,
+            )
+            self.assertTrue(handled)
+            self.assertEqual(direct_out["vars"]["n"], 7)
+
+            status, http_reply = mlog_mcp_http_profiles.dispatch(
                 {
                     "jsonrpc": "2.0",
-                    "id": 10,
+                    "id": 21,
                     "method": "tools/call",
-                    "params": {"name": "mlog_analyze", "arguments": {"mode": "check", "path": "demo.mlog"}},
+                    "params": {
+                        "name": "mlog_sim",
+                        "arguments": {"mode": "simulate", "logic": "set n 7\nend\n", "marker_preview": True},
+                    },
                 },
                 profile="runner",
-                principal="v2-dispatch-test",
+                principal="v2-image-test",
             )
             self.assertEqual(status, 200)
-            self.assertFalse(reply["result"]["isError"])
-            mock_check.assert_called_once()
-            parsed = json.loads(reply["result"]["content"][0]["text"])
-            self.assertEqual(parsed[0]["counts"]["ERR"], 0)
+            res = http_reply["result"]
+            self.assertFalse(res["isError"])
+            self.assertEqual(json.loads(res["content"][0]["text"]), direct_out)
+            image_block = next(item for item in res["content"] if item["type"] == "image")
+            self.assertEqual(base64.b64decode(image_block["data"]), png)
+
+    def test_mcp_apps_signature_flow_works_with_v2_profile_acls(self):
+        apps = Apps(mlog_mcp, mlog_mcp_http_profiles.W)
+        with tempfile.TemporaryDirectory(prefix="mlog-v2-apps-") as temp:
+            users_file = Path(temp) / "users.json"
+            users_file.write_text(
+                json.dumps({
+                    "static_profile": "dev_v2",
+                    "profiles": {
+                        "dev_v2": {
+                            "label": "V2 Developer",
+                            "rpm": 60,
+                            "tools": ["mlog_kb", "mlog_code", "mlog_schem", "mlog_signature_request", "mlog_signature_submit"],
+                        },
+                    },
+                }),
+                encoding="utf-8",
+            )
+            with patch.object(mlog_acl, "USERS_FILE", str(users_file)), patch.object(
+                mlog_mcp, "_MCP_AUTHOR_CACHE", None
+            ):
+                status, req_reply = mlog_mcp_http_profiles.dispatch(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 31,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "mlog_signature_request",
+                            "arguments": {
+                                "operation": "mlog_gen",
+                                "arguments": {"logic": "print 1\njump 0 always 0\n", "name": "V2AppTest"},
+                            },
+                        },
+                    },
+                    profile="dev_v2",
+                    principal="alice",
+                    apps=apps,
+                )
+                self.assertEqual(status, 200)
+                pending = json.loads(req_reply["result"]["content"][0]["text"])
+                self.assertEqual(pending["status"], "pending")
+
+                status2, sub_reply = mlog_mcp_http_profiles.dispatch(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 32,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "mlog_signature_submit",
+                            "arguments": {"request_id": pending["request_id"], "author": "V2Tester"},
+                        },
+                    },
+                    profile="dev_v2",
+                    principal="alice",
+                    apps=apps,
+                )
+                self.assertEqual(status2, 200)
+                completed = json.loads(sub_reply["result"]["content"][0]["text"])
+                self.assertEqual(completed["status"], "complete")
+                self.assertTrue(completed["result"]["signed"])
 
     def test_resource_policy_and_scheduler_recognize_v2_tools(self):
         self.assertEqual(mlog_resource_policy.category("mlog_code", {"action": "compile"}), "heavy")

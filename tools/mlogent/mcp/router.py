@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from typing import Any, Callable
 
 
@@ -287,6 +288,8 @@ TOOLS_V2: list[dict[str, Any]] = [
     },
 ]
 
+V2_CANONICAL_TOOLS: frozenset[str] = frozenset({tool["name"] for tool in TOOLS_V2} | {"mlog_ops"})
+
 
 @dataclass(frozen=True)
 class NormalizedCall:
@@ -374,6 +377,15 @@ ACTION_FIELD_MAP: dict[str, tuple[str | None, str | None]] = {
 }
 
 
+def is_v2_schema_enabled() -> bool:
+    return os.environ.get("MLOG_MCP_SCHEMA_VERSION", "v2").strip().lower() == "v2"
+
+
+def select_tools_catalog(v1_tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return TOOLS_V2 when schema v2 is active, else the legacy v1 catalog."""
+    return list(TOOLS_V2) if is_v2_schema_enabled() else list(v1_tools)
+
+
 def _resolve_resource_class(tool: str, sub_action: str | None) -> str:
     if tool == "mlog_kb":
         return "kb"
@@ -389,19 +401,34 @@ def _resolve_resource_class(tool: str, sub_action: str | None) -> str:
 
 
 def normalize_tool_call(name: str, raw_args: dict[str, Any] | None) -> NormalizedCall:
-    """Resolve legacy v1 tool names into canonical v2 tool + sub_action."""
+    """Resolve legacy v1 tool names into canonical v2 tool + sub_action.
+
+    Raises ValueError when a legacy alias is called with a conflicting routing field
+    (e.g. ``mlog_gen(action="compile")`` or ``mlog_fetch(kind="code")``) so callers
+    cannot bypass ACL or scheduler classification via alias argument overrides.
+    """
+    if raw_args is not None and not isinstance(raw_args, dict):
+        raise ValueError("Tool arguments must be an object.")
     args = dict(raw_args or {})
     legacy_name: str | None = None
 
     if name in LEGACY_TOOL_ALIASES:
         legacy_name = name
         canonical_tool, injected = LEGACY_TOOL_ALIASES[name]
-        if name in ("mindcode_compile", "mlog_compile") and "map" in args and "source_map" not in args:
-            args["source_map"] = bool(args["map"])
-        if name in ("mlog_schem_decode", "mlog_schem_encode") and "schematic" in args and "blueprint_code" not in args:
-            args["blueprint_code"] = args["schematic"]
         for k, v in injected.items():
-            args.setdefault(k, v)
+            if k in args and args[k] is not None and args[k] != v:
+                raise ValueError(
+                    f"Conflicting routing argument {k}={args[k]!r} for legacy tool {name!r} (expected {v!r})."
+                )
+            args[k] = v
+        if name in ("mindcode_compile", "mlog_compile") and "map" in args:
+            if "source_map" in args and args["source_map"] is not None and bool(args["source_map"]) != bool(args["map"]):
+                raise ValueError("Conflicting 'map' and 'source_map' arguments.")
+            args.setdefault("source_map", bool(args["map"]))
+        if name in ("mlog_schem_decode", "mlog_schem_encode") and "schematic" in args:
+            if "blueprint_code" in args and args["blueprint_code"] is not None and args["blueprint_code"] != args["schematic"]:
+                raise ValueError("Conflicting 'schematic' and 'blueprint_code' arguments.")
+            args.setdefault("blueprint_code", args["schematic"])
     else:
         canonical_tool = name
         if canonical_tool == "mlog_code" and "source_map" in args and "map" not in args:
@@ -410,7 +437,10 @@ def normalize_tool_call(name: str, raw_args: dict[str, Any] | None) -> Normalize
             args["blueprint_code"] = args["schematic"]
 
     action_key, default_val = ACTION_FIELD_MAP.get(canonical_tool, (None, None))
-    sub_action = args.get(action_key, default_val) if action_key else None
+    if canonical_tool == "mlog_kb" and args.get("action") == "read" and "kind" not in args:
+        sub_action = "read"
+    else:
+        sub_action = args.get(action_key, default_val) if action_key else None
 
     return NormalizedCall(
         canonical_tool=canonical_tool,
@@ -472,6 +502,176 @@ def normalize_profile_acl(profile: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _resolve_mlog_fn(mlog_module: Any, handler_key: str, attr_name: str) -> Callable[..., Any]:
+    handlers = getattr(mlog_module, "HANDLERS", {})
+    if isinstance(handlers, dict) and handler_key in handlers:
+        return handlers[handler_key]
+    fn = getattr(mlog_module, attr_name, None)
+    if fn is None:
+        raise ValueError(f"Handler {handler_key!r} is unavailable")
+    return fn
+
+
+def dispatch_v2_tool(
+    name: str,
+    raw_args: dict[str, Any] | None,
+    *,
+    mlog_module: Any,
+    world_adapter: Callable[[str], Callable[[dict[str, Any]], Any]] | None = None,
+    images: list[dict[str, Any]] | None = None,
+) -> tuple[bool, Any]:
+    """Normalize and execute any v2 tool or v1 alias using live module handlers.
+
+    Returns ``(handled, result)``. Raises ``ValueError`` for invalid/conflicting
+    routing arguments so callers can surface protocol errors consistently.
+    """
+    call = normalize_tool_call(name, raw_args)
+    tool = call.canonical_tool
+    args = call.arguments
+
+    if tool not in V2_CANONICAL_TOOLS:
+        return False, None
+
+    if tool == "mlog_kb":
+        kind = call.sub_action or "search"
+        if kind == "artifact":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_fetch", "tool_fetch")(args)
+        if kind == "fidelity":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_fidelity", "tool_fidelity")(args)
+        kb_fn = _resolve_mlog_fn(mlog_module, "mlog_kb", "tool_kb")
+        if kind == "read" or args.get("action") == "read":
+            forwarded = {k: v for k, v in args.items() if k != "kind"}
+            forwarded["action"] = "read"
+            return True, kb_fn(forwarded)
+        forwarded = dict(args)
+        forwarded.setdefault("action", "search")
+        if kind in ("search", "data", "source", "context"):
+            forwarded["kind"] = "knowledge"
+        return True, kb_fn(forwarded)
+
+    if tool == "mlog_analyze":
+        mode = call.sub_action or "check"
+        forwarded = {k: v for k, v in args.items() if k != "mode"}
+        if mode == "doctor":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_doctor", "tool_doctor")(forwarded)
+        if mode == "check":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_check", "tool_check")(forwarded)
+        if mode == "ir":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_ir", "tool_ir")(forwarded)
+        if mode == "values":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_values", "tool_values")(forwarded)
+        if mode == "diff":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_diff", "tool_diff")(forwarded)
+        if mode == "full":
+            return True, {
+                "check": _resolve_mlog_fn(mlog_module, "mlog_check", "tool_check")(forwarded),
+                "ir": _resolve_mlog_fn(mlog_module, "mlog_ir", "tool_ir")(forwarded),
+                "values": _resolve_mlog_fn(mlog_module, "mlog_values", "tool_values")(forwarded),
+            }
+        raise ValueError(f"Unsupported mlog_analyze mode: {mode!r}")
+
+    if tool == "mlog_code":
+        action = call.sub_action
+        forwarded = {k: v for k, v in args.items() if k != "action"}
+        if action == "generate":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_gen", "tool_gen")(forwarded)
+        if action == "modify":
+            modify_fn = getattr(mlog_module, "tool_modify", None) or _resolve_mlog_fn(mlog_module, "mlog_inject", "tool_inject")
+            return True, modify_fn(forwarded)
+        if action == "compile":
+            return True, _resolve_mlog_fn(mlog_module, "mindcode_compile", "tool_mindcode_compile")(forwarded)
+        raise ValueError(f"Unsupported mlog_code action: {action!r}")
+
+    if tool == "mlog_sim":
+        mode = call.sub_action or "simulate"
+        forwarded = {k: v for k, v in args.items() if k != "mode"}
+        if mode == "validate":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_validate", "tool_mlog_validate")(forwarded)
+        if mode == "trace":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_trace", "tool_trace")(forwarded)
+        if mode == "explore":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_explore", "tool_explore")(forwarded)
+        if mode == "scenario":
+            return True, _resolve_mlog_fn(mlog_module, "scenario_run", "tool_scenario_run")(forwarded)
+        if mode == "simulate":
+            sim_fn = _resolve_mlog_fn(mlog_module, "mlog_sim", "tool_sim")
+            if images is not None:
+                try:
+                    return True, sim_fn(forwarded, images=images)
+                except TypeError:
+                    return True, sim_fn(forwarded)
+            return True, sim_fn(forwarded)
+        raise ValueError(f"Unsupported mlog_sim mode: {mode!r}")
+
+    if tool == "mlog_schem":
+        action = call.sub_action
+        forwarded = {k: v for k, v in args.items() if k != "action"}
+        if action in ("decode", "inspect"):
+            return True, _resolve_mlog_fn(mlog_module, "mlog_extract", "tool_extract")(forwarded)
+        if action == "encode":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_inject", "tool_inject")(forwarded)
+        if action == "revision":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_revision", "tool_revision")(forwarded)
+        raise ValueError(f"Unsupported mlog_schem action: {action!r}")
+
+    if tool == "mlog_sig_submit":
+        sig_fn = (
+            getattr(mlog_module, "tool_sig_submit", None)
+            or getattr(mlog_module, "tool_signature_submit", None)
+            or _resolve_mlog_fn(mlog_module, "mlog_revision", "tool_revision")
+        )
+        return True, sig_fn(args)
+
+    if tool == "mlog_world_read":
+        if world_adapter is None:
+            raise RuntimeError("World tools are unavailable on this transport")
+        target = call.sub_action or "status"
+        forwarded = {k: v for k, v in args.items() if k != "target"}
+        mapping = {
+            "status": "world_status",
+            "processors": "world_inspect",
+            "blocks": "world_inspect",
+            "units": "world_inspect",
+            "players": "world_players",
+            "maps": "world_maps",
+            "schematics": "world_schematics",
+        }
+        world_tool = mapping.get(target)
+        if not world_tool:
+            raise ValueError(f"Unsupported mlog_world_read target: {target!r}")
+        return True, world_adapter(world_tool)(forwarded)
+
+    if tool == "mlog_world_write":
+        if world_adapter is None:
+            raise RuntimeError("World tools are unavailable on this transport")
+        action = call.sub_action
+        forwarded = {k: v for k, v in args.items() if k != "action"}
+        mapping = {
+            "patch_logic": "world_edit",
+            "deploy_schem": "world_schematic",
+            "exec_cmd": "world_exec",
+            "rollback": "world_edit",
+            "lifecycle": "world_reset",
+        }
+        world_tool = mapping.get(action or "")
+        if not world_tool:
+            raise ValueError(f"Unsupported mlog_world_write action: {action!r}")
+        return True, world_adapter(world_tool)(forwarded)
+
+    if tool == "mlog_ops":
+        action = call.sub_action
+        forwarded = {k: v for k, v in args.items() if k != "action"}
+        if action == "task":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_task", "tool_task")(forwarded)
+        if action == "experiment":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_explore", "tool_explore")(forwarded)
+        if action == "observe":
+            return True, _resolve_mlog_fn(mlog_module, "mlog_observe", "tool_observe")(forwarded)
+        raise ValueError(f"Unsupported mlog_ops action: {action!r}")
+
+    return False, None
+
+
 def build_v2_handlers(
     *,
     kb_handler: Callable[[dict[str, Any]], Any],
@@ -497,7 +697,7 @@ def build_v2_handlers(
     world_handlers: dict[str, Callable[[dict[str, Any]], Any]],
     ops_handlers: dict[str, Callable[[dict[str, Any]], Any]],
 ) -> dict[str, Callable[[dict[str, Any]], Any]]:
-    """Wire canonical v2 tools directly onto existing domain implementations."""
+    """Wire canonical v2 tools directly onto explicit domain callables."""
 
     def handle_kb(args: dict[str, Any]) -> Any:
         kind = args.get("kind", "search")
@@ -505,89 +705,102 @@ def build_v2_handlers(
             return fetch_handler(args)
         if kind == "fidelity" and fidelity_handler is not None:
             return fidelity_handler(args)
-        forwarded = dict(args)
-        if kind == "read":
+        if kind == "read" or args.get("action") == "read":
+            forwarded = {k: v for k, v in args.items() if k != "kind"}
             forwarded["action"] = "read"
-            forwarded.pop("kind", None)
-        elif kind in ("search", "data", "source", "context"):
-            forwarded["action"] = "search"
+            return kb_handler(forwarded)
+        forwarded = dict(args)
+        forwarded.setdefault("action", "search")
+        if kind in ("search", "data", "source", "context"):
             forwarded["kind"] = "knowledge"
         return kb_handler(forwarded)
 
     def handle_analyze(args: dict[str, Any]) -> Any:
         mode = args.get("mode", "check")
+        forwarded = {k: v for k, v in args.items() if k != "mode"}
         if mode == "doctor" and doctor_handler is not None:
-            return doctor_handler(args)
+            return doctor_handler(forwarded)
         if mode == "check":
-            return check_handler(args)
+            return check_handler(forwarded)
         if mode == "ir":
-            return ir_handler(args)
+            return ir_handler(forwarded)
         if mode == "values":
-            return values_handler(args)
+            return values_handler(forwarded)
         if mode == "diff" and diff_handler is not None:
-            return diff_handler(args)
+            return diff_handler(forwarded)
         if mode == "full":
             return {
-                "check": check_handler(args),
-                "ir": ir_handler(args),
-                "values": values_handler(args),
+                "check": check_handler(forwarded),
+                "ir": ir_handler(forwarded),
+                "values": values_handler(forwarded),
             }
         raise ValueError(f"Unsupported mlog_analyze mode: {mode!r}")
 
     def handle_code(args: dict[str, Any]) -> Any:
         action = args.get("action")
+        forwarded = {k: v for k, v in args.items() if k != "action"}
         if action == "generate":
-            return gen_handler(args)
+            return gen_handler(forwarded)
         if action == "modify":
-            return modify_handler(args)
+            return modify_handler(forwarded)
         if action == "compile":
-            return compile_handler(args)
+            return compile_handler(forwarded)
         raise ValueError(f"Unsupported mlog_code action: {action!r}")
 
-    def handle_sim(args: dict[str, Any]) -> Any:
+    def handle_sim(args: dict[str, Any], *, images: list[dict[str, Any]] | None = None) -> Any:
         mode = args.get("mode", "simulate")
+        forwarded = {k: v for k, v in args.items() if k != "mode"}
         if mode == "validate":
-            return validate_handler(args)
+            return validate_handler(forwarded)
         if mode == "simulate":
-            return sim_handler(args)
+            if images is not None:
+                try:
+                    return sim_handler(forwarded, images=images)
+                except TypeError:
+                    return sim_handler(forwarded)
+            return sim_handler(forwarded)
         if mode == "trace" and trace_handler is not None:
-            return trace_handler(args)
+            return trace_handler(forwarded)
         if mode == "explore" and explore_handler is not None:
-            return explore_handler(args)
+            return explore_handler(forwarded)
         if mode == "scenario" and scenario_handler is not None:
-            return scenario_handler(args)
+            return scenario_handler(forwarded)
         raise ValueError(f"Unsupported mlog_sim mode: {mode!r}")
 
     def handle_schem(args: dict[str, Any]) -> Any:
         action = args.get("action")
+        forwarded = {k: v for k, v in args.items() if k != "action"}
         if action in ("decode", "inspect"):
-            return schem_decode_handler(args)
+            return schem_decode_handler(forwarded)
         if action == "encode":
-            return schem_encode_handler(args)
+            return schem_encode_handler(forwarded)
         if action == "revision" and revision_handler is not None:
-            return revision_handler(args)
+            return revision_handler(forwarded)
         raise ValueError(f"Unsupported mlog_schem action: {action!r}")
 
     def handle_world_read(args: dict[str, Any]) -> Any:
         target = args.get("target", "status")
+        forwarded = {k: v for k, v in args.items() if k != "target"}
         fn = world_handlers.get(f"read:{target}")
         if not fn:
             raise ValueError(f"Unsupported mlog_world_read target: {target!r}")
-        return fn(args)
+        return fn(forwarded)
 
     def handle_world_write(args: dict[str, Any]) -> Any:
         action = args.get("action")
+        forwarded = {k: v for k, v in args.items() if k != "action"}
         fn = world_handlers.get(f"write:{action}")
         if not fn:
             raise ValueError(f"Unsupported mlog_world_write action: {action!r}")
-        return fn(args)
+        return fn(forwarded)
 
     def handle_ops(args: dict[str, Any]) -> Any:
         action = args.get("action")
+        forwarded = {k: v for k, v in args.items() if k != "action"}
         fn = ops_handlers.get(action or "")
         if not fn:
             raise ValueError(f"Unsupported mlog_ops action: {action!r}")
-        return fn(args)
+        return fn(forwarded)
 
     return {
         "mlog_kb": handle_kb,

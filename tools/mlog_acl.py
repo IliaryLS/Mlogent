@@ -8,7 +8,6 @@ import hashlib
 import hmac
 import json
 import os
-import re
 import secrets
 import sys
 import tempfile
@@ -117,8 +116,11 @@ def profile_exists(name):
 
 
 def quota_bucket(profile, tool=None):
-    call = normalize_tool_call(tool or "", {})
-    effective = call.legacy_name or call.canonical_tool or tool
+    try:
+        call = normalize_tool_call(tool or "", {})
+        effective = call.legacy_name or call.canonical_tool or tool
+    except ValueError:
+        effective = tool
     return "work" if profile == "reader" and (tool in WORK_TOOLS or effective in WORK_TOOLS) else "default"
 
 
@@ -161,7 +163,10 @@ def _compiled_profile(profile):
 
 def argument_refusal(profile, tool, arguments):
     """Enforce profile-specific inputs and repository-code permissions."""
-    call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
+    try:
+        call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
+    except ValueError as exc:
+        return str(exc)
     norm_args = call.arguments
     if call.canonical_tool == "mlog_kb" and not repo_code_access(profile):
         if norm_args.get("kind") == "code":
@@ -329,12 +334,13 @@ def match_password(password):
 
 def allows(profile, tool, arguments=None):
     raw_allowed = get(profile).get("tools") or []
+    try:
+        call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
+    except ValueError:
+        return False
     if "*" in raw_allowed:
         return True
-    if arguments is None and tool in raw_allowed:
-        return True
     compiled = _compiled_profile(profile)
-    call = normalize_tool_call(tool, arguments if isinstance(arguments, dict) else {})
     if call.canonical_tool not in compiled["tools"]:
         return False
     allowed_actions = compiled["tool_actions"].get(call.canonical_tool)
