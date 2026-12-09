@@ -8,7 +8,9 @@ import hashlib
 import html
 from http.cookies import SimpleCookie
 import json
+import mlog_acl as ACL
 import os
+import re
 import secrets
 import threading
 import time
@@ -57,8 +59,10 @@ def _prune():
 
 
 def _valid_fields(fields, oauth):
-    client = oauth._load()["clients"].get(fields.get("client_id"))
-    if not client or fields.get("redirect_uri") not in client["redirect_uris"]:
+    data = oauth._load()
+    client = data["clients"].get(fields.get("client_id"))
+    if (not client or not oauth._client_active(data, fields.get("client_id"))
+            or fields.get("redirect_uri") not in client["redirect_uris"]):
         return None
     if fields.get("code_challenge_method") != "S256" or not fields.get("code_challenge"):
         return None
@@ -93,7 +97,12 @@ def _identity(user):
     subject = user.get("id")
     if type(subject) is not int or subject <= 0 or not isinstance(user.get("login"), str):
         raise ValueError("Missing provider identity")
-    return {"name": "github:" + str(subject), "profile": "reader"}
+    profile = os.environ.get("MLOG_GITHUB_PROFILE", "reader")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", profile):
+        raise ValueError("Configured GitHub profile is invalid")
+    if not ACL.profile_exists(profile):
+        raise ValueError("Configured GitHub profile is unavailable")
+    return {"name": "github:" + str(subject), "profile": profile}
 
 
 def login_markup(fields):
@@ -106,7 +115,7 @@ def login_markup(fields):
             '<button type="submit" style="margin-top:0"><span style="display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:600">' + GITHUB_ICON + '使用 GitHub 登录</span>'
             '<span aria-hidden="true">↗</span></button></form>'
             '<p class="field-help" style="margin:12px 0 22px">'
-            '使用 GitHub 基础身份登录。新用户使用 reader 权限档。'
+            '使用 GitHub 基础身份登录。可用工具由服务器为 GitHub 登录配置的权限档决定。'
             '不读取你的仓库。</p>')
 
 

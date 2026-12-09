@@ -10,11 +10,13 @@ import html
 from http.cookies import SimpleCookie
 import json
 import os
+import re
 import secrets
 import threading
 import time
 from urllib.parse import parse_qs, urlencode
 import urllib.request
+import mlog_acl as ACL
 
 _LOCK = threading.Lock()
 _FLOWS = {}
@@ -59,8 +61,10 @@ def _prune():
 
 
 def _valid_fields(fields, oauth):
-    client = oauth._load()["clients"].get(fields.get("client_id"))
-    if not client or fields.get("redirect_uri") not in client["redirect_uris"]:
+    data = oauth._load()
+    client = data["clients"].get(fields.get("client_id"))
+    if (not client or not oauth._client_active(data, fields.get("client_id"))
+            or fields.get("redirect_uri") not in client["redirect_uris"]):
         return None
     if fields.get("code_challenge_method") != "S256" or not fields.get("code_challenge"):
         return None
@@ -99,7 +103,12 @@ def _identity(user):
             or user.get("email_verified") is not True
             or not isinstance(user.get("email"), str) or "@" not in user["email"]):
         raise ValueError("Missing provider identity")
-    return {"name": "google:" + str(subject), "profile": "reader"}
+    profile = os.environ.get("MLOG_GOOGLE_PROFILE", "reader")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", profile):
+        raise ValueError("Configured Google profile is invalid")
+    if not ACL.profile_exists(profile):
+        raise ValueError("Configured Google profile is unavailable")
+    return {"name": "google:" + str(subject), "profile": profile}
 
 
 def login_markup(fields):
@@ -112,7 +121,7 @@ def login_markup(fields):
             '<button type="submit" style="margin-top:0">使用 Google 登录'
             '<span aria-hidden="true">↗</span></button></form>'
             '<p class="field-help" style="margin:12px 0 22px">'
-            '使用 Google 基础身份登录。新用户使用 reader 权限档。'
+            '使用 Google 基础身份登录。可用工具由服务器为 Google 登录配置的权限档决定。'
             '仅请求基本身份和已验证邮箱，不读取 Gmail 或云端硬盘。</p>')
 
 

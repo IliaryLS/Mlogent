@@ -84,6 +84,14 @@ def get(name):
     return profiles.get(name) or profiles["reader"]
 
 
+def profile_exists(name):
+    """Return whether NAME is an explicitly configured authorization profile."""
+    if not isinstance(name, str) or not name:
+        return False
+    profiles, _, _ = _table()
+    return name in profiles
+
+
 def quota_bucket(profile, tool=None):
     return "work" if profile == "reader" and tool in WORK_TOOLS else "default"
 
