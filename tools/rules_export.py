@@ -6,7 +6,7 @@ instruction real, does it need a newer build, is this name a link" without
 Python.  Those answers live in tools/instr_semantics.json and in a handful of
 tables inside tools/mlogcheck.py.  Copying them by hand into JS is how the
 checker and the mod drift apart, so this tool *generates* the JS from the same
-source of truth and gate.py re-runs it byte-for-byte (tests/mlogauxiliary/).
+source of truth for consumers to verify byte-for-byte.
 
 What is deliberately NOT exported: the rule implementations.  The quick check
 only makes single-line judgements; anything that needs control-flow or data-flow
@@ -15,13 +15,13 @@ in the sidecar, where the full 41 rules run.  Two implementations of the same
 judgement would drift, and a drifting checker is worse than no checker.
 
 Usage:
-    python tools/rules_export.py            # write MlogAuxiliary/scripts/rules.generated.js
-    python tools/rules_export.py --check    # exit 1 if the file on disk differs
-    python tools/rules_export.py --out X.js
+    python tools/rules_export.py --out rules.generated.js
+    python tools/rules_export.py --out rules.generated.js --check
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import sys
@@ -31,9 +31,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import mlogcheck as C  # noqa: E402  (needs the sys.path line above)
-from dependencies import project_dir  # noqa: E402
-
-OUT = project_dir("MlogAuxiliary") / "scripts" / "rules.generated.js"
 
 
 def payload() -> dict:
@@ -92,23 +89,23 @@ def render() -> str:
 
 
 def main(argv: list[str]) -> int:
-    args = list(argv[1:])
-    check = "--check" in args
-    out = OUT
-    if "--out" in args:
-        out = Path(args[args.index("--out") + 1])
+    parser = argparse.ArgumentParser(description="Export the canonical mlog rule table")
+    parser.add_argument("--out", type=Path, required=True, help="explicit output file")
+    parser.add_argument("--check", action="store_true", help="verify the output without writing")
+    args = parser.parse_args(argv[1:])
+    out = args.out
     text = render()
-    if check:
+    if args.check:
         if not out.exists():
             print("MISSING " + str(out))
             return 1
         if out.read_text(encoding="utf-8") != text:
-            print("DRIFT " + str(out) + " -- run python tools/rules_export.py")
+            print("DRIFT " + str(out) + " -- regenerate with the same --out path")
             return 1
         print(f"rules.generated.js in sync ({len(payload()['instr'])} instruction(s))")
         return 0
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
+    out.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {out} ({len(text)} B)")
     return 0
 

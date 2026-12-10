@@ -68,7 +68,7 @@ out/caime_scan*.txt
 # publishable export (own git repo) - /dist/mlog-toolkit
 /dist/
 
-# 打包产物（tools/package.py 重建即可：树 + zip，几百 KB，含逐文件副本）
+# 本地打包产物
 /out/_dist/
 /out/_packtest/
 /out/_exe/
