@@ -14,7 +14,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/consumers/ConsumeCoolant.java:5-12"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/turrets/ReloadTurret.java:28-39"
   - "Mindustry-Source/core/src/mindustry/world/blocks/power/ThermalGenerator.java:22, 71, 78-80"
-  - "Mindustry-Source/core/src/mindustry/content/Blocks.java:318-381 (地板 heat 属性)"
+  - "Mindustry-Source/core/src/mindustry/content/Blocks.java:318-381 (floor heat attributes)"
 data: [00-data/blocks.json]
 depends: [WORLD.LIQUIDS.001, WORLD.CRAFTING.001]
 tags: [heat, HeatCrafter, HeatProducer, coolant, overheating, reactors, heatCapacity]

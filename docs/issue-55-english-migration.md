@@ -93,4 +93,4 @@ Verified in Stage A are the baseline, tracked path inventory, indexed old paths 
 
 ## Review status
 
-The Stage A architecture and migration sequence were accepted in PR #58 review before any corpus translation. Stage B Batch 01 is recorded separately in [issue-55-batch-01.md](issue-55-batch-01.md); its English source edits and `canonical-en-v1` pin remain subject to independent review. The inventory above remains the point-in-time Stage A baseline, not a current-tree inventory.
+The Stage A architecture and migration sequence were accepted in PR #58 review before any corpus translation. Stage B Batches 01 and 02 are recorded separately in [issue-55-batch-01.md](issue-55-batch-01.md) and [issue-55-batch-02.md](issue-55-batch-02.md); the English source edits and current `canonical-en-v1` pin remain subject to independent review. The inventory above remains the point-in-time Stage A baseline, not a current-tree inventory; Batch 02 records the reconciled delta after upstream merges.

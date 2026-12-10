@@ -22,6 +22,8 @@ The candidate marker is `knowledge/CORPUS-VERSION` with value `canonical-en-v1`.
 
 The canonical retrieval digest covers `knowledge/CORPUS-VERSION`, `knowledge/index.json`, and all nine files under `data/game/`. Its pinned index settings are schema `2`, chunker `kb-chunker-v3`, embedding model `BAAI/bge-small-zh-v1.5`, 512 dimensions, and data record text version `record-content-v2`. Stage C still owns evaluation and selection of English lexical and embedding settings; this pin records the settings used to build the current index format.
 
+The corpus digest above is the Batch 01 checkpoint. Batch 02 advances the candidate `canonical-en-v1` source snapshot; its current pin and file-level changes are recorded in [issue-55-batch-02.md](issue-55-batch-02.md).
+
 ## Frozen B2 provenance
 
 The `knowledge_quality_b2_manifest.json`, its five frozen input files, the B2 slice, and B2 report artifacts were not modified. A `.git`-free archive of `28e85027b639d4ec5f689521d6389bce012ebbe3` reproduces all 130 B2 corpus records and the manifest SHA-256, and all five manifest input-file digests match. This verifies content equivalence for the frozen inputs; it does not rerun or revise the B2 scores. The exact historical scoring replay remains blocked as recorded in the review because the original evaluation artifacts are not available in this checkout.

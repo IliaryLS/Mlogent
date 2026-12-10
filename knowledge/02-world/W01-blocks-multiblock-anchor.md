@@ -10,7 +10,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/Block.java:112-160"
   - "Mindustry-Source/core/src/mindustry/world/Build.java:237-270"
   - "Mindustry-Source/core/src/mindustry/world/Tile.java:219-279"
-  - "MBO/gamedata/v160.7/gamedata.json (jar 反射，447 blocks)"
+  - "MBO/gamedata/v160.7/gamedata.json (JAR reflection; 447 blocks)"
 data: [00-data/blocks.json]
 depends: []
 tags: [blocks, multiblock, anchor, placement, tileSize]

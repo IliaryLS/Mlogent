@@ -13,7 +13,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/blocks/power/BeamNode.java:29, 79-91"
   - "Mindustry-Source/core/src/mindustry/world/consumers/ConsumePower.java:9-59"
   - "Mindustry-Source/core/src/mindustry/world/Block.java:48-59"
-  - "MBO/gamedata/v160.7/gamedata.json (jar 反射，129 个 hasPower 方块)"
+  - "MBO/gamedata/v160.7/gamedata.json (JAR reflection; 129 blocks with hasPower)"
 data: [00-data/blocks.json]
 depends: [WORLD.CRAFTING.001, WORLD.BLOCKS.001]
 tags: [power, PowerGraph, batteries, diodes, nodes, laser nodes, overload, powerLoss]
