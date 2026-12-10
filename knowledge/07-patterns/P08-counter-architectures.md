@@ -120,7 +120,7 @@ row:  lookup unit tmp.ty tmp.i        # i -> 单位类型（内容注册表，�
       ubind u                         # 拿到对象入口，只绑这一只
       ...
 next: op add tmp.i tmp.i 1
-      jump row lessThan tmp.i 50
+      jump row lessThan tmp.i @unitCount
 ```
 
 Writing works the same way: `write @unit @this tmp.nm`. The row key must **exist** in the program (be referenced by some statement) to enter the variable table [src: LAssembler.java:139-149], so either `set` it once at init or declare it at the end with `draw`:
@@ -191,6 +191,8 @@ Where `6R + 11N <= 180` comes from: an empty row costs 6 statements and a full r
 
 **Counter-example 7 (expecting the row table to raise the ceiling)**: the row table does not change the time budget `6R + 11N <= 180`; with R=N it holds only 10 units. What it buys is "swapping unit types needs no recompile, row names are readable, rows can be sparsely trimmed".
 
+**Counter-example 8 (unbounded `@id` jump table)**: indexing `@counter` directly by `sensor id @unit @id` (e.g., `op mul off id 3; op add @counter @counter off` covering IDs 0..52) jumps past the end of the table whenever a newer game version or mod adds higher unit IDs (v160.7 has 70 unit entries `[src: 00-data/units.json]`). Always guard `id` against `@unitCount` (or the compiled table length) before adding to `@counter`.
+
 ## Common misconceptions
 
 1. "lookup can find a building/unit by instance id" — it cannot. It indexes the **content registry**, and the only addressable key for an instance is the getlink index.
@@ -198,12 +200,4 @@ Where `6R + 11N <= 180` comes from: an empty row costs 6 statements and a full r
 3. "draw only draws" — it is also a variable declaration, its arguments are the variables; but it does execute when reachable (drawing shapes, spending instructions), so declarations belong in unreachable code.
 4. "the name given to @this must be a literal" — a runtime string variable works too (`read u @this tmp.nm`); only names that do not exist in the program degrade into link names.
 5. "more slots is always better" — slot count is limited only by the 1000 statements, throughput by the transfer cooldown; beyond that, extra slots just queue.
-
-## Related
-
-- PATTERN.MULTI.001 unit multi-control (fixed-stride slots + the three @controller states + the hauling loop, the practical form of this article)
-- PATTERN.ARCH.001 architecture overview (budget source and core splitting)
-- PATTERN.PERF.001 performance and robustness (downclocking, rotation, liveness checks)
-- EXEC.MEM.001 variables and memory boundaries (variable space, memory slots, object storage)
-- MLOG.FLOW.001 control flow (jump semantics and @counter)
-- MLOG.DRAW.001 drawing and text (draw's arguments are variables)
+6. "Unit `@id` jump tables can hardcode an old version's unit count without bounds checks." — content IDs grow across versions (56 in v159.3 `[measured: probe_names]` vs 70 entries in v160.7 `[src: 00-data/units.json]`); an out-of-range `@id` jumps straight out of the dispatch table.

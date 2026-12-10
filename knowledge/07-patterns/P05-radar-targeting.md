@@ -24,13 +24,13 @@ A single radar instruction already does "filter + sort + take the first", so cor
 Instruction signature (7 arguments):
 
 ```text
-radar <target1> <target2> <target3> <sort> <order> <source> <output>
+radar <target1> <target2> <target3> <sort> <source> <order> <output>
 ```
 
-- target1/2/3: three filters, logically ANDed, may be any to mean no filtering; common values are enemy, ally, player, attacker, flying, ground, boss, spawn.
+- target1/2/3: three filters, logically ANDed, may be any to mean no filtering; the 8 valid `RadarTarget` values are `any`, `enemy`, `ally`, `player`, `attacker`, `flying`, `boss`, `ground` (`spawn` is an `LLocate` mode for `ulocate`, not a `RadarTarget`).
 - sort: distance, health, shield, armor, maxHealth.
+- source: the radar source building — a `Ranged` building on the same team linked to the processor (such as a turret or radar block), or `@this` itself, which scans within the processor's link range (`micro-processor` 10 tiles, `logic-processor` 22 tiles, `hyper-processor` 42 tiles `[measured: v160.7 mlog_sim]`). To scan around the bound `@unit`, use `uradar` instead. Output is a single target reference, not an array.
 - order: 1 = near to far (take the nearest), 0 = far to near. This is the argument people most often get backwards.
-- source: the radar source building (a turret/unit/radar linked to the processor), which must itself be radar-scannable; output is a single target reference, not an array.
 
 Combined filters are best used by exclusion: first work out what you do not want (no flying, no player), then write the filter — more reliable than enumerating what you do want.
 
@@ -41,6 +41,7 @@ Combined filters are best used by exclusion: first work out what you do not want
 | Radar result refresh window | 30 tick = 0.5 s | LExecutor.java:761-763 (comment: fixed 30 tick interval) |
 | Logic-controlled unit timeout | 600 frames = 10 s | LogicAI.java:18 logicControlTimeout = 60f*10f |
 | radar argument count | 7 | mindustry-blueprint/PATTERNS.md:1250-1284 |
+| Processor `@range` when used as `radar` source | micro 10 / logic 22 / hyper 42 tiles | [measured: v160.7 mlog_sim] |
 
 Note: around mindustry-blueprint/PATTERNS.md:1300 the text says the radar/uradar result cache is 40 tick, which disagrees with the 30 tick in source at LExecutor.java:761 — take the 30 tick from source (see "Common misconceptions").
 
@@ -72,22 +73,13 @@ control shoot tower1 0 0
 end
 ```
 
-**Counter-example (treating the cache as live)**: radar results are recomputed only every 30 tick, so a target that moves or dies within 0.5 s leaves you holding a stale reference. Always test for null before use, and add a fallback for "target is dead" (ucontrol has no effect on a dead target; see PATTERN.PERF.001).
-
-**Counter-example (uradar drops control)**: uradar does not refresh controlTimer, so after more than 10 s (600 frames) of continuous use the unit falls out of logic control back to AI. Fix: insert one instruction per round that refreshes the control timer (any ucontrol action, for instance), or rebind periodically.
-
-**Counter-example (fake distance)**: using dx + dy as the distance (listed as a high-frequency bug in PATTERNS.md:2027-2043) treats a square equidistant line as a circle, so diagonal directions fire early or miss; you must use op len.
-
 ## Common misconceptions
 
-1. "order 1 takes the farthest" — wrong, 1 = nearest.
-2. "target3 is an optional argument" — you may fill it with any, but all 7 arguments are still required.
-3. "ground means ground units" — it means "has landed", so flying units are also selected while they are landed.
-4. "radar can return several targets" — it returns exactly 1; for multiple targets you must call it several times with a different sort or a different source.
+1. "`radar` puts `<order>` before `<source>`." — the text syntax is `radar <t1> <t2> <t3> <sort> <source> <order> <output>`; swapping `<source>` and `<order>` reads the sort direction as an unbound building and always returns null.
+2. "A processor cannot `radar` from `@this` without linking a turret or radar block." — processors implement `Ranged`, so `radar ... @this 1 out` scans around `@this` up to `@this @range` (10 / 22 / 42 tiles `[measured: v160.7 mlog_sim]`).
+3. "The radar/uradar cache window is 40 tick, or `spawn` is a valid radar target." — the source timer is 30 tick (`LExecutor.java:761`), and `spawn` is a `ulocate` mode rather than a `RadarTarget` value.
 
 ## Related
 
-- PATTERN.COMM.001 communication and buses (splitting targeting across cores)
-- PATTERN.PERF.001 failure detection and self-recovery
-- COMBAT.TURRET.001 turret control
-- 08-evidence/idioms.json: original provenance of this article's idiom entries (30 entries, with src/ver)
+- `MLOG.UNIT.001` (`06-mlog/M07-单位与逻辑控制.md`)
+- `MLOG.IO.001` (`06-mlog/M04-读写与感知.md`)
