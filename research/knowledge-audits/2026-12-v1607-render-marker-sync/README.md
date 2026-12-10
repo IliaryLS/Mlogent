@@ -8,8 +8,8 @@
 
 | ID | Proposition | Result | Evidence obtained |
 |---|---|---|---|
-| KVA-001 | Display command fields, color units, stroke argument, queue transfer and headless behavior | **REFUTED** two M05 statements; **SOURCE_SUPPORTED** queue rules; **VERIFIED** headless buffer behavior under the tested condition | Fixed v159.3/v160.7 source, Arc source, v160.7 real LExecutor run; no client pixels |
-| KVA-002 | Marker ID replacement/removal and `flushText` versus `printflush` | **VERIFIED** for tested v160.7 world-processor cases; save/transfer and client visuals remain **SOURCE_SUPPORTED / BLOCKED** | Fixed v160.7 source and real LExecutor state probe; marker PNG is only **APPROXIMATE** |
+| KVA-001 | Display command fields, color units, stroke argument, queue transfer and headless behavior | **REFUTED** two M05 statements; **SOURCE_SUPPORTED** queue rules; **VERIFIED** headless buffer behavior for the tested micro-processor condition | Fixed v159.3/v160.7 source, Arc source, v160.7 real LExecutor run; no client pixels |
+| KVA-002 | Marker ID replacement/removal and target-type-dependent `flushText` behavior | **VERIFIED** for tested v160.7 world-processor cases; default no-op on other marker subclasses is **SOURCE_SUPPORTED**; save/transfer and client visuals remain **SOURCE_SUPPORTED / BLOCKED** | Fixed v160.7 source and real LExecutor state probes; marker PNG is only **APPROXIMATE** |
 | KVA-003 | World-processor execution side and `sync` delivery semantics | **REFUTED** the blanket “server-only” note; corrected `sync` path is **SOURCE_SUPPORTED**; live multiplayer outcome **BLOCKED** | Fixed v160.7 source call chain; no real multiplayer client run |
 
 No status below means “all versions” or “all runtime conditions.” `SOURCE_SUPPORTED` is not presented as runtime, network, or visual proof.
@@ -36,7 +36,9 @@ At audit time Issues #31, #37, #39, #40, #41 and #53 were open. PRs #44, #46, #4
 
 - `probes/headless-draw.mlog` and `results/headless-draw-v160.7.json`
 - `probes/marker-lifecycle.mlog` and `results/marker-lifecycle-v160.7.json`
+- `probes/marker-text-consumers.mlog` and `results/marker-text-consumers-v160.7.json`
 - `probes/draw-color-stroke.mlog` is a future graphical-client input; it was **not** treated as a successful visual test.
+- `probes/verify-runtime.py` reruns and asserts the dynamic probes for KVA-001, KVA-002, and KVA-004–007. KVA-003 is source-only; visual, multiplayer, persistence, and AI-rule behavior are explicitly outside this runtime gate.
 
 Runtime command (Linux cloud; exact jar and Java are supplied explicitly):
 
@@ -51,15 +53,27 @@ python tools/mlogsim.py --java /usr/bin/java \
 
 The marker run uses the same command with `--ticks 15 --marker-preview /tmp/marker.png probes/marker-lifecycle.mlog`. The JSON marker records are read from the live v160.7 `GameState.markers` objects. `marker_preview.py` paints a separate AWT approximation; its `preview` field and PNG do **not** establish Arc font, glyph, color, scaling, or client-pixel parity.
 
+Run the research-only assertion gate from the repository root (it creates isolated temporary Mlogsim workspaces and reruns each included probe):
+
+```sh
+python research/knowledge-audits/2026-12-v1607-render-marker-sync/probes/verify-runtime.py \
+  --java /usr/bin/java --jar /tmp/mlogent-audit-v1607/server-release.jar
+```
+
+The gate checks the exact headless `micro-processor` fixture, marker replacement and buffer-consumption outcomes, unit coordinate/speed distinctions, retained unit references, `ubind` rotation, and fractional unit flags. It does not turn source analysis into runtime evidence or claim visual/network verification.
+
 Fixture hashes:
 
 | Artifact | SHA-256 |
 |---|---|
 | `probes/headless-draw.mlog` | `f1a5f393be742b75f78d9e8a58aa041fdf1f24c734ac4f19878096990cc3acd1` |
 | `probes/marker-lifecycle.mlog` | `0c8cdd7e512cef718f353ca4262137befc864c4b666eec4e7a382da4f3f4d9b5` |
+| `probes/marker-text-consumers.mlog` | `a4c2d72c7b361dde82cad22e3ad2912a81bb00cec40442049de9f5087b0b4f64` |
+| `probes/verify-runtime.py` | `eba69516e7f9ebf1fca02fa43a7c1d64f237c6ed6e6d11ff4ee6e0d34c34ca9f` |
 | `probes/draw-color-stroke.mlog` (graphical follow-up; not run) | `e2590f338c0f43027706effaa3824bae4d60352d628ea726de67665bdee660b7` |
 | `results/headless-draw-v160.7.json` | `2c0aeaa030fb59b6fa2f12d790409367d004c92721fb95eb0c0af1f7f6f6d78e` |
 | `results/marker-lifecycle-v160.7.json` | `df22f189b9c18b4a2d47d77371aea3d42f65ee4c35c5be92dccb6ef2e7c380b3` |
+| `results/marker-text-consumers-v160.7.json` | `5edf095ea05a3ef9bcc6498eafdad2d1ba39fe74b68305c6d0f9ab3dcff76298` |
 
 ## Evidence gaps kept open
 

@@ -43,6 +43,12 @@ python tools/mlogsim.py research/knowledge-audits/2026-12-v1607-unit-semantics/p
 python research/knowledge-audits/2026-12-v1607-unit-semantics/probes/run-unit-death-probe.py --java /usr/bin/java --jar /tmp/mlogent-audit-v1607/server-release.jar
 ~~~
 
+The combined research-only runtime gate reruns these unit probes together with the KVA-001/002 probes and checks their expected outcomes:
+
+~~~sh
+python research/knowledge-audits/2026-12-v1607-render-marker-sync/probes/verify-runtime.py --java /usr/bin/java --jar /tmp/mlogent-audit-v1607/server-release.jar
+~~~
+
 The blank world requires a core to give the spawned team units a nonzero unit cap. The harness sets logicUnitControl=true and uses update=all, which advances real Unit.update and LogicAI behavior. The death probe additionally uses Mlogsim's documented setup hook to bind and kill the real unit before the Mlog instructions. These are fixed local runtime fixtures, not a graphical client, multiplayer session, or full campaign map.
 
 ## Artifact hashes

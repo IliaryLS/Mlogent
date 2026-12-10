@@ -1,0 +1,9 @@
+makemarker shape 100 10 10 false
+makemarker text 101 11 10 false
+makemarker text 102 12 10 false
+print "lost at shape"
+setmarker flushText 100 false 0 0
+setmarker flushText 101 false 0 0
+print "kept at text"
+setmarker flushText 102 false 0 0
+stop

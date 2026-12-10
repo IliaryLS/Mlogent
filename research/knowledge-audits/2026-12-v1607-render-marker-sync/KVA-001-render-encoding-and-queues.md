@@ -43,7 +43,7 @@ Both v159.3 and v160.7 Mindustry source use the integer overload for `commandCol
 
 ## Experiment and result
 
-[`probes/headless-draw.mlog`](probes/headless-draw.mlog) ran on the official v160.7 `server-release.jar` through Mlogsim's real LExecutor, with Java 21, a headless world processor, and 5 ticks. [`results/headless-draw-v160.7.json`](results/headless-draw-v160.7.json) reports executor text `AB` after `draw print` between the two print operations. This matches `DrawI` returning before the command can expand glyphs or clear the text buffer.
+[`probes/headless-draw.mlog`](probes/headless-draw.mlog) ran on the official v160.7 `server-release.jar` through Mlogsim's real LExecutor, with Java 21, a headless **micro-processor**, and 5 ticks. The checked-in result records `processor_block: "micro-processor"` and executor text `AB` after `draw print` between the two print operations. This matches `DrawI` returning before the command can expand glyphs or clear the text buffer. This fixture does not establish behavior specific to world processors.
 
 The probe had no linked display and reported no pixels. The source explains the headless skip; the claim “the display appears blank” remains **BLOCKED**. [`probes/draw-color-stroke.mlog`](probes/draw-color-stroke.mlog) is a graphical follow-up input, not a passing visual test.
 
