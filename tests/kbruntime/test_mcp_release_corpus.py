@@ -146,10 +146,14 @@ def main() -> int:
         assert b2_snapshot == b2_manifest["knowledge_snapshot"]["corpus_sha256"]
         for rel, expected in b2_manifest["input_files"].items():
             assert hashlib.sha256((b2_root / rel).read_bytes()).hexdigest() == expected["sha256"]
-        b2_files = subprocess.check_output(
-            ["git", "-C", str(ROOT), "ls-tree", "-r", "--name-only", CONTENT_EQUIVALENT_B2_REVISION],
-            text=True, encoding="utf-8",
-        ).splitlines()
+        # -z preserves UTF-8 path bytes on Linux even when core.quotePath is
+        # enabled; the default human-readable output escapes non-ASCII names.
+        b2_files = [
+            path for path in subprocess.check_output(
+                ["git", "-C", str(ROOT), "ls-tree", "-r", "-z", "--name-only",
+                 CONTENT_EQUIVALENT_B2_REVISION],
+            ).decode("utf-8").split("\0") if path
+        ]
         b2_release_dir = Path(tmp) / "b2-release"
         b2_release_dir.mkdir()
         with patch.multiple(
