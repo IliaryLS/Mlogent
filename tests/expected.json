@@ -695,7 +695,61 @@
         "mlog_observe",
         "mlog_explore",
         "mlog_kb",
-        "mlog_fetch"
+        "mlog_fetch",
+        "world_status",
+        "world_players",
+        "world_units",
+        "world_unit",
+        "world_changes",
+        "world_buildings",
+        "world_building",
+        "world_maps",
+        "world_place",
+        "world_clear",
+        "world_spawn",
+        "world_kill_units",
+        "world_clear_buildings",
+        "world_reset",
+        "world_switch_map",
+        "world_logic",
+        "world_logic_code",
+        "world_logic_graph",
+        "world_logic_batch_preview",
+        "world_logic_batch_set",
+        "world_logic_batch_rollback",
+        "world_logic_snapshot",
+        "world_logic_set",
+        "world_logic_rollback",
+        "world_logic_vars",
+        "world_schematic",
+        "world_schematic_save",
+        "world_schematics",
+        "world_scene",
+        "world_mirror_state",
+        "world_mirror_feed",
+        "world_scene_probe",
+        "world_door",
+        "world_arm",
+        "world_frames",
+        "world_projection",
+        "world_projstat",
+        "world_sblog",
+        "world_taps",
+        "world_chat",
+        "world_push",
+        "world_say",
+        "world_pause",
+        "world_save",
+        "world_load",
+        "world_console",
+        "world_js",
+        "world_start",
+        "world_stop",
+        "world_cache_stats",
+        "world_push_reply",
+        "world_push_action",
+        "world_wayzer_maps",
+        "world_action_status"
       ],
       "check": {
         "ERR": 0,
@@ -758,6 +812,30 @@
         "x": "42",
         "y": "null"
       }
+    }
+  },
+  "tool/mcp-v2": {
+    "kind": "mcp-v2",
+    "case": null,
+    "digest": {
+      "server": "mlog-toolkit",
+      "tools": [
+        "mlog_kb",
+        "mlog_analyze",
+        "mlog_code",
+        "mlog_sim",
+        "mlog_schem",
+        "mlog_world_read",
+        "mlog_world_write",
+        "mlog_ops"
+      ],
+      "check": {
+        "ERR": 0,
+        "SUSPECT": 0,
+        "WARN": 0,
+        "INFO": 0
+      },
+      "has_sim": true
     }
   }
 }
