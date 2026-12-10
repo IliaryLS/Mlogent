@@ -7,7 +7,7 @@ import sys
 import tempfile
 import types
 import unittest
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -132,9 +132,12 @@ class PublisherRecoveryTests(unittest.TestCase):
                 patch.object(kb, "_corpus_metadata", return_value={}),
                 patch.object(kb, "_data_summaries", return_value=[]),
                 patch.object(kb, "_metadata_for", return_value={"content_hash": "test"}),
+                patch.object(kb.knowledge_corpus, "legacy_only", return_value=True),
                 patch.dict(sys.modules, {"numpy": numpy_stub}),
             )
-            with common[0], common[1], common[2], common[3], common[4], common[5], common[6], common[7], common[8]:
+            with ExitStack() as stack:
+                for context in common:
+                    stack.enter_context(context)
                 with patch.object(kb, "_embedder", return_value=BrokenEmbedder()):
                     with self.assertRaisesRegex(RuntimeError, "injected embedding failure"):
                         kb._build_unlocked(quiet=True, output=output)
