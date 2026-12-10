@@ -31,8 +31,8 @@ jobs:
         with:
           node-version: '20'
 
-      # 模组（MlogAuxiliary / GriefToBan）已拆为同级独立项目，本仓库不再带它们的脚本，
-      # gate.py 会把依赖它们的步骤降级为 SKIP（quickcheck / rhinoparity / ui / package / gtb）。
+      # MlogAuxiliary 已拆为同级项目；其可选集成检查在缺少该源码时会 SKIP。
+      # GriefToBan 是下游项目，其集成测试由该项目单独负责，不属于 Mlogent 核心门禁。
       - name: 仓库门禁
         run: python tools/run_repository_gate_ci.py
 

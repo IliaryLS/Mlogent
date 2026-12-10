@@ -5,7 +5,7 @@ Mlogent is a Model Context Protocol (MCP) toolchain for **Mindustry (v160+) logi
 - **Source Repository**: `https://github.com/IliaryLS/Mlogent`
 - **Remote Streamable HTTP Endpoint**: `https://mcp.iliary.life/mcp`
 - **Authentication**: OAuth 2.1 Authorization Code + PKCE (`S256`), RFC 7591 Dynamic Client Registration, Refresh Token Rotation, and RFC 7009 Token Revocation (`/revoke`)
-- **Default Public Access Profile**: `reader` (read-only knowledge and data retrieval; code generation, simulation, and world mutation tools remain disabled by default)
+- **Default Public Access Profile**: `reader` (knowledge retrieval plus limited static analysis of user-provided Mlog; code generation, full analysis, compilation, simulation, and world mutation remain disabled by default)
 
 ---
 
@@ -16,7 +16,7 @@ To minimize tool-selection ambiguity and keep authorization boundaries explicit,
 | Tool Name | Primary Routing Argument (`kind` / `action` / `target`) | Purpose | Minimum ACL Profile |
 | :--- | :--- | :--- | :--- |
 | **`mlog_kb`** | `kind`: `search` \| `read` \| `data` \| `source` \| `context` \| `artifact` *(`code` requires `repo_code`)* | Search Mindustry v160 guides, exact `00-data/*.json` entity tables (blocks, units, turrets, status, rules, formulas), source anchors, and evidence lines | `reader` (public default) |
-| **`mlog_analyze`** | `mode`: `check` \| `ir` \| `values` \| `full` | Static analysis of `.mlog` files or `.msch` processors: lint/rule diagnostics, control-flow IR, and constant/value propagation | `developer` |
+| **`mlog_analyze`** | `mode`: `check` \| `ir` \| `values` \| `doctor` *(full requires developer)* | Static analysis of user-provided `.mlog` or `.msch` processors: lint/rule diagnostics, control-flow IR, value propagation, and environment diagnostics | `reader` (limited modes) |
 | **`mlog_code`** | `action`: `generate` \| `modify` \| `compile` | Generate `mlog` from templates/specs, apply structured patches to existing code, or compile Mindcode (`.mnd`) to `mlog` | `developer` |
 | **`mlog_sim`** | `mode`: `simulate` \| `validate` | Execute deterministic headless Mindustry v160 simulations with processor state inspection, instruction traces, and scenario assertions | `developer` |
 | **`mlog_schem`** | `action`: `decode` \| `encode` \| `inspect` | Decode `.msch` schematics (Base64 or workspace path) into blocks, links, and code, or encode validated layouts back to `.msch` | `developer` |
@@ -24,7 +24,7 @@ To minimize tool-selection ambiguity and keep authorization boundaries explicit,
 | **`mlog_world_read`** | `target`: `status` \| `processors` \| `blocks` \| `units` \| `maps` | Read-only inspection of a connected Mindustry world session (bridge status, processor logic/variables, blocks, units, and maps) | `world_reader` |
 | **`mlog_world_write`** | `action`: `patch_logic` \| `deploy_schem` \| `exec_cmd` \| `rollback` | Authorized world mutation: patch processor code (with automatic revision snapshots), deploy schematics, or run allowlisted commands | `world_admin` |
 
-> **Fail-Closed Permission Boundary**: Public OAuth logins map to the `reader` profile with `repo_code=false` by default. Under `reader`, `tools/list` advertises only `mlog_kb` (with `kind="code"` stripped from the schema), and direct `tools/call` attempts to any other tool or restricted `kind` are rejected before handler execution. Elevated profiles (`developer`, `world_reader`, `world_admin`) require explicit server-side assignment by the maintainer.
+> **Fail-Closed Permission Boundary**: Public OAuth logins map to the `reader` profile with `repo_code=false` by default. Under `reader`, `tools/list` advertises `mlog_kb` and `mlog_analyze`; the latter exposes only `check`, `ir`, `values`, and `doctor`. Repository source access, full analysis, generation, compilation, simulation, and world operations require stronger grants. Direct calls outside the reader grant are rejected before handler execution.
 
 ---
 

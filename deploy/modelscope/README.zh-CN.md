@@ -5,7 +5,7 @@ Mlogent 是面向 **Mindustry（v160+）逻辑开发（`mlog` / Mindcode）与�
 - **源码仓库**：`https://github.com/IliaryLS/Mlogent`
 - **远程 Streamable HTTP 端点**：`https://mcp.iliary.life/mcp`
 - **认证协议**：OAuth 2.1 Authorization Code + PKCE（`S256`）、RFC 7591 动态客户端注册、Refresh Token 轮换与 RFC 7009 令牌撤销（`/revoke`）
-- **默认第三方权限档**：`reader`（仅开放只读知识与数据检索，高权限开发与世界交互工具默认隔离）
+- **默认第三方权限档**：`reader`（开放知识检索和受限的用户代码静态分析；代码生成、完整分析、编译、模拟和世界写入默认关闭）
 
 ---
 
@@ -16,7 +16,7 @@ Mlogent 是面向 **Mindustry（v160+）逻辑开发（`mlog` / Mindcode）与�
 | 工具名称 | 主要参数 / 子动作 (`kind` / `action` / `target`) | 功能说明 | 默认最低权限档 |
 | :--- | :--- | :--- | :--- |
 | **`mlog_kb`** | `kind`: `search` \| `read` \| `data` \| `source` \| `context` \| `artifact` *(含 `code` 需额外授权)* | 检索 Mindustry v160 专题文档、方块/单位/炮塔/状态/规则结构化数据表、源码锚点与证据片段 | `reader`（公共默认） |
-| **`mlog_analyze`** | `mode`: `check` \| `ir` \| `values` \| `full` | 对 `.mlog` 或 `.msch` 内处理器执行静态规则检查、控制流 IR 导出与常量/域传播分析 | `developer` |
+| **`mlog_analyze`** | `mode`: `check` \| `ir` \| `values` \| `doctor`（`full` 需 `developer`） | 对用户提供的 `.mlog` 或 `.msch` 执行静态规则检查、控制流 IR、值传播和环境诊断 | `reader`（受限子动作） |
 | **`mlog_code`** | `action`: `generate` \| `modify` \| `compile` | 基于模板/规范生成 `mlog`、对现有代码做结构化补丁，或将 Mindcode（`.mnd`）编译为 `mlog` | `developer` |
 | **`mlog_sim`** | `mode`: `simulate` \| `validate` | 运行确定性无头 Mindustry v160 仿真，输出处理器状态、指令轨迹与场景断言结果 | `developer` |
 | **`mlog_schem`** | `action`: `decode` \| `encode` \| `inspect` | 解析 `.msch` 蓝图（Base64/文件）中的方块、连线与逻辑代码，或将布局编码为已校验蓝图 | `developer` |
@@ -24,7 +24,7 @@ Mlogent 是面向 **Mindustry（v160+）逻辑开发（`mlog` / Mindcode）与�
 | **`mlog_world_read`** | `target`: `status` \| `processors` \| `blocks` \| `units` \| `maps` | 只读查询已连接 Mindustry 世界会话的连接状态、处理器代码/变量、建筑与单位信息 | `world_reader` |
 | **`mlog_world_write`** | `action`: `patch_logic` \| `deploy_schem` \| `exec_cmd` \| `rollback` | 在显式授权下修改世界处理器逻辑（自动保存快照修订）、放置蓝图或执行白名单指令 | `world_admin` |
 
-> **权限与可见性说明（Fail-Closed）**：公共第三方 OAuth 登录默认映射至 `reader` 权限档（且 `repo_code=false`）。在此权限档下，`tools/list` 仅暴露 `mlog_kb`（且不包含 `kind="code"`），其余 7 个工具及未授权子动作在服务端 `tools/call` 入口处直接拒绝。如需 `developer` 或世界交互权限，需由服务维护者显式配置对应账户 profile。
+> **权限与可见性说明（Fail-Closed）**：公共第三方 OAuth 登录默认映射至 `reader` 权限档（且 `repo_code=false`）。在此权限档下，`tools/list` 暴露 `mlog_kb` 和 `mlog_analyze`；分析工具只开放 `check`、`ir`、`values`、`doctor` 子动作。仓库源码、完整分析、生成、编译、模拟和世界操作需要更高权限，未授权调用会在服务端拒绝。如需更高权限，需由服务维护者显式配置对应账户 profile。
 
 ---
 

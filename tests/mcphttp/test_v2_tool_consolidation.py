@@ -480,6 +480,29 @@ class V2ToolConsolidationTests(unittest.TestCase):
             mlog_acl.argument_refusal("reader", "mlog_code", {"action": "generate", "logic": "end", "author": "alice"})
         )
 
+    def test_reader_cannot_run_diff_through_v1_alias_or_v2_mode(self):
+        requests = (
+            ("v1", "mlog_diff", {"path": "scenes/a.json"}),
+            ("v2", "mlog_analyze", {"mode": "diff", "path": "scenes/a.json"}),
+        )
+        for schema, name, arguments in requests:
+            with self.subTest(schema=schema, tool=name), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": schema}
+            ):
+                status, reply = mlog_mcp_http_profiles.dispatch(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 101,
+                        "method": "tools/call",
+                        "params": {"name": name, "arguments": arguments},
+                    },
+                    profile="reader",
+                    principal="reader-diff-acl-test",
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(reply["result"]["isError"])
+                self.assertIn("没有", reply["result"]["content"][0]["text"])
+
     def test_c2_mlog_kb_only_and_reader_boundaries_hold_on_v2_surface(self):
         with tempfile.TemporaryDirectory(prefix="mlog-v2-kb-only-") as temp:
             users_file = Path(temp) / "users.json"

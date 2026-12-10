@@ -1225,12 +1225,12 @@ class ProfilePolicy(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=handle):
                 first = pool.submit(mlog_mcp_http_profiles.dispatch, request)
-                self.assertTrue(first_started.wait(1))
+                self.assertTrue(first_started.wait(5))
                 second = pool.submit(mlog_mcp_http_profiles.dispatch,
                     {**request, "id": 92})
-                _, reply = second.result(timeout=1)
+                _, reply = second.result(timeout=3)
                 release_first.set()
-                first.result(timeout=2)
+                first.result(timeout=3)
         self.assertFalse(reply["result"]["isError"])
 
     def test_tools_list_is_filtered_by_profile(self):

@@ -61,7 +61,8 @@
     "total_public_tools": 8,
     "legacy_v1_aliases_supported_in_call": true,
     "default_reader_visible_tools": [
-      "mlog_kb"
+      "mlog_kb",
+      "mlog_analyze"
     ],
     "tools": [
       {
@@ -74,8 +75,9 @@
       {
         "name": "mlog_analyze",
         "routing_arg": "mode",
-        "sub_actions": ["check", "ir", "values", "full"],
-        "min_profile": "developer"
+        "sub_actions": ["check", "ir", "values", "doctor"],
+        "min_profile": "reader",
+        "notes": "Reader can use check, ir, values, and doctor; full analysis requires developer."
       },
       {
         "name": "mlog_code",
