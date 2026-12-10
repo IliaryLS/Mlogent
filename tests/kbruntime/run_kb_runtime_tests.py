@@ -133,7 +133,7 @@ class IndexBuildTests(unittest.TestCase):
         class FakeEmbedder:
             def embed(self, texts):
                 for _ in texts:
-                    yield [1.0, 0.0, 0.0]
+                    yield [1.0] + [0.0] * 511
 
         active = kb.DB_PATH
         with tempfile.TemporaryDirectory() as directory:
@@ -167,6 +167,9 @@ class IndexBuildTests(unittest.TestCase):
 
     @staticmethod
     def _make_publishable(path: Path, text: str):
+        version = (kb.knowledge_corpus.source_version(kb.ROOT)
+                   or kb.knowledge_corpus.LEGACY_VERSION)
+        pin = kb.knowledge_corpus.select(version)
         conn = sqlite3.connect(path)
         conn.executescript("""
             CREATE TABLE chunks(id INTEGER PRIMARY KEY, path TEXT, start INTEGER, end INTEGER,
@@ -178,13 +181,14 @@ class IndexBuildTests(unittest.TestCase):
         """)
         conn.execute("INSERT INTO chunks(path,start,end,kind,heading,text,vec,meta_json,content_hash) "
                      "VALUES(?,?,?,?,?,?,?,?,?)",
-                     ("knowledge/test.md", 1, 1, "doc", "test", text, b"\0" * 12, "{}", "a" * 64))
+                     ("knowledge/test.md", 1, 1, "doc", "test", text,
+                      b"\0" * (512 * 4), "{}", "a" * 64))
         conn.execute("INSERT INTO fts(rowid,text,heading,path) VALUES(1,?,?,?)",
                      (text, "test", "knowledge/test.md"))
         conn.executemany("INSERT INTO index_meta(key,value) VALUES(?,?)", [
                 ("schema_version", "2"), ("chunker_version", "kb-chunker-v3"),
-                ("embedding_model", "test-model"), ("embedding_dimensions", "3"),
-                ("corpus_manifest_sha256", kb.knowledge_corpus.select("b2-v1").sha256),
+                ("embedding_model", kb.EMB_MODEL), ("embedding_dimensions", "512"),
+                ("corpus_manifest_sha256", pin.sha256), ("corpus_version", version),
                 ("source_revision", "a" * 40), ("source_worktree_dirty", "0"),
                 ("data_record_text_version", "record-content-v2")])
         conn.commit(); conn.close()
@@ -302,26 +306,34 @@ class StructuredFacts(unittest.TestCase):
 class McpWiring(unittest.TestCase):
     def test_tool_reaches_structured_runtime_before_retrieval(self):
         import mlog_mcp
-        result = mlog_mcp.HANDLERS["mlog_kb"]({"query": "duo range"})
+        with patch("mlogent.mcp.queries._knowledge_preflight",
+                   return_value={"kb": kb, "selected": None, "legacy_fallback": True}):
+            result = mlog_mcp.HANDLERS["mlog_kb"]({"query": "duo range"})
         self.assertEqual(result["mode"], "structured")
         self.assertEqual(result["value"], 160)
 
     def test_version_filters_are_backward_compatible_optional_arguments(self):
         import mlog_mcp
-        result = mlog_mcp.HANDLERS["mlog_kb"]({"query": "duo range", "version": "v999.0"})
+        with patch("mlogent.mcp.queries._knowledge_preflight",
+                   return_value={"kb": kb, "selected": None, "legacy_fallback": True}):
+            result = mlog_mcp.HANDLERS["mlog_kb"]({"query": "duo range", "version": "v999.0"})
         self.assertEqual(result["status"], "unknown")
 
     def test_mcp_returns_exact_unknown_instead_of_semantic_matches(self):
         import mlog_mcp
-        result = mlog_mcp.HANDLERS["mlog_kb"]({
-            "query": "Mindustry 是否有名为 quantum-compressor-9000 的原版方块？"})
+        with patch("mlogent.mcp.queries._knowledge_preflight",
+                   return_value={"kb": kb, "selected": None, "legacy_fallback": True}):
+            result = mlog_mcp.HANDLERS["mlog_kb"]({
+                "query": "Mindustry 是否有名为 quantum-compressor-9000 的原版方块？"})
         self.assertEqual(result["status"], "not_found")
 
     def test_mcp_json_rpc_transport_reaches_structured_runtime(self):
         import mlog_mcp_http
-        status, reply = mlog_mcp_http.dispatch({
-            "jsonrpc": "2.0", "id": 41, "method": "tools/call",
-            "params": {"name": "mlog_kb", "arguments": {"query": "duo range"}}})
+        with patch("mlogent.mcp.queries._knowledge_preflight",
+                   return_value={"kb": kb, "selected": None, "legacy_fallback": True}):
+            status, reply = mlog_mcp_http.dispatch({
+                "jsonrpc": "2.0", "id": 41, "method": "tools/call",
+                "params": {"name": "mlog_kb", "arguments": {"query": "duo range"}}})
         self.assertEqual(status, 200)
         self.assertEqual(reply["id"], 41)
         self.assertFalse(reply["result"]["isError"])

@@ -18,6 +18,7 @@ import sys
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[2]
+REPOSITORY_ROOT = ROOT
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.append(str(ROOT / "knowledge" / "tools"))
 import kb  # noqa: E402
@@ -82,10 +83,14 @@ def _evidence_paths(row: dict, *, challenge: bool) -> list[str]:
     return sorted(paths)
 
 
-def load_samples() -> list[dict]:
-    ledger_rows = _load_jsonl(LEDGER)
-    candidate_by_id = {row["id"]: row for row in _load_jsonl(CANDIDATES)}
-    challenge_rows = _load_jsonl(CHALLENGE)
+def load_samples(root: Path | None = None) -> list[dict]:
+    root = ROOT if root is None else Path(root)
+    ledger = root / LEDGER.relative_to(REPOSITORY_ROOT)
+    candidates = root / CANDIDATES.relative_to(REPOSITORY_ROOT)
+    challenge = root / CHALLENGE.relative_to(REPOSITORY_ROOT)
+    ledger_rows = _load_jsonl(ledger)
+    candidate_by_id = {row["id"]: row for row in _load_jsonl(candidates)}
+    challenge_rows = _load_jsonl(challenge)
     samples = []
     for row in ledger_rows:
         label = row.get("knowledge_answerability")
@@ -174,8 +179,12 @@ def load_samples() -> list[dict]:
     return samples
 
 
-def corpus_snapshot() -> dict:
-    source_records = kb.corpus_records()
+def corpus_snapshot(root: Path | None = None) -> dict:
+    root = ROOT if root is None else Path(root)
+    declared = kb.knowledge_corpus.source_version(root)
+    if declared not in (None, kb.knowledge_corpus.LEGACY_VERSION):
+        raise ValueError(f"frozen B2 evaluator refuses source corpus version {declared!r}")
+    source_records = kb.corpus_records(root)
     digest = kb.knowledge_corpus.select(kb.knowledge_corpus.LEGACY_VERSION).validate(source_records)
     return {"input_count": len(source_records), "corpus_sha256": digest,
             "source_sha256": dict(source_records)}

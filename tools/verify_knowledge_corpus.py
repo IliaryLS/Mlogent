@@ -10,11 +10,12 @@ import json
 from pathlib import Path
 
 import kb
-from knowledge_corpus import LEGACY_VERSION, select
+from knowledge_corpus import LEGACY_VERSION, select, source_version
 
 
-def verify(root: Path, corpus_version: str = LEGACY_VERSION, *, index: Path | None = None) -> tuple[str, int]:
+def verify(root: Path, corpus_version: str | None = None, *, index: Path | None = None) -> tuple[str, int]:
     root = root.resolve()
+    corpus_version = corpus_version or source_version(root) or LEGACY_VERSION
     pin = select(corpus_version)
     try:
         records = kb.corpus_records(root)
@@ -49,7 +50,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1],
                         help="extracted release directory")
-    parser.add_argument("--corpus-version", default=LEGACY_VERSION)
+    parser.add_argument("--corpus-version", help="reviewed source or release corpus version")
     parser.add_argument("--index", type=Path, help="verify the paired SQLite index generation")
     args = parser.parse_args()
     try:

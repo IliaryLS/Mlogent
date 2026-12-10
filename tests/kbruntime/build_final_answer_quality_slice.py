@@ -90,11 +90,12 @@ def _evidence_for(row: dict, ledger: dict[str, dict], challenge: dict[str, dict]
     return [unique[key] for key in sorted(unique, key=lambda item: (item[0], item[1], str(item[2]), item[3] or 0))]
 
 
-def build_slice() -> tuple[list[dict], dict]:
-    corpus = b2.corpus_snapshot()
-    rows = b2.load_samples()
-    ledger = {row["id"]: row for row in b2._load_jsonl(b2.LEDGER)}
-    challenge = {row["id"]: row for row in b2._load_jsonl(b2.CHALLENGE)}
+def build_slice(root: Path | None = None) -> tuple[list[dict], dict]:
+    root = ROOT if root is None else Path(root)
+    corpus = b2.corpus_snapshot(root)
+    rows = b2.load_samples(root)
+    ledger = {row["id"]: row for row in b2._load_jsonl(root / b2.LEDGER.relative_to(ROOT))}
+    challenge = {row["id"]: row for row in b2._load_jsonl(root / b2.CHALLENGE.relative_to(ROOT))}
     selected = []
     used_fact_groups = set()
     for label in LABELS:
@@ -179,7 +180,9 @@ def build_slice() -> tuple[list[dict], dict]:
         "role": "development_only_not_an_independent_holdout",
         "single_reviewer_policy": "one reviewer; model judges may only be auxiliary",
         "source_files": {
-            str(path.relative_to(ROOT)): {"sha256": _sha(path.read_bytes())}
+            str(path.relative_to(ROOT)): {
+                "sha256": _sha((root / path.relative_to(ROOT)).read_bytes())
+            }
             for path in SOURCE_FILES
         },
     }

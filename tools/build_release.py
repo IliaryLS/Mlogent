@@ -131,11 +131,22 @@ def write(path: str, text: str) -> None:
         fh.write(text)
 
 
-def knowledge_source_records(corpus_version: str = "b2-v1") -> list[tuple[str, str]]:
+def _selected_corpus_version(corpus_version: str | None = None, root: Path | None = None) -> str:
+    import knowledge_corpus
+
+    if corpus_version is not None:
+        knowledge_corpus.select(corpus_version)
+        return corpus_version
+    source = Path(ROOT) if root is None else root
+    return knowledge_corpus.source_version(source) or knowledge_corpus.LEGACY_VERSION
+
+
+def knowledge_source_records(corpus_version: str | None = None) -> list[tuple[str, str]]:
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import kb
     import knowledge_corpus
 
+    corpus_version = _selected_corpus_version(corpus_version)
     records = kb.corpus_records(Path(ROOT))
     pin = knowledge_corpus.select(corpus_version)
     pin.validate(records)
@@ -144,8 +155,9 @@ def knowledge_source_records(corpus_version: str = "b2-v1") -> list[tuple[str, s
 
 
 def write_knowledge_manifest(stage: str, records: list[tuple[str, str]],
-                             expected_snapshot: str, corpus_version: str = "b2-v1") -> str:
+                             expected_snapshot: str, corpus_version: str | None = None) -> str:
     import knowledge_corpus
+    corpus_version = _selected_corpus_version(corpus_version, Path(stage))
     pin = knowledge_corpus.select(corpus_version)
     snapshot = pin.validate(records)
     if snapshot != expected_snapshot:
@@ -172,7 +184,8 @@ def source_revision() -> tuple[str, bool]:
 
 
 def write_release_metadata(stage: str, revision: str, dirty: bool, corpus_sha256: str,
-                           corpus_version: str = "b2-v1") -> None:
+                           corpus_version: str | None = None) -> None:
+    corpus_version = _selected_corpus_version(corpus_version)
     metadata = {
         "schema": "mlogent-release-metadata/v1",
         "source_revision": revision,
@@ -185,9 +198,10 @@ def write_release_metadata(stage: str, revision: str, dirty: bool, corpus_sha256
 
 
 def verify_knowledge_tree(root: str, records: list[tuple[str, str]], expected_snapshot: str,
-                          corpus_version: str = "b2-v1") -> None:
+                          corpus_version: str | None = None) -> None:
     """Check manifest hashes and every file/directory reference in index.json."""
     base = Path(root).resolve()
+    corpus_version = _selected_corpus_version(corpus_version, base)
     expected = dict(records)
     from verify_knowledge_corpus import verify
     if verify(base, corpus_version) != (expected_snapshot, len(records)):
@@ -213,7 +227,7 @@ def verify_knowledge_tree(root: str, records: list[tuple[str, str]], expected_sn
 
 
 def verify_mcp_archive(archive: str, records: list[tuple[str, str]], expected_snapshot: str,
-                       corpus_version: str = "b2-v1") -> None:
+                       corpus_version: str | None = None) -> None:
     """Verify archive names, UTF-8 entries, source hashes, and extracted paths."""
     expected = dict(records)
     with tempfile.TemporaryDirectory(prefix="mcp-archive-verify-") as tmp:
@@ -240,7 +254,8 @@ def verify_mcp_archive(archive: str, records: list[tuple[str, str]], expected_sn
 
 
 def build(name: str, spec: dict, version: str, vdir: str, files: list[str], *,
-          corpus_version: str = "b2-v1") -> str:
+          corpus_version: str | None = None) -> str:
+    corpus_version = _selected_corpus_version(corpus_version)
     picked = [f for f in files if spec["pick"](f)]
     if not picked:
         raise SystemExit("package %s is empty -- the filter is wrong" % name)
@@ -332,16 +347,17 @@ def main(argv: list[str]) -> int:
     import knowledge_corpus
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("version", nargs="?", default="0.0.0")
-    parser.add_argument("--corpus-version", default=knowledge_corpus.LEGACY_VERSION,
+    parser.add_argument("--corpus-version",
                         choices=sorted(knowledge_corpus.PINS))
     args = parser.parse_args(argv[1:])
     version = args.version
+    corpus_version = _selected_corpus_version(args.corpus_version)
     vdir = os.path.join(DIST, "v%s" % version)
     os.makedirs(vdir, exist_ok=True)
     files = tracked()
     built = []
     for name, spec in PACKAGES.items():
-        path = build(name, spec, version, vdir, files, corpus_version=args.corpus_version)
+        path = build(name, spec, version, vdir, files, corpus_version=corpus_version)
         built.append(path)
         print("%-40s %8.1f KB" % (os.path.basename(path), os.path.getsize(path) / 1024.0))
     lines = []

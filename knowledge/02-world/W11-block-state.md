@@ -93,13 +93,13 @@ Do not use `building instanceof LogicBlock` to test "is this a processor" either
 
 ## Numbers
 
-Table A: distribution of the configuration fields across the 447 registered blocks (jar v160.7 reflection raw, percentages out of 447, source [src: jar raw 447 条]).
+Table A: distribution of the configuration fields across the 447 registered blocks (v160.7 JAR reflection data, percentages out of 447, source [src: 447 raw JAR entries]).
 
 | Field | Blocks set true | Share | Source |
 | --- | --- | --- | --- |
 | configurable | 54 | 12.1% | [src: Block.java:258 + jar raw] |
 | logicConfigurable | 22 | 4.9% | [src: Block.java:270 + jar raw] |
-| both true at once | 19 | 4.2% | [src: jar raw 交叉] |
+| both true at once | 19 | 4.2% | [src: jar raw cross-tabulation] |
 | logicConfigurable only (tank/ship/mech-fabricator) | 3 | 0.7% | [src: jar raw] |
 | saveConfig | 17 | 3.8% | [src: Block.java:95 + jar raw] |
 | copyConfig (true by default) | 443 | 99.1% | [src: Block.java:97 + jar raw] |

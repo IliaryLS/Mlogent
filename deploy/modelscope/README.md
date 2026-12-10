@@ -1,63 +1,91 @@
-# ModelScope MCP distribution draft
+# Mlogent MCP Server (Third-Party Distribution Guide)
 
-## Status
+Mlogent is a Model Context Protocol (MCP) toolchain for **Mindustry (v160+) logic engineering (`mlog` and Mindcode)**. Through standard MCP tools, agents and developers can query the curated Mindustry knowledge base and structured entity tables, run static diagnostics, generate or compile logic programs, verify behavior in deterministic headless simulation, and interact with authorized Mindustry world sessions.
 
-This directory contains platform-neutral candidate materials, **not a verified ModelScope-native submission bundle**. On 2026-12-04, the Local Agent inspected the official creation documentation, the signed-in creation form, and an existing Hosted service detail page in read-only mode.
+- **Source Repository**: `https://github.com/IliaryLS/Mlogent`
+- **Remote Streamable HTTP Endpoint**: `https://mcp.iliary.life/mcp`
+- **Authentication**: OAuth 2.1 Authorization Code + PKCE (`S256`), RFC 7591 Dynamic Client Registration, Refresh Token Rotation, and RFC 7009 Token Revocation (`/revoke`)
+- **Default Public Access Profile**: `reader` (knowledge retrieval plus limited static analysis of user-provided Mlog; code generation, full analysis, compilation, simulation, and world mutation remain disabled by default)
 
-The current creation form exposed GitHub repository, English/Chinese name, Owner, Visibility, and Hosting type fields. Visibility showed **Public only**; no private draft option was observed. The form was not submitted, and no draft, service, or paid instance was created. The existing Hosted service detail page showed Remote and Stdio connection tabs, with Remote labeled Streamable HTTP. Exact observations are recorded in `verification.json`.
+---
 
-The platform paths are now distinguishable from Mlogent integration status:
+## Core Capabilities & Consolidated Tool Surface (8 Tools)
 
-- **Remote:** ModelScope documentation and UI expose a Streamable HTTP path. Mlogent endpoint acceptance and the complete OAuth/MCP flow have **not** been tested. Keep this as an unsubmitted candidate.
-- **Hosted:** The platform offers Hosted deployment, but there is no evidence that a Hosted adapter can preserve each Mlogent user's OAuth subject, profile, ACL, and quota. **BLOCKED**; do not use a shared maintainer credential.
-- **Stdio:** The platform's STDIO path is documented and visible in the UI. Mlogent has not been packaged, submitted, or run through ModelScope.
+To minimize tool-selection ambiguity and keep authorization boundaries explicit, Mlogent consolidates its MCP surface into **8 cohesive tools** (while retaining server-side backward-compatible routing aliases in `tools/call` for legacy v1 tool names):
 
-The official `modelscope/modelscope-mcp-server` repository links to an MCP Plaza project and documents transports for that server, but its GitHub description marks it deprecated. It does not define the current third-party publisher form or the per-user OAuth delegation contract. The official `modelscope/mcp-central` repository describes a collection of MCP servers, not the publisher form or its authentication contract. Sources and evidence are recorded in `verification.json`.
+| Tool Name | Primary Routing Argument (`kind` / `action` / `target`) | Purpose | Minimum ACL Profile |
+| :--- | :--- | :--- | :--- |
+| **`mlog_kb`** | `kind`: `search` \| `read` \| `data` \| `source` \| `context` \| `artifact` *(`code` requires `repo_code`)* | Search Mindustry v160 guides, exact `00-data/*.json` entity tables (blocks, units, turrets, status, rules, formulas), source anchors, and evidence lines | `reader` (public default) |
+| **`mlog_analyze`** | `mode`: `check` \| `ir` \| `values` \| `doctor` *(full requires developer)* | Static analysis of user-provided `.mlog` or `.msch` processors: lint/rule diagnostics, control-flow IR, value propagation, and environment diagnostics | `reader` (limited modes) |
+| **`mlog_code`** | `action`: `generate` \| `modify` \| `compile` | Generate `mlog` from templates/specs, apply structured patches to existing code, or compile Mindcode (`.mnd`) to `mlog` | `developer` |
+| **`mlog_sim`** | `mode`: `simulate` \| `validate` | Execute deterministic headless Mindustry v160 simulations with processor state inspection, instruction traces, and scenario assertions | `developer` |
+| **`mlog_schem`** | `action`: `decode` \| `encode` \| `inspect` | Decode `.msch` schematics (Base64 or workspace path) into blocks, links, and code, or encode validated layouts back to `.msch` | `developer` |
+| **`mlog_sig_submit`** | `signature`, `evidence`, `version`, `notes` | Submit observed instruction or runtime behavior signatures for maintainer review | `contributor` |
+| **`mlog_world_read`** | `target`: `status` \| `processors` \| `blocks` \| `units` \| `maps` | Read-only inspection of a connected Mindustry world session (bridge status, processor logic/variables, blocks, units, and maps) | `world_reader` |
+| **`mlog_world_write`** | `action`: `patch_logic` \| `deploy_schem` \| `exec_cmd` \| `rollback` | Authorized world mutation: patch processor code (with automatic revision snapshots), deploy schematics, or run allowlisted commands | `world_admin` |
 
-## Prepared service details
+> **Fail-Closed Permission Boundary**: Public OAuth logins map to the `reader` profile with `repo_code=false` by default. Under `reader`, `tools/list` advertises `mlog_kb` and `mlog_analyze`; the latter exposes only `check`, `ir`, `values`, and `doctor`. Repository source access, full analysis, generation, compilation, simulation, and world operations require stronger grants. Direct calls outside the reader grant are rejected before handler execution.
 
-The candidate service metadata is in `service-metadata.json`. It includes Chinese and English descriptions, the existing Mlogent icon and repository, the public MCP endpoint, OAuth discovery endpoints, and the current Reader tool catalog. This JSON uses the repository's own draft schema; it does not claim to match ModelScope's publisher form schema.
+---
 
-The suggested category (`Developer Tools` / `开发者工具`) and tags are content candidates only; the inspected form did not expose category or tag fields. The repository license is MIT (`LICENSE`). The icon is the selected Mindustry world-processor sprite; upstream artwork remains subject to its upstream terms.
+## Typical Agent Workflow
 
-`remote-connection.json` is the standard client-side MCP remote connection shape already documented by Mlogent. It intentionally contains no bearer token or ModelScope credential. A compatible client must complete Mlogent's own OAuth 2.1 authorization-code flow with PKCE S256 and dynamic client registration against `https://mcp.iliary.life`. ModelScope account login, if required, is separate from this upstream Mlogent user authorization.
+1. **Verify Specs & Game Data (`mlog_kb`)**: Query instruction semantics (`kind="search"`) or exact block/turret/status stats (`kind="data"`) to obtain an `evidence_ref`, then inspect exact source lines via `kind="read"`.
+2. **Generate, Compile & Lint (`mlog_code` + `mlog_analyze`)**: Produce or compile Mindcode/`mlog` and validate instruction budgets, jump targets, and static types before execution.
+3. **Headless Simulation (`mlog_sim`)**: Run the program against virtual blocks and links for a bounded tick count to verify variable outputs and side effects.
+4. **Package or Deploy (`mlog_schem` + `mlog_world_*`)**: Encode verified logic into a `.msch` schematic or apply an audited, rollback-capable update to an authorized world session.
 
-## Install and connect
+---
 
-The Remote configuration is a client-level candidate, not a confirmed ModelScope import file. Do not submit it through a Public-only creation form. If an explicitly authorized non-public test path becomes available, connect to the endpoint and verify that the client completes Mlogent's per-user OAuth flow before treating the integration as usable.
+## Remote Client Connection (Streamable HTTP + OAuth 2.1)
 
-For local development from a clone, run `python tools/mlog_mcp.py` as a stdio server using the local client configuration format in the main README. Local stdio does not use the public server's OAuth or hosted ACL boundary; do not present it as a substitute for the remote distribution.
+### 1. Endpoint & Metadata Discovery
 
-The endpoint and issuer are:
+MCP clients supporting `Streamable HTTP` and standard MCP OAuth discovery can connect using the remote endpoint URL alone:
 
-- MCP: <https://mcp.iliary.life/mcp>
-- OAuth issuer: <https://mcp.iliary.life>
-- Protected resource metadata: <https://mcp.iliary.life/.well-known/oauth-protected-resource>
-- Authorization server metadata: <https://mcp.iliary.life/.well-known/oauth-authorization-server>
+- **MCP Endpoint**: `https://mcp.iliary.life/mcp`
+- **Protected Resource Metadata**: `https://mcp.iliary.life/.well-known/oauth-protected-resource`
+- **Authorization Server Metadata**: `https://mcp.iliary.life/.well-known/oauth-authorization-server`
 
-Remote remains **unverified for Mlogent** until endpoint acceptance, OAuth discovery, authorization, token/refresh behavior, MCP initialize, tools/list, and a read-only tools/call have passed end to end. If the platform requires a maintainer token or shared service identity, do not use that mode.
+### 2. Credential-Free Client Configuration Example
 
-## Hosted decision
+```json
+{
+  "mcpServers": {
+    "mlogent": {
+      "type": "streamable-http",
+      "url": "https://mcp.iliary.life/mcp"
+    }
+  }
+}
+```
 
-**Hosted adapter: BLOCKED pending a verified per-user OAuth delegation contract.** The Mlogent HTTP server maps each issued OAuth access token to its own user and ACL profile. A process-wide ModelScope credential or maintainer token would collapse those identities and bypass Mlogent's user-specific ACL and quotas. No hosted adapter or shared credential is included here.
+### 3. OAuth 2.1 + PKCE & Token Lifecycle
 
-## Playground source blocker
+- **Authorization Flow**: Clients register dynamically (RFC 7591) or use a registered `client_id` and initiate Authorization Code + PKCE (`S256`). After user consent on Mlogent's OAuth consent endpoint, the client exchanges the code for an opaque `access_token` and rotating `refresh_token`.
+- **Identity Isolation**: A ModelScope platform session or token does **not** substitute for Mlogent user authentication; authorization is enforced strictly from the Mlogent OAuth grant's bound server profile.
+- **Rotation & Revocation**: Refresh tokens rotate on use (replaying a rotated token revokes the entire grant family). Clients may call RFC 7009 `/revoke` to immediately invalidate an active grant family, and maintainers can disable dynamic clients via server-side administrative controls.
 
-The existing website is <https://mcp.iliary.life/>. Local inspection identified its deployed static-site directory, but that directory is not a Git checkout and does not establish the authoritative source repository. The Mlogent project source repository is confirmed as <https://github.com/IliaryLS/Mlogent>. What remains unconfirmed is only whether the deployed general landing-page assets under `/www/wwwroot/mlogent-site` are generated from a particular path/build target in that repository or maintained separately. The local workspace and checked `IliaryLS/Mlogent` and `IliaryLS/Mlogent-Ops` repositories did not reveal an authoritative general landing-page frontend path.
+---
 
-The Mlogent checkout has OAuth/MCP backend code (`tools/mlog_oauth.py`, `tools/mlog_mcp_http_profiles.py`) and two MCP Apps under `tools/mlogent/mcp/ui/` (`dashboard.html`, `signature.html`, `style.css`, and `app.js`). `apps.py` registers them as `ui://` resources, and `app.js` talks to the MCP client host through `parent.postMessage` and `ui/initialize`. They are existing MCP Apps, not the general website page source, and cannot be passed off as a browser Playground. The OAuth consent page is generated dynamically by `tools/mlog_oauth.py`; it is not the public landing page. A generic Playground cannot be integrated safely until the authoritative page source path is identified. No second website or duplicate MCP App is created by this bundle.
+## Local Stdio Mode (Local Development Only)
 
-## Next steps
+When developing locally from a repository clone, launch `tools/mlog_mcp.py` over stdio (local stdio does not enforce the remote HTTP OAuth or hosted ACL boundary):
 
-1. Keep the Remote candidate unsubmitted until a non-public test path is available and explicitly authorized.
-2. Verify ModelScope's acceptance of the Mlogent endpoint and the complete per-user OAuth/MCP flow before marking Remote as integrated.
-3. Keep Hosted marked BLOCKED unless a documented, tested per-user identity delegation contract preserves Mlogent ACL and quota enforcement.
-4. Build and run an Mlogent STDIO package only if that distribution path is still desired; platform support alone is not service validation.
-5. Locate the general landing-page source path/build target within the confirmed Mlogent project repository (or establish whether it is maintained separately) before implementing Playground. Do not use MCP Apps or the OAuth consent page as substitutes.
-6. Do not publish publicly, create a paid Hosted instance, or change production services without separate explicit authorization.
+```json
+{
+  "mcpServers": {
+    "mlogent-local": {
+      "command": "python",
+      "args": ["tools/mlog_mcp.py"]
+    }
+  }
+}
+```
 
-## Connection notes
+---
 
-- Prefer a ModelScope Remote client that honors MCP OAuth discovery and opens the Mlogent consent/login page. Never ask users to paste a long-lived bearer token into the Playground or listing.
-- The OAuth token's mapped Mlogent profile is the authority for `tools/list` and `tools/call`; the Reader catalog in the metadata is only a snapshot. Tool visibility is not a security boundary; the server enforces ACL, limits, and scheduling on every call.
-- The account and token ModelScope uses for its own services do not authorize access to Mlogent.
+## License & Distribution Status
+
+- **License**: MIT License (`LICENSE` in repository root).
+- **Distribution Status**: Candidate third-party listing bundle for ModelScope MCP Square (tracked in `IliaryLS/Mlogent` Issues #12, #15, #16, #17, and #27). Public listing submission remains gated on maintainer review and end-to-end platform verification.

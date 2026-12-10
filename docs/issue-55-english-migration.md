@@ -90,3 +90,7 @@ Build each batch from a pinned source revision into immutable staging artifacts.
 | Mismatched release/index or rollback generation | Immutable paired artifacts and isolated rehearsal before production approval. |
 
 Verified in Stage A are the baseline, tracked path inventory, indexed old paths and open PR overlap. The language dispositions, English slugs, artifact registry, thresholds and implementation sequence are proposals. Runtime suites, release builds, benchmark runs and rollback rehearsals are NOT_RUN for this documentation-only stage.
+
+## Review status
+
+The Stage A architecture and migration sequence were accepted in PR #58 review before any corpus translation. Stage B Batch 01 is recorded separately in [issue-55-batch-01.md](issue-55-batch-01.md); its English source edits and `canonical-en-v1` pin remain subject to independent review. The inventory above remains the point-in-time Stage A baseline, not a current-tree inventory.

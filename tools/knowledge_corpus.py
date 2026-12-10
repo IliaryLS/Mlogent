@@ -102,6 +102,15 @@ class CorpusPin:
 PINS = {
     LEGACY_VERSION: CorpusPin(LEGACY_VERSION, 130,
         "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99"),
+    "canonical-en-v1": CorpusPin(
+        "canonical-en-v1", 130,
+        "e395878933de305fdac37aec0c1028051541fe26a3b6f9ac129c8bbc9f7c9d40",
+        "379cd69f934707d2a6178d899b71ee4308bafd970dcfe0242785237adbd0d88a",
+        (("schema_version", "2"),
+         ("chunker_version", "kb-chunker-v3"),
+         ("embedding_model", "BAAI/bge-small-zh-v1.5"),
+         ("embedding_dimensions", "512"),
+         ("data_record_text_version", "record-content-v2"))),
 }
 
 

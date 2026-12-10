@@ -203,8 +203,8 @@ class CorpusVersions(unittest.TestCase):
             build_release.knowledge_source_records(self.version)
 
     def test_b2_evaluator_rejects_candidate_source(self):
-        with self.assertRaisesRegex(ValueError, "b2-v1 corpus differs"):
-            b2.corpus_snapshot()
+        with self.assertRaisesRegex(ValueError, "frozen B2 evaluator refuses source corpus version"):
+            b2.corpus_snapshot(self.root)
 
 
 if __name__ == "__main__":

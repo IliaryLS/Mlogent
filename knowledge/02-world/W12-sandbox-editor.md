@@ -67,13 +67,13 @@ tokens: 1177
 ### 4. The 14 sandbox / editor-only blocks
 
 - 9 sandboxOnly (`Blocks.java:6704-6761`): power-source, power-void, item-source, item-void, liquid-source, liquid-void, payload-source, payload-void, heat-source, all with `requirements(cat, BuildVisibility.sandboxOnly, with())`, i.e. **zero cost**.
-- Parameters: power-source `powerProduction = 1000000f/60f` (16666.7/tick = 1000000/s, the source writes this as 100 万/s) [src: Blocks.java:6706]; heat-source `heatOutput = 1000`, `warmupRate = 1000`, size 1, itemCapacity 0; payload-source / payload-void `size = 5`; liquid-source / liquid-void `floating = true`.
+- Parameters: power-source `powerProduction = 1000000f/60f` (16666.7/tick = 1000000/s, the source writes this as 1,000,000/s) [src: Blocks.java:6706]; heat-source `heatOutput = 1000`, `warmupRate = 1000`, size 1, itemCapacity 0; payload-source / payload-void `size = 5`; liquid-source / liquid-void `floating = true`.
 - 2 editorOnly: shield-projector (`Blocks.java:2049`, size 3, `consumePower(5f)` = 300/s) [src: Blocks.java:2053] and large-shield-projector (:2057, size 4, `radius = 400f`).
 - Other visibility-only cases: illuminator is lightingOnly (:6765, brightness 0.75, radius 140, `consumePower(0.05f)` = 3/s) [src: Blocks.java:6765-6768]; core-zone is coreZoneOnly (:3128); world-processor and 4 such blocks are worldProcessorOnly (:6950-6979); 2 are debugOnly (:1555, :1688).
 
 ## Numbers
 
-Table A: distribution of the editor/sandbox boolean fields across the 447 blocks (jar v160.7 reflection raw, source [src: jar raw 447 条]).
+Table A: distribution of the editor/sandbox boolean fields across the 447 blocks (v160.7 JAR reflection data, source [src: 447 raw JAR entries]).
 
 | Field | Special value | Share | Source |
 | --- | --- | --- | --- |
