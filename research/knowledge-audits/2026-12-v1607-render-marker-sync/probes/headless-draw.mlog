@@ -1,0 +1,5 @@
+draw color 255 0 0 255
+print "A"
+draw print 10 10 0
+print "B"
+stop

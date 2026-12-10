@@ -1,0 +1,104 @@
+[
+  {
+    "label": "",
+    "vars": {
+      "@counter": "8"
+    },
+    "counter": 8.0,
+    "ipt": 8.0,
+    "accumulator": 48.0,
+    "text": "",
+    "skipped": [],
+    "processor_block": "world-processor",
+    "executed": true,
+    "name": "marker-text-consumers.mlog",
+    "steps": 15,
+    "mode": "tick",
+    "update": "all",
+    "processor": "world",
+    "links": [],
+    "pads": [],
+    "marker_preview": {
+      "tick": 15,
+      "bounds": {
+        "min_x": -0.5,
+        "min_y": -0.5,
+        "max_x": 63.5,
+        "max_y": 63.5,
+        "units": "tiles"
+      },
+      "image": {
+        "width": 768,
+        "height": 768,
+        "background": "tile_grid"
+      },
+      "total": 3,
+      "truncated": false,
+      "markers": [
+        {
+          "id": 100,
+          "type": "shape",
+          "world": true,
+          "minimap": false,
+          "light": false,
+          "autoscale": false,
+          "draw_layer": 120,
+          "pos": [
+            10,
+            10
+          ],
+          "color": "#ffd37fff",
+          "rotation": 0,
+          "radius": 1,
+          "stroke": 0.125,
+          "sides": 4,
+          "fill": false,
+          "outline": true,
+          "arc": [
+            0,
+            360
+          ],
+          "preview": "drawn"
+        },
+        {
+          "id": 101,
+          "type": "text",
+          "world": true,
+          "minimap": false,
+          "light": false,
+          "autoscale": false,
+          "draw_layer": 120,
+          "pos": [
+            11,
+            10
+          ],
+          "text": "",
+          "font_size": 1,
+          "label_flags": 3,
+          "text_align": 1,
+          "line_align": 1,
+          "preview": "drawn"
+        },
+        {
+          "id": 102,
+          "type": "text",
+          "world": true,
+          "minimap": false,
+          "light": false,
+          "autoscale": false,
+          "draw_layer": 120,
+          "pos": [
+            12,
+            10
+          ],
+          "text": "kept at text",
+          "font_size": 1,
+          "label_flags": 3,
+          "text_align": 1,
+          "line_align": 1,
+          "preview": "drawn"
+        }
+      ]
+    }
+  }
+]

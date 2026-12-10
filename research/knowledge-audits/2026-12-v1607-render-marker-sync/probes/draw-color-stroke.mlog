@@ -1,0 +1,5 @@
+draw color 255 0 0 255
+draw stroke 6
+draw rect 8 8 32 16
+drawflush display1
+stop

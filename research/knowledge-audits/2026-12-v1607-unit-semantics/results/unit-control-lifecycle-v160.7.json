@@ -1,0 +1,34 @@
+[
+  {
+    "label": "",
+    "vars": {
+      "@counter": "17",
+      "saved": "Unit#211:flare (78.96367, 30.75296)",
+      "type_before": "flare",
+      "flag_before": "0",
+      "set_write_ignored": "1",
+      "flag_written": "-12.75",
+      "type_after_unbind": "flare",
+      "flag_after_unbind": "-12.75",
+      "controlled_after_unbind": "0",
+      "same_reference_after_unbind": "1",
+      "controlled_after_recontrol": "1",
+      "flag_after_recontrol": "-12.75",
+      "controller_after_recontrol": "Building#212[0,0]:micro-processor"
+    },
+    "counter": 17.0,
+    "ipt": 2.0,
+    "accumulator": 12.0,
+    "text": "",
+    "skipped": [],
+    "processor_block": "micro-processor",
+    "executed": true,
+    "name": "unit-control-lifecycle.mlog",
+    "steps": 30,
+    "mode": "tick",
+    "update": "all",
+    "processor": "micro",
+    "links": [],
+    "pads": []
+  }
+]

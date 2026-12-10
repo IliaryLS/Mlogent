@@ -1,0 +1,6 @@
+sensor type_after_death @unit @type
+sensor dead_after_death @unit @dead
+op strictEqual unit_reference_is_null @unit null
+ucontrol flag 101 0 0 0 0
+sensor flag_after_invalid_control @unit @flag
+wait 999
