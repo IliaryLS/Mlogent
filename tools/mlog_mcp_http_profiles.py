@@ -69,8 +69,13 @@ def _rpc_error(payload, code, message):
             "error": {"code": code, "message": message}}
 
 
-def _world_adapter(world_tool_name: str):
+def _world_adapter(world_tool_name: str, profile: str):
     def _call(args: dict):
+        # Authorization must be checked against the final handler selected by
+        # the adapter. In particular `processors + include_code` dispatches to
+        # world_logic_code, which is a stronger grant than world_logic.
+        if not ACL.allows(profile, world_tool_name, args):
+            raise PermissionError(ACL.deny_message(profile, world_tool_name))
         return invoke_world_tool(W, world_tool_name, args)
     return _call
 
@@ -158,7 +163,7 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
                         _name,
                         arguments,
                         mlog_module=M,
-                        world_adapter=_world_adapter,
+                        world_adapter=lambda handler: _world_adapter(handler, profile),
                         images=images,
                     )
                     if handled:
@@ -217,7 +222,7 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         _res = _reply.get("result")
         if isinstance(_res, dict) and isinstance(_res.get("tools"), list):
             unpatched_core = getattr(M.handle, "__module__", "") == "mlog_mcp"
-            if unpatched_core and is_v2_schema_enabled():
+            if unpatched_core:
                 _res["tools"] = select_tools_catalog_with_world(
                     M.TOOLS, getattr(W, "TOOLS", []) if W is not None else [])
             elif W is not None:

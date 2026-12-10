@@ -53,7 +53,7 @@ from dependencies import project_dir  # noqa: E402
 # selftest/probes/corpus at ~19 s each, not the sum.
 # --serial restores the sequential order; --stream implies it (interleaved
 # child output would be unreadable).
-PARALLEL = ("selftest", "probes", "logicd", "gtbprobe", "corpus", "coverage")
+PARALLEL = ("selftest", "probes", "logicd", "corpus", "coverage")
 
 
 def child_env() -> dict:
@@ -257,10 +257,10 @@ def build_steps(full: bool, only: str | None) -> list[tuple[str, list[str] | Non
         # uninstall.ps1 against a throwaway saves\mods, VERSION.txt hashes, and a
         # zip without __pycache__.
         ("package", ["tests/packaging/run_pack_tests.py"], ""),
-        # Grief to Ban is a separate project (see MOD_DEPS below): pure JS, so the
-        # check is node --check over every script + the pure-logic suite in plain
-        # node.  No jar, no game, no Python deps -- it must stay under a second.
-        ("gtb", ["tests/grief-to-ban/run_gtb_tests.py"], ""),
+        # GriefToBan is a downstream sibling project with its own source tree
+        # and test entrypoint (tests/grief-to-ban/run_gtb_tests.py). It is not
+        # an input to Mlogent core release gates; run it independently when the
+        # sibling checkout is available.
         # Mindcode (.mnd -> mlog) is an external compiler driven as a
         # subprocess; the tests SKIP (exit 3) when no JAR/JRE21 is present,
         # which is the clean-checkout case.  Vendor a jar under
@@ -345,14 +345,9 @@ def build_steps(full: bool, only: str | None) -> list[tuple[str, list[str] | Non
         # configure() channel into a real v160.7 processor and back.  Exit 3 means
         # no JRE or no versioned jar, which is the clean-checkout case.
         steps.append(("logicd", ["tests/logicd/run_logicd_tests.py"], ""))
-        # Grief to Ban has to survive the real thing: the mod is copied into a
-        # throwaway server's config/mods, the server starts, and the mod's own
-        # self-test runs inside Rhino (21 assertions: lib defaults, the
-        # gen.Building.enabled public field, the package-private
-        # NetServer$VoteSession.target we read through Class.forName).  This is
-        # the only place where "Packages.xxx.MyClass is not a Class" bites --
-        # node sees none of it.  rc 0 also on the clean-checkout SKIP (no jar).
-        steps.append(("gtbprobe", ["tests/grief-to-ban/run_server_probe.py"], ""))
+        # The GriefToBan Rhino integration probe is likewise downstream-owned;
+        # invoke tests/grief-to-ban/run_server_probe.py separately when that
+        # sibling project's source and a Mindustry runtime are available.
         # A real-corpus smoke test: 400 programs sampled out of the 44k-program
         # Anon pack (see out/takeover-20261024/24-anon-corpus.md).  It lives
         # outside git, so a machine without it SKIPs.  What it asserts is that
@@ -381,15 +376,12 @@ def build_steps(full: bool, only: str | None) -> list[tuple[str, list[str] | Non
             steps.append(("corpus", None, "no corpus at " + str(corpus) + " (MLOG_CORPUS overrides)"))
             steps.append(("coverage", None, "no corpus at " + str(corpus) + " (MLOG_CORPUS overrides)"))
     steps.append(("kb", None, ""))                # handled inline, see main()
-    # The two mods live in their own projects, side by side with this checkout
-    # (D:\Develop\MlogAuxiliary, D:\Develop\GriefToBan), not underneath it: this
-    # repo is the toolchain they call into.  When a mod is absent, its steps are
-    # reported as SKIP instead of failing, so a checkout holding only the tools
-    # still gates cleanly.  Put the mod back in the repo root and the steps run
-    # again -- nothing here depends on where the flat layout came from.
+    # MlogAuxiliary packaging/UI checks use a sibling source tree and are
+    # skipped when that sibling is absent. GriefToBan is a downstream project
+    # and is deliberately not a step in Mlogent's core release gate.
     deps = {"quickcheck": "MlogAuxiliary", "rhinoparity": "MlogAuxiliary",
             "ui": "MlogAuxiliary", "package": "MlogAuxiliary",
-            "gtb": "GriefToBan", "gtbprobe": "GriefToBan"}
+            }
     steps = [(n, None, deps[n] + "/ is a separate project (absent from this checkout)")
              if (a is not None and n in deps and not project_dir(deps[n]).is_dir())
              else (n, a, s) for n, a, s in steps]

@@ -515,16 +515,25 @@ def select_tools_catalog(v1_tools: list[dict[str, Any]]) -> list[dict[str, Any]]
 def select_tools_catalog_with_world(
     v1_tools: list[dict[str, Any]], world_tools: list[dict[str, Any]] | None = None
 ) -> list[dict[str, Any]]:
-    """Select the transport catalog and append only genuine World passthrough tools.
+    """Select a schema catalog with the matching World compatibility surface.
 
-    Mapped World tools are represented by ``mlog_world_read`` / ``mlog_world_write``.
-    Tools outside those operations remain individually discoverable and are still
-    filtered by the transport's ACL.
+    V1 appends all legacy World tools. V2 maps the World operations to
+    ``mlog_world_read`` / ``mlog_world_write`` and appends only unmapped tools.
+    The shared selector keeps stdio and HTTP fallback catalogs aligned.
     """
     catalog = select_tools_catalog(v1_tools)
-    if not is_v2_schema_enabled() or not world_tools:
+    if not world_tools:
         return catalog
     known = {tool.get("name") for tool in catalog if isinstance(tool, dict)}
+    if not is_v2_schema_enabled():
+        for tool in world_tools:
+            if not isinstance(tool, dict):
+                continue
+            name = tool.get("name")
+            if isinstance(name, str) and name not in known:
+                catalog.append(tool)
+                known.add(name)
+        return catalog
     for tool in world_tools:
         if not isinstance(tool, dict):
             continue

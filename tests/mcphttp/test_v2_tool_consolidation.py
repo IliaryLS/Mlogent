@@ -85,9 +85,10 @@ class V2ToolConsolidationTests(unittest.TestCase):
 
         v1_list = stdio_reply({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, "v1")
         v1_names = [tool["name"] for tool in v1_list["result"]["tools"]]
-        self.assertEqual(len(v1_names), len(mlog_mcp.TOOLS))
+        self.assertEqual(v1_names[:len(mlog_mcp.TOOLS)], [t["name"] for t in mlog_mcp.TOOLS])
         self.assertIn("mlog_gen", v1_names)
         self.assertNotIn("mlog_world_read", v1_names)
+        self.assertIn("world_logic", v1_names)
 
         world_call = stdio_reply({
             "jsonrpc": "2.0", "id": 3, "method": "tools/call",
@@ -97,6 +98,52 @@ class V2ToolConsolidationTests(unittest.TestCase):
         world_error = world_call["result"]["content"][0]["text"]
         self.assertIn("WorldError", world_error)
         self.assertTrue("没有运行中的世界" in world_error or "连不上世界控制口" in world_error)
+
+    def test_http_and_stdio_catalog_fallbacks_match_for_v1_and_v2(self):
+        for version in ("v1", "v2"):
+            with self.subTest(version=version), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": version}
+            ):
+                stdio_output = io.StringIO()
+                with contextlib.redirect_stdout(stdio_output):
+                    mlog_mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+                stdio_catalog = json.loads(stdio_output.getvalue())["result"]["tools"]
+                status, http_reply = mlog_mcp_http_profiles.dispatch(
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                    profile="runner",
+                )
+                self.assertEqual(status, 200)
+                http_catalog = http_reply["result"]["tools"]
+                self.assertEqual(
+                    [tool["name"] for tool in http_catalog],
+                    [tool["name"] for tool in stdio_catalog],
+                )
+
+    def test_processors_include_code_requires_final_world_handler_grant(self):
+        with tempfile.TemporaryDirectory(prefix="mlog-v2-world-code-acl-") as temp:
+            users_file = Path(temp) / "users.json"
+            users_file.write_text(json.dumps({
+                "static_profile": "logic_only",
+                "profiles": {
+                    "logic_only": {"label": "logic only", "rpm": 30,
+                                   "tools": ["world_logic"]},
+                },
+            }), encoding="utf-8")
+            payload = {
+                "jsonrpc": "2.0", "id": 21, "method": "tools/call",
+                "params": {"name": "mlog_world_read", "arguments": {
+                    "target": "processors", "x": 3, "y": 4, "include_code": True,
+                }},
+            }
+            with patch.object(mlog_acl, "USERS_FILE", str(users_file)), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}
+            ), patch.object(world_mcp, "handle") as world_handle:
+                status, reply = mlog_mcp_http_profiles.dispatch(
+                    payload, profile="logic_only", principal="logic-only-principal")
+            self.assertEqual(status, 200)
+            self.assertTrue(reply["result"]["isError"])
+            self.assertIn("world_logic_code", reply["result"]["content"][0]["text"])
+            world_handle.assert_not_called()
 
     def test_authoritative_handler_registry_completeness_and_zero_uncovered(self):
         world_handlers = getattr(mlog_mcp_http_profiles.W, "HANDLERS", None)
