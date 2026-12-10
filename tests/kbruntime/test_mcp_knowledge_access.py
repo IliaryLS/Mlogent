@@ -336,6 +336,167 @@ class McpKnowledgeAccess(unittest.TestCase):
         self.assertEqual(result["mode_source"], "auto")
         keyword_search.assert_called_once()
 
+    def test_unreadable_version_metadata_blocks_full_and_compact_structured_facts(self):
+        from knowledge_corpus import SOURCE_MARKER
+
+        for metadata_kind in ("marker", "release"):
+            for response_mode in ("full", "compact"):
+                with self.subTest(metadata=metadata_kind, mode=response_mode), \
+                        tempfile.TemporaryDirectory(prefix="mlog-kb-unreadable-version-") as directory:
+                    root = Path(directory)
+                    knowledge = root / "knowledge"
+                    knowledge.mkdir()
+                    unreadable = (root / SOURCE_MARKER if metadata_kind == "marker"
+                                  else root / "RELEASE-METADATA.json")
+                    unreadable.parent.mkdir(parents=True, exist_ok=True)
+                    unreadable.write_text("b2-v1", encoding="utf-8")
+                    original_read_text = type(unreadable).read_text
+
+                    def deny_metadata_read(path, *args, **kwargs):
+                        if path == unreadable:
+                            raise PermissionError("injected unreadable corpus metadata")
+                        return original_read_text(path, *args, **kwargs)
+
+                    with ExitStack() as stack:
+                        stack.enter_context(patch.dict(os.environ, {}, clear=False))
+                        os.environ.pop("KB_MODE", None)
+                        stack.enter_context(patch.object(kb, "ROOT", root))
+                        stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                        stack.enter_context(patch.object(kb, "DB_PATH", root / "missing.sqlite3"))
+                        stack.enter_context(patch.object(
+                            type(unreadable), "read_text", new=deny_metadata_read))
+                        structured = stack.enter_context(patch.object(
+                            queries, "_structured_lookup",
+                            return_value={"mode": "structured", "status": "found", "value": 160}))
+                        snapshot = stack.enter_context(patch.object(queries, "_knowledge_snapshot"))
+
+                        result = queries.knowledge({"query": "duo range",
+                                                    "response_mode": response_mode})
+
+                    self.assertEqual(result["mode"], "unavailable")
+                    self.assertEqual(result["status"], "corpus_integrity_error")
+                    structured.assert_not_called()
+                    if response_mode == "compact":
+                        snapshot.assert_not_called()
+
+    def test_database_open_failure_blocks_full_and_compact_structured_fallback(self):
+        for response_mode in ("full", "compact"):
+            with self.subTest(mode=response_mode), \
+                    tempfile.TemporaryDirectory(prefix="mlog-kb-open-failure-") as directory:
+                root = Path(directory)
+                knowledge = root / "knowledge"
+                knowledge.mkdir()
+                db = root / "kb.sqlite3"
+                db.touch()
+                with ExitStack() as stack:
+                    stack.enter_context(patch.dict(os.environ, {}, clear=False))
+                    os.environ.pop("KB_MODE", None)
+                    stack.enter_context(patch.object(kb, "ROOT", root))
+                    stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                    stack.enter_context(patch.object(kb, "DB_PATH", db))
+                    stack.enter_context(patch.object(
+                        kb, "_open", side_effect=sqlite3.OperationalError("injected open failure")))
+                    structured = stack.enter_context(patch.object(
+                        queries, "_structured_lookup",
+                        return_value={"mode": "structured", "status": "found", "value": 160}))
+                    keyword = stack.enter_context(patch.object(kb_grep, "search", return_value=[]))
+
+                    result = queries.knowledge({"query": "duo range",
+                                                "response_mode": response_mode})
+
+                self.assertEqual(result["mode"], "unavailable")
+                self.assertEqual(result["status"], "corpus_integrity_error")
+                structured.assert_not_called()
+                keyword.assert_not_called()
+
+    def test_unmarked_source_is_rejected_after_second_corpus_pin_is_registered(self):
+        import knowledge_corpus
+
+        for response_mode in ("full", "compact"):
+            with self.subTest(mode=response_mode), \
+                    tempfile.TemporaryDirectory(prefix="mlog-kb-missing-pin-marker-") as directory:
+                root = Path(directory)
+                knowledge = root / "knowledge"
+                knowledge.mkdir()
+                db = root / "missing.sqlite3"
+                extra_pin = knowledge_corpus.CorpusPin(
+                    "canonical-en-v1", 1, "0" * 64, "1" * 64,
+                    (("embedding_model", kb.EMB_MODEL), ("embedding_dimensions", "2"),
+                     ("chunker_version", "kb-chunker-v3")))
+                with ExitStack() as stack:
+                    stack.enter_context(patch.dict(
+                        knowledge_corpus.PINS, {extra_pin.version: extra_pin}))
+                    stack.enter_context(patch.object(kb, "ROOT", root))
+                    stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                    stack.enter_context(patch.object(kb, "DB_PATH", db))
+                    structured = stack.enter_context(patch.object(
+                        queries, "_structured_lookup",
+                        return_value={"mode": "structured", "status": "found", "value": 160}))
+
+                    result = queries.knowledge({"query": "duo range",
+                                                "response_mode": response_mode})
+
+                self.assertEqual(result["mode"], "unavailable")
+                self.assertEqual(result["status"], "corpus_integrity_error")
+                structured.assert_not_called()
+
+    def test_versioned_retrieval_rejects_an_alternate_kb_root(self):
+        import knowledge_corpus
+
+        with tempfile.TemporaryDirectory(prefix="mlog-kb-versioned-root-") as directory:
+            root = Path(directory)
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            (knowledge / "CORPUS-VERSION").write_text("canonical-en-v1", encoding="utf-8")
+            extra_pin = knowledge_corpus.CorpusPin(
+                "canonical-en-v1", 1, "0" * 64, "1" * 64,
+                (("embedding_model", kb.EMB_MODEL), ("embedding_dimensions", "2"),
+                 ("chunker_version", "kb-chunker-v3")))
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(
+                    knowledge_corpus.PINS, {extra_pin.version: extra_pin}))
+                stack.enter_context(patch.object(kb, "ROOT", root))
+                stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                stack.enter_context(patch.object(kb, "DB_PATH", root / "missing.sqlite3"))
+                structured = stack.enter_context(patch.object(
+                    queries, "_structured_lookup",
+                    return_value={"mode": "structured", "status": "found", "value": 160}))
+
+                result = queries.knowledge({"query": "duo range", "response_mode": "compact"})
+
+            self.assertEqual(result["mode"], "unavailable")
+            self.assertEqual(result["status"], "corpus_integrity_error")
+            structured.assert_not_called()
+
+    def test_versioned_root_validator_rejects_each_mismatched_reader(self):
+        import official_terms
+        import structured_query
+        from knowledge_corpus import CorpusIntegrityError
+
+        app_root = Path(queries.__file__).resolve().parents[3]
+        knowledge = app_root / "knowledge"
+        structured_core = structured_query._core
+        mismatches = (
+            (kb, "ROOT", app_root / "alternate-root"),
+            (kb, "KNOWLEDGE_DIR", app_root / "alternate-knowledge"),
+            (kb, "DATA_DIR", app_root / "alternate-data"),
+            (official_terms, "ROOT", app_root / "alternate-terms"),
+            (structured_core, "ROOT", app_root / "alternate-structured-root"),
+            (structured_core, "DATA", app_root / "alternate-structured-data"),
+        )
+        for module, attribute, alternate in mismatches:
+            with self.subTest(reader=attribute), ExitStack() as stack:
+                stack.enter_context(patch.object(kb, "ROOT", app_root))
+                stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                stack.enter_context(patch.object(kb, "DATA_DIR", knowledge / "00-data"))
+                stack.enter_context(patch.object(official_terms, "ROOT", app_root))
+                stack.enter_context(patch.object(structured_core, "ROOT", app_root))
+                stack.enter_context(patch.object(
+                    structured_core, "DATA", knowledge / "00-data"))
+                stack.enter_context(patch.object(module, attribute, alternate))
+                with self.assertRaises(CorpusIntegrityError):
+                    queries._versioned_source_roots(kb, official_terms)
+
     def test_explicit_modes_with_missing_index_do_not_fall_back_to_keyword(self):
         missing_snapshot = {"scope": "knowledge", "corpus_sha256": "a" * 64,
                             "source_revision": "b" * 40, "source_worktree_dirty": False,
@@ -1313,7 +1474,7 @@ class McpKnowledgeAccess(unittest.TestCase):
                 "_allowed_paths": {},
             }
 
-            def keyword_search(args):
+            def keyword_search(args, *, admission=None):
                 return {"mode": "keyword", "count": 1,
                         "hits": kb_grep.search(args["query"], k=6,
                                                root=str(knowledge_dir))}

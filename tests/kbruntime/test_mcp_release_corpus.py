@@ -5,9 +5,11 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sys
 import shutil
 import tempfile
 import zipfile
+from contextlib import closing
 from pathlib import Path
 
 
@@ -16,6 +18,15 @@ SPEC = importlib.util.spec_from_file_location("build_release", ROOT / "tools" / 
 assert SPEC and SPEC.loader
 build_release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(build_release)
+sys.path.insert(0, str(ROOT / "tools"))
+import kb
+sys.path.insert(0, str(ROOT / "knowledge" / "tools"))
+import publish_db
+
+
+class FixedVectors:
+    def embed(self, batch):
+        return [[0.5, 0.5] for _ in batch]
 
 
 def main() -> int:
@@ -55,6 +66,30 @@ def main() -> int:
             extracted.mkdir()
             zf.extractall(extracted)
             assert verify_knowledge_corpus.verify(extracted) == (expected_snapshot, 130)
+            assert not (extracted / ".git").exists()
+
+            # Exercise the documented default build and publish commands from
+            # an extracted package, where Git metadata is intentionally absent.
+            from unittest.mock import patch
+            kb_dir = extracted / "out" / "_kb"
+            staging = kb_dir / "staging" / "kb.sqlite3"
+            active = kb_dir / "kb.sqlite3"
+            with patch.multiple(
+                    kb, ROOT=extracted, KNOWLEDGE_DIR=extracted / "knowledge",
+                    DATA_DIR=extracted / "knowledge" / "00-data", KB_DIR=kb_dir,
+                    DB_PATH=active), patch.object(kb, "_embedder", return_value=FixedVectors()):
+                assert kb.main(["build"]) == 0
+                with zipfile.ZipFile(archive) as package_zip:
+                    metadata = json.loads(package_zip.read("RELEASE-METADATA.json"))
+                import sqlite3
+                with closing(sqlite3.connect(staging)) as conn:
+                    index_meta = dict(conn.execute("SELECT key, value FROM index_meta"))
+                assert index_meta["corpus_version"] == "b2-v1"
+                assert index_meta["source_revision"] == metadata["source_revision"]
+                assert index_meta["source_worktree_dirty"] == "0"
+                assert publish_db.main(["publish_db.py", str(staging), str(active)]) == 0
+                with closing(kb._open()) as conn:
+                    assert kb.admit_index(conn) == "b2-v1"
 
             # A damaged archive missing one Unicode source path must fail the gate.
             damaged = Path(tmp) / "missing-source.zip"

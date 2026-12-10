@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 import re
 import secrets
 import sqlite3
+import stat
 import subprocess
 import threading
 import time
@@ -29,6 +30,124 @@ _READ_BYTE_DEFAULT = 4096
 def _json_bytes(value) -> int:
     # Match the encoding used in mlog_mcp.handle's content.text.
     return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+
+def _versioned_source_roots(kb, official_terms) -> None:
+    """Reject alternate roots whose independent readers would mix generations."""
+    try:
+        import structured_query
+    except ImportError as exc:
+        from knowledge_corpus import CorpusIntegrityError
+        raise CorpusIntegrityError("Versioned structured data reader is unavailable.") from exc
+
+    app_root = Path(__file__).resolve().parents[3]
+    expected_knowledge = app_root / "knowledge"
+    structured_core = getattr(structured_query, "_core", None)
+    roots = (
+        (getattr(kb, "ROOT", None), app_root),
+        (getattr(kb, "KNOWLEDGE_DIR", None), expected_knowledge),
+        (getattr(kb, "DATA_DIR", None), expected_knowledge / "00-data"),
+        (getattr(official_terms, "ROOT", None), app_root),
+        (getattr(structured_core, "ROOT", None), app_root),
+        (getattr(structured_core, "DATA", None), expected_knowledge / "00-data"),
+    )
+    try:
+        mismatch = any(value is None or Path(value).resolve() != expected
+                       for value, expected in roots)
+    except (OSError, TypeError, ValueError) as exc:
+        from knowledge_corpus import CorpusIntegrityError
+        raise CorpusIntegrityError("Versioned retrieval roots cannot be verified.") from exc
+    if mismatch:
+        from knowledge_corpus import CorpusIntegrityError
+        raise CorpusIntegrityError(
+            "Versioned retrieval requires KB_ROOT, KB_KNOWLEDGE, structured data, "
+            "and terminology roots to use this repository generation.")
+
+
+def _knowledge_preflight(requested_mode: str | None) -> dict:
+    """Admit source/index metadata before facts or fallback can answer a query."""
+    from knowledge_corpus import (CorpusIntegrityError, SOURCE_MARKER,
+                                  legacy_only, select, source_version)
+    import official_terms
+
+    app_root = Path(__file__).resolve().parents[3]
+    try:
+        import kb
+    except ImportError:
+        if requested_mode is not None:
+            raise
+        root = Path(os.environ.get("KB_ROOT", app_root))
+        try:
+            _check_version_metadata_paths(root, SOURCE_MARKER)
+            declared = source_version(root)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            raise CorpusIntegrityError("Corpus version metadata cannot be read safely.") from exc
+        if declared is not None or not legacy_only():
+            raise CorpusIntegrityError("A versioned corpus requires the index runtime.")
+        return {"kb": None, "selected": None,
+                "legacy_fallback": requested_mode is None and legacy_only()}
+
+    root = Path(kb.ROOT)
+    try:
+        _check_version_metadata_paths(root, SOURCE_MARKER)
+        declared = source_version(root)
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        raise CorpusIntegrityError("Corpus version metadata cannot be read safely.") from exc
+    if declared is None and not legacy_only():
+        raise CorpusIntegrityError(
+            "An unmarked corpus is not eligible after a second corpus version is admitted.")
+
+    if declared is not None:
+        _versioned_source_roots(kb, official_terms)
+
+    db_path = Path(kb.DB_PATH)
+    try:
+        db_stat = db_path.stat()
+    except FileNotFoundError:
+        if declared is not None or not legacy_only():
+            raise CorpusIntegrityError("A versioned corpus requires a verified SQLite index.")
+        return {"kb": kb, "selected": None,
+                "legacy_fallback": requested_mode is None and legacy_only()}
+    except OSError as exc:
+        raise CorpusIntegrityError("The SQLite index path cannot be checked safely.") from exc
+    if not stat.S_ISREG(db_stat.st_mode):
+        raise CorpusIntegrityError("The SQLite index path is not a regular file.")
+
+    try:
+        with closing(kb._open()) as admitted:
+            has_meta = admitted.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='index_meta'").fetchone()
+            row = (admitted.execute(
+                "SELECT value FROM index_meta WHERE key='corpus_version'").fetchone()
+                   if has_meta else None)
+        selected = declared or (row[0] if row else None)
+        if selected is not None:
+            select(selected)
+            _versioned_source_roots(kb, official_terms)
+    except CorpusIntegrityError:
+        raise
+    except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, SystemExit) as exc:
+        raise CorpusIntegrityError("The active SQLite index could not be admitted safely.") from exc
+
+    return {"kb": kb, "selected": selected,
+            "legacy_fallback": (selected is None and legacy_only()
+                                and requested_mode is None)}
+
+
+def _check_version_metadata_paths(root: Path, source_marker: Path) -> None:
+    """Do not mistake inaccessible or aliased version metadata for absence."""
+    from knowledge_corpus import CorpusIntegrityError
+
+    for path in (root / source_marker, root / "RELEASE-METADATA.json"):
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise CorpusIntegrityError("Corpus version metadata paths cannot be checked safely.") from exc
+        if stat.S_ISLNK(mode):
+            raise CorpusIntegrityError("Corpus version metadata must not be symbolic links.")
+
 
 def fidelity(args):
     import fidelity as _fid
@@ -62,7 +181,7 @@ def fidelity(args):
                              for r in rows]}
 
 
-def _knowledge_legacy(args):
+def _knowledge_legacy(args, *, admission=None):
     """Use exact structured facts first, then the unified knowledge retriever."""
     import json
     from pathlib import Path
@@ -90,34 +209,14 @@ def _knowledge_legacy(args):
     if type(rerank) is not bool:
         raise ValueError("rerank must be a boolean")
 
-    from knowledge_corpus import CorpusIntegrityError, legacy_only, source_version
-    selected = None
-    try:
+    from knowledge_corpus import CorpusIntegrityError
+    if admission is None:
         try:
-            import kb
-        except ImportError:
-            if requested_mode is not None:
-                raise
-            checked_root = Path(os.environ.get("KB_ROOT", Path(__file__).resolve().parents[3]))
-            if source_version(checked_root) is not None or not legacy_only():
-                raise CorpusIntegrityError("versioned corpus requires the index runtime")
-            kb = None
-        if kb is not None:
-            selected = source_version(kb.ROOT)
-        if kb is not None and (selected is not None or not legacy_only() or kb.DB_PATH.is_file()):
-            with closing(kb._open()) as admitted:
-                if selected is None and admitted.execute(
-                        "SELECT 1 FROM sqlite_master WHERE name='index_meta'").fetchone():
-                    row = admitted.execute("SELECT value FROM index_meta WHERE key='corpus_version'").fetchone()
-                    selected = row[0] if row else None
-    except (CorpusIntegrityError, ValueError, TypeError, AttributeError) as exc:
-        return {"mode": "unavailable", "status": "corpus_integrity_error", "degraded": True,
-                "hits": [], "error": {"code": "corpus_integrity_error", "message": str(exc)}}
-    except (OSError, sqlite3.Error):
-        if selected is not None:
+            admission = _knowledge_preflight(requested_mode)
+        except CorpusIntegrityError as exc:
             return {"mode": "unavailable", "status": "corpus_integrity_error", "degraded": True,
-                    "hits": [], "error": {"code": "corpus_integrity_error",
-                                           "message": "Cannot open the versioned index safely."}}
+                    "hits": [], "error": {"code": "corpus_integrity_error", "message": str(exc)}}
+    selected = admission["selected"]
 
     fact = _structured_lookup(query, version)
     if fact is not None:
@@ -183,7 +282,7 @@ def _knowledge_legacy(args):
         # A dependency-free Keyword fallback is valid only when the caller
         # left engine selection to automatic detection.
 
-    if selected is not None:
+    if selected is not None or not admission["legacy_fallback"]:
         return {"mode": "unavailable", "status": "index_unavailable", "degraded": True,
                 "hits": [], "error": {"code": "index_unavailable",
                                        "message": "The admitted index could not complete retrieval."}}
@@ -923,13 +1022,21 @@ def _fit_budget(result: dict, total_hits: int, args: dict) -> dict:
 
 def _compact_search(args: dict) -> dict:
     import kb_mode
-    kb_mode.configured_mode()  # Reject invalid explicit settings before early returns.
+    requested_mode = kb_mode.configured_mode()  # Reject invalid settings before early returns.
     kind = args.get("kind", "knowledge")
     if kind not in ("knowledge", "all"):
         raise ValueError("compact search kind must be knowledge, all or code")
+    from knowledge_corpus import CorpusIntegrityError
+    try:
+        admission = _knowledge_preflight(requested_mode)
+    except CorpusIntegrityError as exc:
+        return {"schema": "mlog-kb-compact/v1", "action": "search",
+                "mode": "unavailable", "status": "corpus_integrity_error",
+                "degraded": True, "hits": [], "official_terms": [],
+                "truncated": False,
+                "error": {"code": "corpus_integrity_error", "message": str(exc)}}
     # Exact structured facts do not depend on the searchable SQLite index.
-    # Check them before gating index-backed retrieval so a stale index cannot
-    # suppress a versioned fact such as duo's range.
+    # The source/index generation has been admitted before reading a fact.
     structured_fact = _structured_lookup(args.get("query"), args.get("version"))
     snapshot = _knowledge_snapshot()
     allowed_paths = snapshot.pop("_allowed_paths", {})
@@ -953,7 +1060,7 @@ def _compact_search(args: dict) -> dict:
         raise ValueError("k must be an integer from 1 to 20")
     fetch_args = dict(args)
     fetch_args["k"] = min(20, k + requested_offset)
-    result = _knowledge_legacy(fetch_args)
+    result = _knowledge_legacy(fetch_args, admission=admission)
     if result.get("status") in {"corpus_integrity_error", "index_unavailable"}:
         return {"schema": "mlog-kb-compact/v1", "action": "search", **result,
                 "snapshot": snapshot, "official_terms": [], "truncated": False}

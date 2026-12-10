@@ -178,9 +178,8 @@ def write_release_metadata(stage: str, revision: str, dirty: bool, corpus_sha256
         "source_revision": revision,
         "source_worktree_dirty": dirty,
         "knowledge_corpus_sha256": corpus_sha256,
+        "knowledge_corpus_version": corpus_version,
     }
-    if corpus_version != "b2-v1":
-        metadata["knowledge_corpus_version"] = corpus_version
     write(os.path.join(stage, "RELEASE-METADATA.json"),
           json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
 

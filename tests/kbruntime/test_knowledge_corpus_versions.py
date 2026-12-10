@@ -159,7 +159,8 @@ class CorpusVersions(unittest.TestCase):
         kb.build(output=stage, quiet=True)
         publish_db.publish(stage, active)
         self.assertTrue(kb.search("fixture", mode="sparse"))
-        with patch("kb_mode.configured_mode", return_value="sparse"):
+        with patch("kb_mode.configured_mode", return_value="sparse"), \
+                patch("mlogent.mcp.queries._versioned_source_roots"):
             self.assertTrue(_knowledge_legacy({"query": "fixture"})["hits"])
             compact = _compact_search({"query": "fixture"})
             token = compact["hits"][0]["evidence_ref"]
