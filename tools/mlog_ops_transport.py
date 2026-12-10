@@ -110,11 +110,10 @@ def _task(value):
 
 def _capabilities(value):
     base = "actions max_timeout result_retention_seconds request_deduplication_seconds"
-    if not _fields(value, base):
-        if not _fields(value, base + " degraded accepting_tasks"):
-            return False
-        if type(value["degraded"]) is not bool or value["accepting_tasks"] is not (not value["degraded"]):
-            return False
+    if not _fields(value, base + " degraded accepting_tasks"):
+        return False
+    if type(value["degraded"]) is not bool or value["accepting_tasks"] is not (not value["degraded"]):
+        return False
     actions = value["actions"]
     if not isinstance(actions, dict) or not actions.keys() <= ACTIONS:
         return False
@@ -152,6 +151,7 @@ def _result_valid(op, result, arguments):
         )
     return (
         _task(result)
+        and (op not in {EXEC, CANCEL} or result["state"] != "running")
         and (result["action"] == arguments.get("action") if op in EXECUTION
              else result["task_id"] == arguments.get("task_id"))
     )

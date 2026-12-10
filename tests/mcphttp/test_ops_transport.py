@@ -81,10 +81,21 @@ class TransportTests(unittest.TestCase):
         self.assertFalse(ops._result_valid(ops.READ, {**page, "untrusted": False},
                                            dict(cursor=3, limit=2)))
         capabilities = dict(actions={"uptime": {}}, max_timeout=30,
-                            result_retention_seconds=300, request_deduplication_seconds=900)
+                            result_retention_seconds=300, request_deduplication_seconds=900,
+                            degraded=False, accepting_tasks=True)
         self.assertTrue(ops._result_valid(ops.CAPABILITIES, capabilities, {}))
         self.assertTrue(ops._result_valid(ops.CAPABILITIES,
                                          dict(capabilities, degraded=True, accepting_tasks=False), {}))
+        self.assertFalse(ops._result_valid(ops.CAPABILITIES,
+                                          {k: v for k, v in capabilities.items()
+                                           if k not in {"degraded", "accepting_tasks"}}, {}))
+        running = {**task, "state": "running", "exit_code": None}
+        self.assertFalse(ops._result_valid(ops.EXEC, running,
+                                           {"action": "uptime", "task_id": task["task_id"]}))
+        self.assertTrue(ops._result_valid(ops.START, running,
+                                          {"action": "uptime", "task_id": task["task_id"]}))
+        self.assertFalse(ops._result_valid(ops.CANCEL, running,
+                                           {"action": "uptime", "task_id": task["task_id"]}))
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux AF_UNIX acceptance")
     def test_local_unix_socket_exchange(self):

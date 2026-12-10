@@ -130,6 +130,85 @@ MLOG_OAUTH_STORE=/var/lib/mlogent/oauth_state.json \
 请以 MCP 服务账号运行，并将 `MLOG_OAUTH_STORE` 指向服务实际使用的状态文件。该操作没有
 对应的匿名 HTTP 管理接口。
 
+### Server Runtime 运维诊断
+
+Ops 工具只对同时满足以下条件的 OAuth access token 开放：token 明确包含
+`ops:diagnostics` scope，服务端 OAuth 状态中存在管理员授予的身份映射，授权代次仍然有效，
+并且当前服务实例加载了启用的本地 Gateway 配置。scope 请求本身、Reader 或 Runner ACL、
+游戏玩家身份、静态 MCP 密码及旧 token 都不会授予此权限。动态 OAuth access token 的 audience
+必须匹配当前 `MLOG_OAUTH_BASE`。
+
+仓库内的 Linux HTTP MCP → UDS 集成验收固定使用 Mlogent-Ops PR #2 已审查的 V1 Runtime
+提交 `2b69ab9b64ac31678ae73a681fd3192d308aea51`。该契约要求 capabilities 包含
+`degraded` 与 `accepting_tasks`，并保留 `cleanup_failed` 终态；不要用旧 Runtime 版本绕开这些字段校验。
+
+管理员先从已验证的 GitHub 数字用户 ID 或 Google OpenID subject 派生 Ops Runtime 使用的主体 ID，
+并把该 ID 加入 Runtime 的 root 所有策略配置。主体 ID 以 issuer 和 subject 的有界 JSON 编码计算
+SHA-256，前缀为 `mlogent_ops_`，不会把邮箱或显示名称传给 Runtime：
+
+```bash
+python tools/mlog_oauth_admin.py ops-subject https://github.com GITHUB_NUMERIC_USER_ID
+python tools/mlog_oauth_admin.py ops-subject https://accounts.google.com GOOGLE_OPENID_SUBJECT
+```
+
+在 OAuth 状态文件中显式授予或撤销诊断 scope。撤销会递增授权代次，旧 access token 和 refresh
+token 即使在授权再次授予后也不会恢复运维权限。生产 OAuth 状态文件应由 MCP 服务账号安全读写：
+
+```bash
+MLOG_OAUTH_STORE=/var/lib/mlogent/oauth_state.json \
+  python tools/mlog_oauth_admin.py grant-ops https://github.com GITHUB_NUMERIC_USER_ID
+MLOG_OAUTH_STORE=/var/lib/mlogent/oauth_state.json \
+  python tools/mlog_oauth_admin.py revoke-ops https://github.com GITHUB_NUMERIC_USER_ID
+```
+
+Gateway 默认停用。部署管理员可以创建 root 所有、MCP 服务账号只读且不可被组或其他用户写入的
+`/etc/mlogent/ops-gateway.json`：
+
+```json
+{
+  "enabled": true,
+  "socket_path": "/run/mlogent-server-runtime/ops.sock"
+}
+```
+
+在 MCP 服务环境中设置 `MLOG_OPS_GATEWAY_CONFIG=/etc/mlogent/ops-gateway.json`。缺少配置、
+配置无效或 Runtime 不可用时，已授权用户的 Ops 工具不会出现在 `tools/list`，直接调用安全失败。
+服务公开或 DP Profile 应保持 Gateway 配置缺失或 `enabled: false`。在 Runtime 的
+`subjects` 映射中仅启用经审查的只读动作。Gateway 当前允许 uptime、cpu、memory、disk、
+processes、network 和经 Runtime 策略限定的 service_status。service_logs 不会通过 Gateway 暴露。
+
+MCP 每次工具发现和调用都会重新检查 live OAuth token 与管理员授权。调用开始后发生撤销时，
+Gateway 隐去调用结果；已提交的同步命令无法回滚，结果按未知处理且不会自动重试。异步启动在
+撤销后会尝试取消已创建的任务。授权撤销不影响 Runtime 已完成的任务清理。
+
+Ops 诊断内容通过 `structuredContent` 返回。stdout 和 stderr 仍是不可信数据，分页响应保留
+`untrusted`、`truncated`、`eof` 和 cursor 标记。Runtime 非零退出作为任务状态返回，不作为
+MCP 协议故障。request_id 的去重承诺为 15 分钟，终态结果保留 5 分钟，Runtime 重启会清空内存
+中的任务和去重记录。遇到请求结果未知、`result_expired` 或 `cleanup_failed` 时不要重放命令。
+
+停用时将本地配置改为 `{"enabled": false, "socket_path": "/run/mlogent-server-runtime/ops.sock"}`
+或从 MCP 服务环境移除 `MLOG_OPS_GATEWAY_CONFIG`，再按正常变更流程重启 MCP 进程。回滚时恢复
+先前版本并保持 Gateway 关闭；无需更改 OAuth Reader/Runner ACL 或 Ops Runtime 命令策略。
+
+### 架构与授权边界
+
+OAuth 基线支持动态客户端注册、Authorization Code + PKCE、refresh token 轮换、`/revoke` 令牌族
+撤销和管理员停用动态客户端（Issue #17）。Ops entitlement 是单独存储的 issuer/subject 授权代次，
+不复用 profile 字段或 ACL 通配符。授权码签发时记录当前代次，access token 签发和每次 MCP 请求
+都重新核对当前授权；撤销会推进代次，所以已有 access token、refresh token、会话复用以及撤销后
+再次授予，都不会让旧令牌恢复 Ops 权限。OAuth `/revoke` 仍按原有机制立即撤销整个 token family。
+
+HTTP Handler 先解析 bearer token，再把 OAuth access token 传入 dispatcher。静态 MCP 密码不会作为
+OAuth token 传递。`tools/list` 对 Ops catalog 单独检查授权并向 Runtime 查询 capabilities；`tools/call`
+在 profile ACL 和游戏世界分发之前独立拦截七个 Ops 名称，且从已验证 issuer/subject 派生主体 ID，
+不接受工具参数中的主体或 scope。Reader ACL、Runner 的 `*`、Player 身份和 Issue #16 的
+Knowledge Runtime 授权仍由原路径管理，对 Ops entitlement 没有继承关系。
+
+HTTP 服务使用 `ThreadingHTTPServer`，每个连接在线程内处理。Ops UDS 客户端对执行请求最多并发 4 个，
+控制请求另留 2 个受限槽位；不排队、不自动重试，并分别限制连接、响应读取及整体截止时间。
+Ops 分支在调度游戏世界任务之前返回，因此 Runtime 离线或异常时不会唤醒游戏服务，其他 MCP 请求
+仍走原来的 ACL、资源调度和处理路径。
+
 `MLOG_USERS_FILE`、`MLOG_GITHUB_PROFILE`、`MLOG_OAUTH_BASE`、`MLOG_OAUTH_STORE` 和 `MLOG_OAUTH_PASSWORD` 都应配置在
 服务环境文件中，不要写入仓库。`/health` 的 `tools` 数量只统计 `mlog_mcp` 工具，完整权限过滤
 结果以 MCP `tools/list` 为准。

@@ -54,6 +54,9 @@ jobs:
       - name: Ops gateway transport regressions
         run: python tests/mcphttp/test_ops_transport.py
 
+      - name: Ops MCP gateway schema and authorization regressions
+        run: python tests/mcphttp/test_ops_gateway.py
+
       - name: Golden corpus (blueprints byte-for-byte)
         run: python tests/run_tests.py
 

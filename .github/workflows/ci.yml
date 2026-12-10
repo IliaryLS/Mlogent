@@ -55,6 +55,9 @@ jobs:
       - name: OAuth lifecycle and profile mapping
         run: python tests/mcphttp/test_oauth_lifecycle.py
 
+      - name: Ops MCP gateway schema and authorization
+        run: python tests/mcphttp/test_ops_gateway.py
+
       - name: Chinese-English retrieval terminology
         run: python tests/cjken/run_cjken_tests.py
 
