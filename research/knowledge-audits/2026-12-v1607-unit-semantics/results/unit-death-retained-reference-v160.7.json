@@ -1,0 +1,25 @@
+{
+  "accumulator": 12.0,
+  "counter": 5.0,
+  "executed": true,
+  "ipt": 2.0,
+  "label": "",
+  "links": [],
+  "mode": "tick",
+  "name": "unit-death-retained-reference",
+  "pads": [],
+  "processor": "micro",
+  "processor_block": "micro-processor",
+  "skipped": [],
+  "steps": 20,
+  "text": "",
+  "trace": [],
+  "update": "all",
+  "vars": {
+    "@counter": "5",
+    "dead_after_death": "1",
+    "flag_after_invalid_control": "0",
+    "type_after_death": "flare",
+    "unit_reference_is_null": "0"
+  }
+}

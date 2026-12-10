@@ -1,0 +1,11 @@
+ubind @flare
+set first @unit
+ubind @flare
+set second @unit
+op strictEqual second_is_first @unit first
+op strictEqual second_is_second @unit second
+ubind @flare
+op strictEqual third_is_first @unit first
+ubind @dagger
+op strictEqual absent_is_null @unit null
+wait 999

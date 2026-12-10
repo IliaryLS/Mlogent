@@ -32,6 +32,12 @@ Thus client-local world-processor execution is SOURCE_SUPPORTED when a client ha
 
 This payload is one variable ID plus one value. The path has no multi-variable transaction, application ACK, sequence/version check, or full-processor snapshot. The unreliable annotation means packet loss/duplication are possible. A client processor may also continue executing its local copy; assignment order relative to its next local instruction requires runtime validation. The supported object types are not fully enumerated here.
 
+## Unit-control boundary in multiplayer
+
+The client-side processor call path does not establish client-side unit movement. UnitComp.update calls controller.updateUnit only under !net.client() (Mindustry v160.7 core/src/mindustry/entities/comp/UnitComp.java:858–860). Thus the source supports local processor execution on clients, but the unit controller's movement/aim AI update in this component is server-gated. A client-side ucontrol instruction can execute in its local processor context; this audit did not trace a complete client command back to authoritative server state or prove remote delivery.
+
+Status: SOURCE_SUPPORTED for the server gate; BLOCKED for client-to-server control, movement freshness, and cross-client unit agreement. This is a unit-specific refinement of the processor-side finding, not a multiplayer experiment.
+
 ## MDTlink cross-check and non-equivalence
 
 At MDTlink commit `c1ff0f52fdead465636e216260b56bd9c6fdd4d9`:

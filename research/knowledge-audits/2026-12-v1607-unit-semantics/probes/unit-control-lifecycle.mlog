@@ -1,0 +1,18 @@
+ubind @flare
+set saved @unit
+sensor type_before @unit @type
+sensor flag_before @unit @flag
+set @unit null
+op strictEqual set_write_ignored @unit saved
+ucontrol flag -12.75 0 0 0 0
+sensor flag_written @unit @flag
+ucontrol unbind 0 0 0 0 0
+sensor type_after_unbind @unit @type
+sensor flag_after_unbind @unit @flag
+sensor controlled_after_unbind @unit @controlled
+op strictEqual same_reference_after_unbind @unit saved
+ucontrol move 12 4 0 0 0
+sensor controlled_after_recontrol @unit @controlled
+sensor flag_after_recontrol @unit @flag
+sensor controller_after_recontrol @unit @controller
+wait 999

@@ -1,0 +1,28 @@
+[
+  {
+    "label": "",
+    "vars": {
+      "@counter": "10",
+      "first": "Unit#211:flare (44.0, 28.0)",
+      "second": "Unit#212:flare (60.0, 28.0)",
+      "second_is_first": "0",
+      "second_is_second": "1",
+      "third_is_first": "1",
+      "absent_is_null": "1"
+    },
+    "counter": 10.0,
+    "ipt": 2.0,
+    "accumulator": 12.0,
+    "text": "",
+    "skipped": [],
+    "processor_block": "micro-processor",
+    "executed": true,
+    "name": "unit-ubind-rotation.mlog",
+    "steps": 20,
+    "mode": "tick",
+    "update": "all",
+    "processor": "micro",
+    "links": [],
+    "pads": []
+  }
+]

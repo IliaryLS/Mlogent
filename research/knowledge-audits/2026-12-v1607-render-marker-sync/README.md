@@ -68,3 +68,7 @@ Fixture hashes:
 - Draw queue saturation/partial acceptance, real framebuffer dimensions, `draw image` source initialization, font/Unicode/rich-text rendering, and display queue presentation were traced in source only or not selected; they are not reported as dynamic visual results.
 - Marker serialization was inspected in source, but save/load and world-transfer behavior was not executed.
 - No edits were made to formal `knowledge/`, `main`, original blueprints, open PR branches, MDTlink, or public MCP APIs.
+
+## Follow-up: unit semantics
+
+A second evidence bundle was added in [2026-12-v1607-unit-semantics](../2026-12-v1607-unit-semantics/README.md). It audits unit coordinate/rate units, retained @unit references after unbind and death, per-executor ubind round-robin behavior, and numeric unit-flag collisions with RTS/prebuild AI. It adds v160.7 source and real-LExecutor runtime probes. No multiplayer unit-control result is claimed.

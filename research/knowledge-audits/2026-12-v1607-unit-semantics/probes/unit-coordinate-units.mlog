@@ -1,0 +1,22 @@
+ubind @flare
+sensor x_start @unit @x
+sensor y_start @unit @y
+sensor speed_start @unit @speed
+ucontrol move 10 4 0 0 0
+set loops 0
+set max_vx 0
+loop:
+sensor x_live @unit @x
+sensor y_live @unit @y
+sensor vx_live @unit @velocityX
+sensor vy_live @unit @velocityY
+op max max_vx vx_live max_vx
+op add loops loops 1
+jump loop lessThan loops 100
+sensor x_final @unit @x
+sensor y_final @unit @y
+sensor speed_final @unit @speed
+sensor vx_final @unit @velocityX
+sensor vy_final @unit @velocityY
+ucontrol within 10 4 1 at_destination 0
+wait 999
