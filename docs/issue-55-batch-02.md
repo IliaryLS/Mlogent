@@ -49,4 +49,6 @@ Open heads were rechecked on 2026-12-10. PR #25 is open at `f134a9cc78f18036e903
 - `python gate.py`: 57/62 passed, four optional skips, one warning because the local active SQLite index is absent.
 - `python tests/kbruntime/run_kb_runtime_tests.py`: 24 passed from a clean committed tree.
 - `python tools/check_manifest.py`: 411 files match `MANIFEST.repo.sha256`.
-- Exact-head CI: pending this batch's GitHub workflows.
+- Exact-head CI passed on `d4d411f48912de175bbea0156dba9ff2f48bd88a`: [Ubuntu Gates](https://github.com/IliaryLS/Mlogent/actions/runs/48576752569) and [Windows CI](https://github.com/IliaryLS/Mlogent/actions/runs/48576752469).
+
+The corpus digest above is the Batch 02 checkpoint. Batch 03 advances the candidate `canonical-en-v1` snapshot; see [issue-55-batch-03.md](issue-55-batch-03.md) for its current pin and source changes.

@@ -41,4 +41,4 @@ The `knowledge_quality_b2_manifest.json`, its five frozen input files, the B2 sl
 - `python knowledge/tools/check_en.py` — 103/103 clean.
 - `python tools/check_manifest.py` — 411 repository files match `MANIFEST.repo.sha256`.
 - Local `python tests/kbruntime/test_knowledge_quality_gates.py` — blocked by the optional `Mindustry-Source/core/src/mindustry/logic/LStatements.java` checkout being absent; the GitHub gates workflow fetches the pinned source checkout.
-- Windows/Ubuntu exact-head workflows and final branch-head verification — pending.
+- Ubuntu Gates first exposed Git's non-ASCII `ls-tree` quoting in the B2 package test. After the NUL-delimited path fix, both exact-head workflows passed on `bfd598cc5ba90189c2483a6c0bfa149406af4826`: [Ubuntu Gates](https://github.com/IliaryLS/Mlogent/actions/runs/48571861562) and [Windows CI](https://github.com/IliaryLS/Mlogent/actions/runs/48571861624).

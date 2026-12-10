@@ -9,7 +9,7 @@ src:
   - "jar:v160.7#blocks[].raw → kb-stage/00-data/turrets.json:1（reload/health/ammoPerShot）"
   - "jar:v160.7#units → kb-stage/00-data/units.json:1（health/armor/weapons[].reload）"
   - "Mindustry-Source/core/src/mindustry/entities/bullet/ContinuousBulletType.java:11,33-35,72"
-  - "Mindustry-Source/core/src/mindustry/type/Weapon.java:188-190（dps 公式）"
+  - "Mindustry-Source/core/src/mindustry/type/Weapon.java:188-190 (DPS formula)"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/turrets/Turret.java:720-735,329-331"
   - "Mindustry-Source/core/src/mindustry/entities/Damage.java:659-661（applyArmor）"
 data: [00-data/turrets.json, 00-data/units.json, 00-data/bullets.json]

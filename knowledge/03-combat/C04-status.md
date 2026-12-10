@@ -10,7 +10,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/entities/comp/StatusComp.java:36-70"
   - "Mindustry-Source/core/src/mindustry/entities/comp/StatusComp.java:178-235"
   - "Mindustry-Source/core/src/mindustry/content/StatusEffects.java:18-220"
-  - "KB/00-data/rt_list_StatusEffect.json (v160.7 反射字段表)"
+  - "KB/00-data/rt_list_StatusEffect.json (v160.7 reflected field table)"
 data: [00-data/status.json]
 depends: [COMBAT.DAMAGE.001]
 tags: [status-effect, status, multiplier, slow, reaction, disarm, duration]

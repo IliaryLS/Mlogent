@@ -6,7 +6,7 @@ status: active
 ver: [v160.7_rt, v159.3_src]
 conf: S
 src:
-  - "MBO/gamedata/v160.7/gamedata.json blocks[].raw（wall/door/shield/mend 各字段）"
+  - "MBO/gamedata/v160.7/gamedata.json blocks[].raw (raw fields for wall/door/shield/mend)"
   - "Mindustry-Source/core/src/mindustry/entities/comp/BuildingComp.java:1762-1778,467-483,1929"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/ShieldWall.java:15-17,44,80,102"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/ForceProjector.java:32-45,206-250"
