@@ -32,9 +32,10 @@ import mlog_resource_scheduler as RES  # noqa: E402
 from mlogent.mcp.router import (  # noqa: E402
     TOOLS_V2,
     dispatch_v2_tool,
+    invoke_world_tool,
     is_v2_schema_enabled,
     normalize_tool_call,
-    select_tools_catalog,
+    select_tools_catalog_with_world,
 )
 
 try:
@@ -70,25 +71,7 @@ def _rpc_error(payload, code, message):
 
 def _world_adapter(world_tool_name: str):
     def _call(args: dict):
-        if W is None or world_tool_name not in getattr(W, "HANDLERS", {}):
-            raise RuntimeError(f"World tool {world_tool_name!r} is unavailable")
-        collected = []
-        W.handle({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": world_tool_name, "arguments": args},
-        }, emit=collected.append)
-        if not collected:
-            raise RuntimeError("world 工具没有返回")
-        res = collected[0].get("result") or {}
-        text = ((res.get("content") or [{}])[0]).get("text", "{}")
-        if res.get("isError"):
-            raise RuntimeError(text)
-        try:
-            return json.loads(text)
-        except ValueError:
-            return {"text": text}
+        return invoke_world_tool(W, world_tool_name, args)
     return _call
 
 
@@ -136,7 +119,7 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
                                                  "text": ACL.deny_message(profile, _name)}],
                                     "isError": True}}
         quota_tool = _name
-        _ok, _wait = ACL.allow(principal, profile)
+        _ok, _wait = ACL.allow(principal, profile, quota_tool)
         if not _ok:
             label = "工作" if ACL.quota_bucket(profile, quota_tool) == "work" else ""
             return 200, {"jsonrpc": "2.0", "id": payload.get("id"),
@@ -161,6 +144,9 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         with SCHEDULER.hold_many(requests):
             special = apps.handle(payload, principal, lambda name: ACL.allows(profile, name)) if apps else None
             if special is not None:
+                if apps is not None:
+                    special = apps.decorate_reply(
+                        payload, special, lambda name: ACL.allows(profile, name))
                 collected.append(special)
             elif (W is not None and _method == "tools/call"
                     and _name in getattr(W, "HANDLERS", {})):
@@ -232,7 +218,8 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         if isinstance(_res, dict) and isinstance(_res.get("tools"), list):
             unpatched_core = getattr(M.handle, "__module__", "") == "mlog_mcp"
             if unpatched_core and is_v2_schema_enabled():
-                _res["tools"] = select_tools_catalog(M.TOOLS)
+                _res["tools"] = select_tools_catalog_with_world(
+                    M.TOOLS, getattr(W, "TOOLS", []) if W is not None else [])
             elif W is not None:
                 _res["tools"] = _res["tools"] + list(W.TOOLS)
             if apps is not None:

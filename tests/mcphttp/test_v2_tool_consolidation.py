@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
+import io
 import os
 from pathlib import Path
 import sys
@@ -22,6 +24,7 @@ import mlog_mcp  # noqa: E402
 import mlog_mcp_http_profiles  # noqa: E402
 import mlog_resource_policy  # noqa: E402
 import mlog_resource_scheduler  # noqa: E402
+import world_mcp  # noqa: E402
 from mlogent.mcp.apps import Apps, NAMES as APPS_TOOL_NAMES  # noqa: E402
 from mlogent.mcp.router import (  # noqa: E402
     LEGACY_TOOL_ALIASES,
@@ -33,6 +36,7 @@ from mlogent.mcp.router import (  # noqa: E402
     normalize_tool_call,
     registry_coverage_report,
     select_tools_catalog,
+    select_tools_catalog_with_world,
 )
 
 
@@ -57,12 +61,48 @@ class V2ToolConsolidationTests(unittest.TestCase):
             v1_cat = select_tools_catalog(mlog_mcp.TOOLS)
             self.assertEqual(len(v1_cat), len(mlog_mcp.TOOLS))
             self.assertIn("mlog_gen", [t["name"] for t in v1_cat])
+        with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}):
+            v2_names = [tool["name"] for tool in
+                        select_tools_catalog_with_world(mlog_mcp.TOOLS, world_mcp.TOOLS)]
+            self.assertIn("mlog_world_read", v2_names)
+            self.assertIn("world_logic_vars", v2_names)
+            self.assertNotIn("world_status", v2_names)
+
+    def test_stdio_v1_v2_catalogs_and_real_world_dispatch(self):
+        def stdio_reply(request, version):
+            output = io.StringIO()
+            with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": version}), \
+                    contextlib.redirect_stdout(output):
+                mlog_mcp.handle(request)
+            return json.loads(output.getvalue())
+
+        v2_list = stdio_reply({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, "v2")
+        v2_names = [tool["name"] for tool in v2_list["result"]["tools"]]
+        self.assertEqual([name for name in v2_names if name in {tool["name"] for tool in TOOLS_V2}],
+                         [tool["name"] for tool in TOOLS_V2])
+        self.assertIn("world_logic_vars", v2_names)
+        self.assertNotIn("mlog_signature_request", v2_names)
+
+        v1_list = stdio_reply({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, "v1")
+        v1_names = [tool["name"] for tool in v1_list["result"]["tools"]]
+        self.assertEqual(len(v1_names), len(mlog_mcp.TOOLS))
+        self.assertIn("mlog_gen", v1_names)
+        self.assertNotIn("mlog_world_read", v1_names)
+
+        world_call = stdio_reply({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "mlog_world_read", "arguments": {"target": "status"}},
+        }, "v2")
+        self.assertTrue(world_call["result"]["isError"])
+        world_error = world_call["result"]["content"][0]["text"]
+        self.assertIn("WorldError", world_error)
+        self.assertTrue("没有运行中的世界" in world_error or "连不上世界控制口" in world_error)
 
     def test_authoritative_handler_registry_completeness_and_zero_uncovered(self):
         world_handlers = getattr(mlog_mcp_http_profiles.W, "HANDLERS", None)
         report = registry_coverage_report(mlog_mcp.HANDLERS, world_handlers)
 
-        # 100% of mlog_mcp.HANDLERS (16/16) are mapped into V2 sub-operations
+        # Every current core MCP handler is represented by the V2 registry.
         self.assertEqual(report["mlog_handlers_total"], len(mlog_mcp.HANDLERS))
         self.assertEqual(report["mapped_mlog_count"], len(mlog_mcp.HANDLERS))
         self.assertEqual(report["passthrough_mlog_handlers"], [])
@@ -111,32 +151,16 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 self.assertTrue(mlog_acl.can_discover_tool("world_custom", "world_logic_vars"))
                 self.assertFalse(mlog_acl.allows("world_custom", "world_js"))
 
-                fake_world = type(
-                    "FakeWorld",
-                    (),
-                    {
-                        "TOOLS": [
-                            {"name": "world_status", "inputSchema": {"type": "object", "properties": {}}},
-                            {"name": "world_logic_vars", "inputSchema": {"type": "object", "properties": {}}},
-                        ],
-                        "HANDLERS": {
-                            "world_status": lambda a: {"ok": True},
-                            "world_logic_vars": lambda a: {"ok": True, "vars": {"x": 1}},
-                        },
-                        "_READ_CACHEABLE": {"world_status", "world_logic_vars"},
-                        "handle": staticmethod(
-                            lambda req, emit=None: emit({
-                                "jsonrpc": "2.0",
-                                "id": req.get("id"),
-                                "result": {
-                                    "content": [{"type": "text", "text": json.dumps({"ok": True, "vars": {"x": 1}})}],
-                                    "isError": False,
-                                },
-                            })
-                        ),
-                    },
-                )
-                with patch.object(mlog_mcp_http_profiles, "W", fake_world):
+                with patch.dict(os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}):
+                    status_list, listed = mlog_mcp_http_profiles.dispatch(
+                        {"jsonrpc": "2.0", "id": 54, "method": "tools/list"},
+                        profile="world_custom",
+                    )
+                    self.assertEqual(status_list, 200)
+                    listed_names = [tool["name"] for tool in listed["result"]["tools"]]
+                    self.assertIn("mlog_world_read", listed_names)
+                    self.assertIn("world_logic_vars", listed_names)
+
                     status, reply = mlog_mcp_http_profiles.dispatch(
                         {
                             "jsonrpc": "2.0",
@@ -148,8 +172,10 @@ class V2ToolConsolidationTests(unittest.TestCase):
                         principal="passthrough-test",
                     )
                     self.assertEqual(status, 200)
-                    self.assertFalse(reply["result"]["isError"])
-                    self.assertEqual(json.loads(reply["result"]["content"][0]["text"])["vars"], {"x": 1})
+                    self.assertTrue(reply["result"]["isError"])
+                    world_error = reply["result"]["content"][0]["text"]
+                    self.assertIn("WorldError", world_error)
+                    self.assertTrue("没有运行中的世界" in world_error or "连不上世界控制口" in world_error)
 
     def test_discovery_vs_execution_acl_separation_for_partial_subaction_profiles(self):
         # A user with only `mlog_gen` permission MUST discover `mlog_code` in `tools/list`
@@ -212,9 +238,14 @@ class V2ToolConsolidationTests(unittest.TestCase):
             ("mlog_revision", {"action": "rollback", "revision": "r1"}, "mlog_schem", "revision", {"action": "rollback", "revision": "r1"}),
             ("marker_from_svg", {"svg": "<svg/>"}, "mlog_schem", "marker_svg", {"svg": "<svg/>"}),
             ("world_status", {}, "mlog_world_read", "status", {}),
+            ("world_logic", {"x": 1, "y": 2}, "mlog_world_read", "processors", {"x": 1, "y": 2}),
+            ("world_buildings", {"block": "duo", "team": "sharded"}, "mlog_world_read", "blocks", {"block": "duo", "team": "sharded"}),
+            ("world_players", {}, "mlog_world_read", "players", {}),
             ("world_inspect", {"x": 1, "y": 2}, "mlog_world_read", "processors", {"x": 1, "y": 2}),
             ("world_edit", {"code": "end"}, "mlog_world_write", "patch_logic", {"code": "end"}),
+            ("world_logic_set", {"x": 1, "y": 2, "expected_revision": "a" * 64}, "mlog_world_write", "patch_logic", {"x": 1, "y": 2, "expected_revision": "a" * 64}),
             ("world_load", {"save": "demo.msav"}, "mlog_world_write", "load", {"save": "demo.msav"}),
+            ("world_console", {"cmd": "status", "purpose": "read current server status"}, "mlog_world_write", "exec_cmd", {"cmd": "status", "purpose": "read current server status"}),
             ("world_switch_map", {"map": "ancient"}, "mlog_world_write", "switch_map", {"map": "ancient"}),
             ("mlog_task", {"action": "list"}, "mlog_ops", "task", {"action": "list"}),
         ]
@@ -226,6 +257,67 @@ class V2ToolConsolidationTests(unittest.TestCase):
                 self.assertEqual(call.sub_action, expected_sub)
                 self.assertEqual(call.legacy_name, raw_name)
                 self.assertEqual(call.arguments, expected_clean_args)
+
+    def test_world_v2_actions_adapt_to_real_handler_schemas(self):
+        routed = []
+
+        def adapter(name):
+            def invoke(args):
+                routed.append((name, dict(args)))
+                return {"ok": True}
+            return invoke
+
+        cases = [
+            ("mlog_world_read", {"target": "processors", "x": 17, "y": 24,
+                                  "include_code": True},
+             "world_logic_code", {"x": 17, "y": 24}),
+            ("mlog_world_read", {"target": "processors", "radius": 12,
+                                  "limit": 20, "include_code": False},
+             "world_logic", {"radius": 12, "limit": 20}),
+            ("mlog_world_read", {"target": "blocks", "x": 2, "y": 3,
+                                  "block": "duo", "team": "sharded", "include_code": False},
+             "world_buildings", {"x": 2, "y": 3, "block": "duo", "team": "sharded"}),
+            ("mlog_world_write", {"action": "exec_cmd", "command": "status",
+                                   "purpose": "read current server status"},
+             "world_console", {"cmd": "status", "purpose": "read current server status"}),
+            ("mlog_world_write", {"action": "patch_logic", "x": 4, "y": 5,
+                                   "expected_revision": "a" * 64, "code": "end",
+                                   "purpose": "update processor logic"},
+             "world_logic_set", {"x": 4, "y": 5, "expected_revision": "a" * 64,
+                                  "code": "end", "purpose": "update processor logic"}),
+            ("mlog_world_write", {"action": "load", "save": "test-save",
+                                   "purpose": "load isolated test save"},
+             "world_load", {"name": "test-save", "purpose": "load isolated test save"}),
+        ]
+        for name, args, expected_handler, expected_args in cases:
+            handled, out = dispatch_v2_tool(name, args, mlog_module=mlog_mcp,
+                                            world_adapter=adapter)
+            self.assertTrue(handled)
+            self.assertEqual(out, {"ok": True})
+            actual_handler, actual_args = routed.pop(0)
+            self.assertEqual(actual_handler, expected_handler)
+            self.assertEqual(actual_args, expected_args)
+            self.assertIn(actual_handler, world_mcp.HANDLERS)
+            spec = next(tool for tool in world_mcp.TOOLS if tool["name"] == actual_handler)
+            schema = spec["inputSchema"]
+            self.assertTrue(set(actual_args) <= set(schema.get("properties", {})))
+            self.assertTrue(set(schema.get("required", [])) <= set(actual_args))
+
+        with self.assertRaisesRegex(ValueError, "expected_revision"):
+            dispatch_v2_tool(
+                "mlog_world_write",
+                {"action": "patch_logic", "x": 4, "y": 5, "code": "end",
+                 "purpose": "update processor logic"},
+                mlog_module=mlog_mcp,
+                world_adapter=adapter,
+            )
+        with self.assertRaisesRegex(ValueError, "purpose"):
+            dispatch_v2_tool(
+                "mlog_world_write",
+                {"action": "exec_cmd", "command": "status"},
+                mlog_module=mlog_mcp,
+                world_adapter=adapter,
+            )
 
     def test_v1_domain_action_parameters_reach_actual_handlers_intact(self):
         mock_task = MagicMock(return_value={"count": 0, "tasks": []})
@@ -265,20 +357,25 @@ class V2ToolConsolidationTests(unittest.TestCase):
             self.assertTrue(ok_svg)
             mock_svg.assert_called_once_with({"svg": "<svg/>"})
 
-            for v1_world, v2_action in (
-                ("world_start", "start"),
-                ("world_scene", "scene"),
-                ("world_reset", "reset"),
-                ("world_load", "load"),
-                ("world_switch_map", "switch_map"),
-            ):
+            world_cases = (
+                ("world_start", "start", {"map": "arena"}, "world_start", {"map": "arena"}),
+                ("world_scene", "scene", {"path": "scenes/test.json", "purpose": "load test scene"},
+                 "world_scene", {"path": "scenes/test.json", "purpose": "load test scene"}),
+                ("world_reset", "reset", {"map": "arena", "purpose": "reset isolated test world"},
+                 "world_reset", {"map": "arena", "purpose": "reset isolated test world"}),
+                ("world_load", "load", {"name": "arena", "purpose": "load isolated test save"},
+                 "world_load", {"name": "arena", "purpose": "load isolated test save"}),
+                ("world_switch_map", "switch_map", {"map": "arena", "purpose": "switch isolated test map"},
+                 "world_switch_map", {"map": "arena", "purpose": "switch isolated test map"}),
+            )
+            for v1_world, v2_action, args, handler, expected_args in world_cases:
                 ok_w, _ = dispatch_v2_tool(
-                    v1_world, {"map": "arena"}, mlog_module=mlog_mcp, world_adapter=fake_world
+                    v1_world, args, mlog_module=mlog_mcp, world_adapter=fake_world
                 )
                 self.assertTrue(ok_w)
                 ok_w2, _ = dispatch_v2_tool(
                     "mlog_world_write",
-                    {"action": v2_action, "map": "arena"},
+                    {"action": v2_action, **args},
                     mlog_module=mlog_mcp,
                     world_adapter=fake_world,
                 )
@@ -286,18 +383,9 @@ class V2ToolConsolidationTests(unittest.TestCase):
 
             self.assertEqual(
                 world_calls,
-                [
-                    ("world_start", {"map": "arena"}),
-                    ("world_start", {"map": "arena"}),
-                    ("world_scene", {"map": "arena"}),
-                    ("world_scene", {"map": "arena"}),
-                    ("world_reset", {"map": "arena"}),
-                    ("world_reset", {"map": "arena"}),
-                    ("world_load", {"map": "arena"}),
-                    ("world_load", {"map": "arena"}),
-                    ("world_switch_map", {"map": "arena"}),
-                    ("world_switch_map", {"map": "arena"}),
-                ],
+                [(handler, expected_args)
+                 for _, _, _, handler, expected_args in world_cases
+                 for _ in range(2)],
             )
 
     def test_conflicting_routing_arguments_on_legacy_aliases_are_rejected(self):
@@ -406,7 +494,28 @@ class V2ToolConsolidationTests(unittest.TestCase):
                     profile="c2_mlog_kb_only",
                     principal="v2-acl-test",
                 )
-                self.assertEqual(denied_code["error"]["code"], -32602)
+                self.assertTrue(denied_code["result"]["isError"])
+                self.assertIn("没有", denied_code["result"]["content"][0]["text"])
+
+    def test_mlog_ops_stays_internal_to_explicitly_authorized_profiles(self):
+        with tempfile.TemporaryDirectory(prefix="mlog-v2-ops-acl-") as temp:
+            users_file = Path(temp) / "users.json"
+            users_file.write_text(json.dumps({
+                "static_profile": "kb_only",
+                "profiles": {"kb_only": {"label": "KB only", "rpm": 30,
+                                           "tools": ["mlog_kb"]}},
+            }), encoding="utf-8")
+            with patch.object(mlog_acl, "USERS_FILE", str(users_file)), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}
+            ):
+                _, listed = mlog_mcp_http_profiles.dispatch(
+                    {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, profile="kb_only")
+                self.assertNotIn("mlog_ops", [tool["name"] for tool in listed["result"]["tools"]])
+                _, denied = mlog_mcp_http_profiles.dispatch({
+                    "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                    "params": {"name": "mlog_ops", "arguments": {"mode": "task", "action": "list"}},
+                }, profile="kb_only", principal="ops-acl-test")
+                self.assertTrue(denied["result"]["isError"])
 
     def test_same_name_v2_suboperations_are_not_intercepted_by_legacy_handlers(self):
         mock_fetch = MagicMock(return_value={"fetched": "a999"})
@@ -578,6 +687,9 @@ class V2ToolConsolidationTests(unittest.TestCase):
         self.assertEqual(mlog_resource_policy.category("mlog_sim", {"mode": "simulate"}), "heavy")
         self.assertEqual(mlog_resource_policy.category("mlog_world_write", {"action": "switch_map"}), "heavy")
         self.assertIn("ticks", mlog_resource_policy.refusal("mlog_sim", {"mode": "simulate", "ticks": 1801}))
+        self.assertEqual(mlog_resource_policy.category("mlog_diff", {"path": "scenes/a.json"}), "heavy")
+        self.assertEqual(mlog_resource_policy.category(
+            "mlog_analyze", {"mode": "diff", "path": "scenes/a.json"}), "heavy")
 
         sim_reqs = mlog_resource_scheduler.requests_for_tool(
             "mlog_sim",
@@ -596,6 +708,33 @@ class V2ToolConsolidationTests(unittest.TestCase):
             root=ROOT,
         )
         self.assertEqual((world_ro[0].resource_type, world_ro[0].operation), ("world", "read"))
+
+        v1_diff = mlog_resource_scheduler.requests_for_tool(
+            "mlog_diff", {"path": "scenes/a.json"}, task_id="t-diff",
+            principal="alice", root=ROOT)
+        v2_diff = mlog_resource_scheduler.requests_for_tool(
+            "mlog_analyze", {"mode": "diff", "path": "scenes/a.json"},
+            task_id="t-diff", principal="alice", root=ROOT)
+        lease_shape = lambda reqs: [
+            (r.resource_type, r.resource_id, r.operation, r.capacity) for r in reqs]
+        self.assertEqual(lease_shape(v1_diff), lease_shape(v2_diff))
+        self.assertEqual({r.resource_type for r in v2_diff},
+                         {"simulation_pool", "world", "artifact"})
+        self.assertEqual(mlog_resource_policy.refusal(
+            "mlog_diff", {"path": "a", "spec": {"blob": "x" * 530_000}}),
+            mlog_resource_policy.refusal(
+                "mlog_analyze", {"mode": "diff", "path": "a", "spec": {"blob": "x" * 530_000}}))
+        self.assertIn("512 KiB", mlog_resource_policy.refusal(
+            "mlog_diff", {"path": "a", "spec": {"blob": "x" * 530_000}}))
+        self.assertIn("512 KiB", mlog_resource_policy.refusal(
+            "mlog_analyze", {"mode": "diff", "path": "a", "spec": {"blob": "x" * 530_000}}))
+        self.assertIn("512 KiB", mlog_resource_policy.refusal(
+            "mlog_code", {"action": "compile", "source": "x" * 530_000}))
+        with mlog_resource_scheduler.SCHEDULER.hold_many(v2_diff):
+            self.assertTrue(mlog_resource_scheduler.SCHEDULER.owns_current_resource(
+                "simulation_pool", "host"))
+            self.assertTrue(mlog_resource_scheduler.SCHEDULER.owns_current_resource(
+                "world", str(ROOT.resolve())))
 
 
 if __name__ == "__main__":

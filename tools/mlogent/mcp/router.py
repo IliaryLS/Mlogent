@@ -254,6 +254,10 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "x": {"type": "integer", "description": "Optional tile X coordinate filter."},
                 "y": {"type": "integer", "description": "Optional tile Y coordinate filter."},
                 "radius": {"type": "integer", "minimum": 1, "maximum": 128, "default": 16},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 1024},
+                "block": {"type": "string"},
+                "team": {"type": "string"},
+                "cache": {"type": "string", "enum": ["auto", "fresh"]},
                 "include_code": {"type": "boolean", "default": True},
             },
             "additionalProperties": False,
@@ -285,12 +289,30 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "x": {"type": "integer", "description": "Target processor/anchor tile X."},
                 "y": {"type": "integer", "description": "Target processor/anchor tile Y."},
                 "code": {"type": "string", "description": "New mlog code (for patch_logic)."},
+                "expected_revision": {"type": "string", "pattern": "^[0-9a-f]{64}$",
+                                     "description": "Required by patch_logic; copied from world_logic_code."},
+                "link_changes": {"type": "object", "description": "Optional add/remove links for patch_logic."},
                 "schematic": {"type": "string", "description": "Base64 .msch string (for deploy_schem)."},
                 "command": {"type": "string", "description": "Allowlisted world command (for exec_cmd)."},
+                "purpose": {"type": "string", "minLength": 8, "maxLength": 240,
+                            "description": "Required by patch_logic/scene/reset/load/switch_map/exec_cmd; shown during the in-game veto period."},
                 "map": {"type": "string"},
                 "save": {"type": "string"},
                 "scene": {"type": "string"},
-                "dry_run": {"type": "boolean", "default": False},
+                "path": {"type": "string"},
+                "team": {"type": "string"},
+                "at": {"type": "array", "items": {"type": "number"}},
+                "door": {"type": "boolean"},
+                "door_kind": {"type": "string"},
+                "door_unit": {"type": "string"},
+                "door_label": {"type": "string"},
+                "mirror_feed": {"type": "string"},
+                "mirror_dx": {"type": "number"},
+                "mirror_dy": {"type": "number"},
+                "hard": {"type": "boolean"},
+                "paused": {"type": "boolean"},
+                "restart": {"type": "boolean"},
+                "game_port": {"type": "integer", "minimum": 1, "maximum": 65535},
             },
             "additionalProperties": False,
         },
@@ -384,7 +406,9 @@ LEGACY_TOOL_ALIASES: dict[str, tuple[str, str | None]] = {
     # 6. mlog_world_read (8 V1 world handlers)
     "world_status": ("mlog_world_read", "status"),
     "world_inspect": ("mlog_world_read", "processors"),
+    "world_logic": ("mlog_world_read", "processors"),
     "world_blocks": ("mlog_world_read", "blocks"),
+    "world_buildings": ("mlog_world_read", "blocks"),
     "world_units": ("mlog_world_read", "units"),
     "world_players": ("mlog_world_read", "players"),
     "world_maps": ("mlog_world_read", "maps"),
@@ -393,8 +417,10 @@ LEGACY_TOOL_ALIASES: dict[str, tuple[str, str | None]] = {
 
     # 7. mlog_world_write (8 V1 world handlers)
     "world_edit": ("mlog_world_write", "patch_logic"),
+    "world_logic_set": ("mlog_world_write", "patch_logic"),
     "world_schematic": ("mlog_world_write", "deploy_schem"),
     "world_exec": ("mlog_world_write", "exec_cmd"),
+    "world_console": ("mlog_world_write", "exec_cmd"),
     "world_start": ("mlog_world_write", "start"),
     "world_scene": ("mlog_world_write", "scene"),
     "world_reset": ("mlog_world_write", "reset"),
@@ -441,17 +467,17 @@ V2_SUBACTION_TO_HANDLER: dict[tuple[str, str], tuple[str, str]] = {
     ("mlog_schem", "marker_svg"): ("mlog", "marker_from_svg"),
 
     ("mlog_world_read", "status"): ("world", "world_status"),
-    ("mlog_world_read", "processors"): ("world", "world_inspect"),
-    ("mlog_world_read", "blocks"): ("world", "world_blocks"),
+    ("mlog_world_read", "processors"): ("world", "world_logic"),
+    ("mlog_world_read", "blocks"): ("world", "world_buildings"),
     ("mlog_world_read", "units"): ("world", "world_units"),
     ("mlog_world_read", "players"): ("world", "world_players"),
     ("mlog_world_read", "maps"): ("world", "world_maps"),
     ("mlog_world_read", "schematics"): ("world", "world_schematics"),
     ("mlog_world_read", "cache_stats"): ("world", "world_cache_stats"),
 
-    ("mlog_world_write", "patch_logic"): ("world", "world_edit"),
+    ("mlog_world_write", "patch_logic"): ("world", "world_logic_set"),
     ("mlog_world_write", "deploy_schem"): ("world", "world_schematic"),
-    ("mlog_world_write", "exec_cmd"): ("world", "world_exec"),
+    ("mlog_world_write", "exec_cmd"): ("world", "world_console"),
     ("mlog_world_write", "start"): ("world", "world_start"),
     ("mlog_world_write", "scene"): ("world", "world_scene"),
     ("mlog_world_write", "reset"): ("world", "world_reset"),
@@ -482,8 +508,32 @@ def is_v2_schema_enabled() -> bool:
 
 
 def select_tools_catalog(v1_tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return TOOLS_V2 when schema v2 is active, else the legacy v1 catalog."""
+    """Return the selected core catalog, retaining unmapped World tools in V2."""
     return list(TOOLS_V2) if is_v2_schema_enabled() else list(v1_tools)
+
+
+def select_tools_catalog_with_world(
+    v1_tools: list[dict[str, Any]], world_tools: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """Select the transport catalog and append only genuine World passthrough tools.
+
+    Mapped World tools are represented by ``mlog_world_read`` / ``mlog_world_write``.
+    Tools outside those operations remain individually discoverable and are still
+    filtered by the transport's ACL.
+    """
+    catalog = select_tools_catalog(v1_tools)
+    if not is_v2_schema_enabled() or not world_tools:
+        return catalog
+    known = {tool.get("name") for tool in catalog if isinstance(tool, dict)}
+    for tool in world_tools:
+        if not isinstance(tool, dict):
+            continue
+        name = tool.get("name")
+        if not isinstance(name, str) or name in known or name in LEGACY_TOOL_ALIASES:
+            continue
+        catalog.append(tool)
+        known.add(name)
+    return catalog
 
 
 def _resolve_resource_class(tool: str, sub_action: str | None) -> str:
@@ -493,6 +543,8 @@ def _resolve_resource_class(tool: str, sub_action: str | None) -> str:
         return "sim_slot"
     if tool == "mlog_code" and sub_action == "compile":
         return "jvm_compile"
+    if tool == "mlog_analyze" and sub_action == "diff":
+        return "sim_world_diff"
     if tool == "mlog_world_read":
         return "world_ro"
     if tool == "mlog_world_write":
@@ -673,18 +725,11 @@ _MLOG_HANDLER_ATTRS: dict[str, str] = {
 
 
 def _resolve_mlog_fn(mlog_module: Any, handler_key: str) -> Callable[..., Any]:
-    """Resolve handler supporting both patch.dict(HANDLERS, ...) and patch.object(mlog_mcp, ...)."""
+    """Resolve from the authoritative handler registry, falling back to the module attribute."""
     handlers = getattr(mlog_module, "HANDLERS", {})
     attr_name = _MLOG_HANDLER_ATTRS.get(handler_key, "")
     attr_fn = getattr(mlog_module, attr_name, None) if attr_name else None
     dict_fn = handlers.get(handler_key) if isinstance(handlers, dict) else None
-
-    if attr_fn is not None and dict_fn is not None and attr_fn is not dict_fn:
-        if getattr(attr_fn, "_mock_name", None) is not None or hasattr(attr_fn, "assert_called"):
-            return attr_fn
-        if getattr(dict_fn, "_mock_name", None) is not None or hasattr(dict_fn, "assert_called"):
-            return dict_fn
-        return attr_fn
     if dict_fn is not None:
         return dict_fn
     if attr_fn is not None:
@@ -732,7 +777,8 @@ def dispatch_v2_tool(
     if domain == "world":
         if world_adapter is None:
             raise RuntimeError("World tools are unavailable on this transport")
-        return True, world_adapter(handler_name)(args)
+        handler_name, world_args = _adapt_world_call(tool, sub, handler_name, args)
+        return True, world_adapter(handler_name)(world_args)
 
     fn = _resolve_mlog_fn(mlog_module, handler_name)
     if handler_name == "mlog_kb":
@@ -749,6 +795,100 @@ def dispatch_v2_tool(
         return True, fn(args, images=images)
 
     return True, fn(args)
+
+
+def invoke_world_tool(world_module: Any, handler_name: str, arguments: dict[str, Any]) -> Any:
+    """Validate against the real World MCP schema, then invoke its actual dispatcher."""
+    if world_module is None or handler_name not in getattr(world_module, "HANDLERS", {}):
+        raise RuntimeError(f"World tool {handler_name!r} is unavailable")
+    spec = next((tool for tool in getattr(world_module, "TOOLS", [])
+                 if tool.get("name") == handler_name), None)
+    if spec is None:
+        raise RuntimeError(f"World tool {handler_name!r} has no published schema")
+    schema = spec.get("inputSchema") or {}
+    properties = schema.get("properties") or {}
+    if not isinstance(arguments, dict):
+        raise ValueError("World tool arguments must be an object")
+    extra = set(arguments) - set(properties)
+    if extra:
+        raise ValueError("Unsupported arguments for %s: %s" %
+                         (handler_name, ", ".join(sorted(extra))))
+    missing = [key for key in schema.get("required", []) if key not in arguments]
+    if missing:
+        raise ValueError("Missing required World arguments for %s: %s" %
+                         (handler_name, ", ".join(missing)))
+    collected: list[dict[str, Any]] = []
+    world_module.handle({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": handler_name, "arguments": arguments},
+    }, emit=collected.append)
+    if not collected:
+        raise RuntimeError("World tool returned no response")
+    result = collected[0].get("result") or {}
+    text = ((result.get("content") or [{}])[0]).get("text", "{}")
+    if result.get("isError"):
+        raise RuntimeError(text)
+    try:
+        import json
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return {"text": text}
+
+
+def _adapt_world_call(
+    tool: str, sub: str, handler_name: str, arguments: dict[str, Any]
+) -> tuple[str, dict[str, Any]]:
+    """Adapt V2's action envelope to the real ``world_mcp`` handler contract."""
+    args = dict(arguments)
+    if tool == "mlog_world_read":
+        args.pop("target", None)
+        if sub == "processors":
+            include_code = args.pop("include_code", False)
+            if include_code and "x" in args and "y" in args:
+                handler_name = "world_logic_code"
+                args = {key: args[key] for key in ("x", "y", "cache") if key in args}
+            else:
+                handler_name = "world_logic"
+                args = {key: args[key] for key in ("x", "y", "radius", "limit", "cache") if key in args}
+        elif sub == "blocks":
+            handler_name = "world_buildings"
+            args = {key: args[key] for key in ("team", "block", "x", "y", "radius", "limit", "cache") if key in args}
+        return handler_name, args
+
+    if tool == "mlog_world_write":
+        args.pop("action", None)
+        if sub == "exec_cmd":
+            if "command" in args and "cmd" not in args:
+                args["cmd"] = args.pop("command")
+        elif sub == "deploy_schem":
+            if "schematic" in args and "b64" not in args:
+                args["b64"] = args.pop("schematic")
+        elif sub == "scene":
+            if "scene" in args and "path" not in args:
+                args["path"] = args.pop("scene")
+        elif sub == "load":
+            if "save" in args and "name" not in args:
+                args["name"] = args.pop("save")
+        if sub == "patch_logic":
+            args = {key: args[key] for key in
+                    ("x", "y", "code", "expected_revision", "link_changes", "purpose") if key in args}
+        required = {
+            "patch_logic": ("x", "y", "expected_revision", "purpose"),
+            "exec_cmd": ("cmd", "purpose"),
+            "scene": ("path", "purpose"),
+            "reset": ("purpose",),
+            "load": ("name", "purpose"),
+            "switch_map": ("purpose",),
+        }.get(sub, ())
+        missing = [key for key in required if key not in args]
+        if missing:
+            raise ValueError("Missing required World arguments for %s: %s" %
+                             (sub, ", ".join(missing)))
+        return handler_name, args
+
+    return handler_name, args
 
 
 def registry_coverage_report(

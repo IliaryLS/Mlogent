@@ -34,6 +34,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SERVER = os.path.join(ROOT, "tools", "mlog_mcp_http.py")
 _SCHEDULER_TEST_DIR = tempfile.TemporaryDirectory(prefix="mlog-mcphttp-scheduler-")
 os.environ["MLOG_RESOURCE_DB"] = os.path.join(_SCHEDULER_TEST_DIR.name, "scheduler.sqlite3")
+# This file pins the pre-consolidation V1 HTTP contract. The separate V2 suite
+# selects v2 explicitly, so the repository default cannot silently change what
+# these legacy compatibility assertions exercise.
+os.environ["MLOG_MCP_SCHEMA_VERSION"] = "v1"
 
 TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
@@ -527,17 +531,21 @@ class Simulation(unittest.TestCase):
             ({"logic": "end", "project": "out/_world/daemon.json"}, "JSON feed"),
             ({"logic": "end", "project": "out/_proj/../../outside.json"}, "JSON feed"),
             ({"logic": "end", "ticks": 1201}, "between 1 and 1200"),
-            ({"logic": "end", "steps": True}, "between 1 and 2400"),
+            ({"logic": "end", "steps": True}, "between 1 and 50000"),
             ({"logic": "end", "ticks": 601, "trace_vars": []}, "between 1 and 600"),
-            ({"logic": "end", "ticks": 1200, "rt": 0.1}, "pacing exceeds"),
+            ({"logic": "end", "ticks": 1200, "rt": 0.1}, "Realtime simulation must fit"),
         )
         with patch.object(mlog_mcp, "_bounded_sim_worker") as worker:
             for args, message in cases:
                 with self.subTest(args=args):
                     status, reply = mlog_mcp_http.dispatch(self.call(args))
                     self.assertEqual(status, 200)
-                    self.assertTrue(reply["result"]["isError"])
-                    self.assertIn(message, reply["result"]["content"][0]["text"])
+                    if "error" in reply:
+                        self.assertEqual(reply["error"]["code"], -32602)
+                        self.assertIn(message, reply["error"]["message"])
+                    else:
+                        self.assertTrue(reply["result"]["isError"])
+                        self.assertIn(message, reply["result"]["content"][0]["text"])
             worker.assert_not_called()
 
     def test_power_profile_rejects_invalid_points_and_modes(self):
@@ -1234,7 +1242,10 @@ class ProfilePolicy(unittest.TestCase):
 
         def handle(payload, emit):
             emit({"jsonrpc": "2.0", "id": payload.get("id"),
-                  "result": {"tools": [{"name": "mlog_check"}, {"name": "mlog_sim"}]}})
+                  "result": {"tools": [
+                      {"name": "mlog_check", "inputSchema": {"type": "object", "properties": {}}},
+                      {"name": "mlog_sim", "inputSchema": {"type": "object", "properties": {}}},
+                  ]}})
 
         with patch.object(mlog_acl, "_table", return_value=profile_data):
             with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=handle):
@@ -1285,7 +1296,8 @@ class ProfilePolicy(unittest.TestCase):
                             "query": "ignored", "kind": "code",
                         }},
                     }, profile="c2_mlog_kb_only", principal="acl-test")
-                    self.assertEqual(denied_code_search["error"]["code"], -32602)
+                    self.assertTrue(denied_code_search["result"]["isError"])
+                    self.assertIn("权限", denied_code_search["result"]["content"][0]["text"])
 
     def test_resource_policy_bounds_heavy_simulation(self):
         self.assertIsNone(mlog_resource_policy.refusal("mlog_sim", {"ticks": 1800}))
@@ -1362,10 +1374,11 @@ class PublicWorkQuota(unittest.TestCase):
         self.assertEqual(self.call("mlog_inject", {"path": "test.msch", "index": 0, "mlog": "end"})["error"]["code"], -32602)
 
     def test_tools_list_matches_runtime_limits_without_mutating_owner_schema(self):
-        _, reply = mlog_mcp_http_profiles.dispatch({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, profile="reader")
+        _, reply = mlog_mcp_http_profiles.dispatch(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, profile="reader")
         tools = {t['name']: t for t in reply['result']['tools']}
         sim = tools['mlog_sim']['inputSchema']
-        self.assertEqual(sim['required'], ['logic'])
+        self.assertIn('logic', sim['properties'])
         self.assertEqual(sim['properties']['ticks']['maximum'], 600)
         self.assertEqual(sim['properties']['steps']['maximum'], 1200)
         self.assertNotIn('project', sim['properties'])

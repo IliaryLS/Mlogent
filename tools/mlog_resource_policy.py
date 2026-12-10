@@ -61,7 +61,10 @@ def refusal(name, arguments):
     except ValueError as exc:
         return str(exc)
     norm_args = call.arguments
-    tier = category(name, norm_args)
+    # Resource classification needs the original routing selector (mode/action).
+    # Passing normalized business args here turns e.g. V2 mlog_analyze(mode=diff)
+    # into the default lightweight check operation and weakens its input ceiling.
+    tier = category(name, arguments)
     size = len(json.dumps(arguments, ensure_ascii=True, separators=(",", ":")))
     if size > MAX_BYTES[tier]:
         return "Tool arguments exceed the {} KiB limit.".format(MAX_BYTES[tier] // 1024)
@@ -74,6 +77,13 @@ def refusal(name, arguments):
         limit = norm_args["limit"]
         if type(limit) is not int or not 1 <= limit <= 8:
             return "Exploration limit must be an integer between 1 and 8."
+    if call.canonical_tool == "mlog_sim" and call.sub_action == "simulate":
+        scene_json = norm_args.get("scene_json")
+        if isinstance(scene_json, str):
+            try:
+                json.loads(scene_json)
+            except (TypeError, ValueError):
+                return "scene_json must contain inline JSON data, not a file path."
     if call.canonical_tool == "mlog_sim" and "rt" in norm_args:
         pace = norm_args["rt"]
         ticks = norm_args.get("ticks", norm_args.get("steps", 60))

@@ -930,18 +930,81 @@ def handle(req, emit=None):
     if method == "ping":
         return reply(rid, {})
     if method == "tools/list":
-        return reply(rid, {"tools": TOOLS})
+        from mlogent.mcp.router import select_tools_catalog_with_world
+        try:
+            import world_mcp as world_module
+        except Exception:
+            world_module = None
+        catalog = select_tools_catalog_with_world(
+            TOOLS, getattr(world_module, "TOOLS", []) if world_module is not None else [])
+        return reply(rid, {"tools": catalog})
     if method == "tools/call":
         params = req.get("params") or {}
         name = params.get("name")
-        fn = HANDLERS.get(name)
-        if fn is None:
-            return reply(rid, error={"code": -32602, "message": f"unknown tool {name}"})
+        arguments = params.get("arguments", {})
+        if not isinstance(name, str) or not name:
+            return reply(rid, error={"code": -32602, "message": "tool name is required"})
+        if not isinstance(arguments, dict):
+            return reply(rid, error={"code": -32602, "message": "Tool arguments must be an object."})
+        from mlogent.mcp.router import (
+            dispatch_v2_tool, invoke_world_tool, is_v2_schema_enabled, normalize_tool_call,
+        )
+        import mlog_resource_policy as _stdio_limits
+        import mlog_resource_scheduler as _stdio_resources
+        try:
+            normalize_tool_call(name, arguments)
+        except ValueError as exc:
+            return reply(rid, error={"code": -32602, "message": str(exc)})
+        refusal = _stdio_limits.refusal(name, arguments)
+        if refusal:
+            return reply(rid, error={"code": -32602, "message": refusal})
         _started = time.perf_counter()
         try:
-            arguments = params.get("arguments") or {}
             images = []
-            out = fn(arguments, images=images) if fn is tool_sim else fn(arguments)
+            v2 = is_v2_schema_enabled()
+            try:
+                import world_mcp as world_module
+            except Exception:
+                world_module = None
+            world_handlers = getattr(world_module, "HANDLERS", {}) if world_module is not None else {}
+            world_reads = getattr(world_module, "_READ_CACHEABLE", set()) if world_module is not None else set()
+            requests = _stdio_resources.requests_for_tool(
+                name, arguments,
+                task_id=str(rid if rid is not None else __import__("uuid").uuid4().hex),
+                principal="stdio",
+                root=WORKSPACE_ROOT,
+                world_tools=world_handlers,
+                world_reads=world_reads,
+            )
+            # The HTTP profile dispatcher already owns the normalized resource
+            # set when it calls this shared JSON-RPC handler with an emitter.
+            # Re-acquiring here can deadlock legacy tools on exclusive lanes
+            # (for example mlog_trace) until the lease timeout expires.
+            lease_scope = _stdio_resources.SCHEDULER.hold_many(requests)
+            if emit is not None and _stdio_resources.current_resource_principal() is not None:
+                lease_scope = contextlib.nullcontext()
+            with lease_scope:
+                if v2:
+                    handled, out = dispatch_v2_tool(
+                        name, arguments, mlog_module=sys.modules[__name__],
+                        world_adapter=(
+                            (lambda handler: lambda args: invoke_world_tool(
+                                world_module, handler, args)) if world_module is not None else None
+                        ),
+                        images=images,
+                    )
+                    if not handled and world_module is not None and name in world_handlers:
+                        out = invoke_world_tool(world_module, name, arguments)
+                    elif not handled:
+                        fn = HANDLERS.get(name)
+                        if fn is None:
+                            return reply(rid, error={"code": -32602, "message": f"unknown tool {name}"})
+                        out = fn(arguments, images=images) if fn is tool_sim else fn(arguments)
+                else:
+                    fn = HANDLERS.get(name)
+                    if fn is None:
+                        return reply(rid, error={"code": -32602, "message": f"unknown tool {name}"})
+                    out = fn(arguments, images=images) if fn is tool_sim else fn(arguments)
             text = json.dumps(out, ensure_ascii=False)
             if name == "mlog_kb":
                 _log_kb_metrics(out, text, (time.perf_counter() - _started) * 1000)

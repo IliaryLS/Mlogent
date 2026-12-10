@@ -21,6 +21,7 @@ if str(HERE) not in sys.path:
 
 from mlogent.mcp.router import (  # noqa: E402
     ACTION_FIELD_MAP,
+    LEGACY_TOOL_ALIASES,
     normalize_profile_acl,
     normalize_tool_call,
 )
@@ -45,7 +46,7 @@ PASSWORD_SCHEME = "pbkdf2_sha256"
 PASSWORD_ITERATIONS = 600_000
 
 WORK_TOOLS = frozenset({
-    "mlog_gen", "mlog_inject", "mlog_sim", "mlog_signature_submit",
+    "mlog_gen", "mlog_inject", "mlog_sim",
     "mlog_code", "mlog_schem",
 })
 
@@ -160,12 +161,15 @@ def rpm(name, tool=None):
 
 def reader_sim_limits():
     prof = get("reader")
+    configured = prof.get("simulation_limits")
+    if not isinstance(configured, dict):
+        configured = {}
     try:
-        ticks = int(prof.get("max_sim_ticks") or 240)
+        ticks = int(prof.get("max_sim_ticks", configured.get("ticks", 240)))
     except (TypeError, ValueError):
         ticks = 240
     try:
-        steps = int(prof.get("max_sim_steps") or 1200)
+        steps = int(prof.get("max_sim_steps", configured.get("steps", 1200)))
     except (TypeError, ValueError):
         steps = 1200
     return max(1, min(1800, ticks)), max(1, min(50_000, steps))
@@ -198,6 +202,10 @@ def can_discover_tool(profile, tool):
         call = normalize_tool_call(tool, {})
     except ValueError:
         return False
+    # A canonical grant must not silently publish every V1 alias that maps to
+    # it. Legacy aliases are visible only when that exact name was granted.
+    if tool in LEGACY_TOOL_ALIASES and tool not in raw_allowed:
+        return False
     compiled = _compiled_profile(profile)
     if call.is_passthrough_legacy:
         return call.canonical_tool in compiled.get("passthrough_tools", [])
@@ -206,6 +214,9 @@ def can_discover_tool(profile, tool):
     allowed_actions = compiled["tool_actions"].get(call.canonical_tool)
     if allowed_actions is not None and len(allowed_actions) == 0:
         return False
+    if tool in LEGACY_TOOL_ALIASES and call.sub_action is not None:
+        if allowed_actions is not None and call.sub_action not in allowed_actions:
+            return False
     return True
 
 
@@ -295,11 +306,22 @@ def public_tool(tool, profile="reader"):
         schema = dict(tool["inputSchema"])
         allowed = set(READER_FIELDS[name])
         properties = {k: v for k, v in (schema.get("properties") or {}).items() if k in allowed}
+        if name == "mlog_sim":
+            max_ticks, max_steps = reader_sim_limits()
+            if isinstance(properties.get("ticks"), dict):
+                properties["ticks"] = {**properties["ticks"], "maximum": max_ticks}
+            if isinstance(properties.get("steps"), dict):
+                properties["steps"] = {**properties["steps"], "maximum": max_steps}
         schema["properties"] = properties
         if "required" in schema:
             schema["required"] = [k for k in schema["required"] if k in allowed]
-        if name in ("mlog_extract", "mlog_inject"):
+        if name == "mlog_extract":
             schema.pop("oneOf", None)
+            schema["anyOf"] = [{"required": [field]}
+                                for field in ("blueprint_code", "mlog")]
+        elif name == "mlog_inject":
+            schema.pop("oneOf", None)
+            schema["required"] = ["blueprint_code", "index", "mlog"]
         return {**tool, "inputSchema": schema}
 
     matching_keys = [k for k in V2_READER_FIELDS if k[0] == name]
@@ -314,6 +336,12 @@ def public_tool(tool, profile="reader"):
                 allowed_props.update(fields)
         schema = dict(tool["inputSchema"])
         properties = {k: v for k, v in (schema.get("properties") or {}).items() if k in allowed_props}
+        if name == "mlog_sim":
+            max_ticks, max_steps = reader_sim_limits()
+            if isinstance(properties.get("ticks"), dict):
+                properties["ticks"] = {**properties["ticks"], "maximum": max_ticks}
+            if isinstance(properties.get("steps"), dict):
+                properties["steps"] = {**properties["steps"], "maximum": max_steps}
         if name == "mlog_schem" and isinstance(properties.get("format"), dict):
             properties["format"] = {**properties["format"], "enum": ["mlog"]}
         schema["properties"] = properties
@@ -443,12 +471,13 @@ def deny_message(profile, tool):
             % (prof.get("label") or profile, tool, "、".join(allowed)))
 
 
-def allow(principal, profile):
+def allow(principal, profile, tool=None):
     """Sliding-window rate limit; returns (ok, retry_after_seconds)."""
-    limit = rpm(profile)
+    bucket = quota_bucket(profile, tool)
+    limit = rpm(profile, tool)
     now = time.time()
     with _LOCK:
-        queue = _BUCKETS.setdefault(principal, [])
+        queue = _BUCKETS.setdefault((str(principal), bucket), [])
         while queue and now - queue[0] > 60.0:
             queue.pop(0)
         if len(queue) >= limit:

@@ -427,6 +427,18 @@ def requests_for_tool(name: str, arguments: dict, *, task_id: str, principal: st
                        cap=4 if operation == "read" else 1,
                        queue=32, timeout=30)
 
+    # mlog_diff always runs the offline executor and the live game world, even
+    # when called through the legacy V1 alias. Hold both resource domains for
+    # the whole comparison so it cannot race another simulation or world write.
+    if canonical == "mlog_analyze" and call.sub_action == "diff":
+        resources = [
+            request("simulation_pool", "host", "exclusive", cap=1, queue=8, timeout=90),
+            request("world", root_id, "write", cap=1, queue=16),
+        ]
+        if isinstance(norm_args.get("path"), str) and norm_args["path"].strip():
+            resources.append(artifact(norm_args["path"], "read"))
+        return resources
+
     if canonical == "mlog_world_read":
         return [request("world", root_id, "read", cap=4, queue=16)]
     if canonical == "mlog_world_write":
