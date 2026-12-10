@@ -86,6 +86,7 @@ class KnowledgeQualityB2Tests(unittest.TestCase):
             "embedding_dimensions": "0",
         }
         with (
+            patch.object(b2.kb.knowledge_corpus, "clean_revision", return_value="a" * 40),
             patch.object(b2, "_read_meta", return_value=metadata),
             patch.object(b2, "corpus_snapshot", return_value=snapshot),
             patch.object(b2.kb, "_search_unlocked", return_value=[]),

@@ -32,6 +32,8 @@ import sqlite3
 import sys
 import threading
 import uuid
+
+import knowledge_corpus
 from pathlib import Path
 
 for _s in (sys.stdin, sys.stdout, sys.stderr):
@@ -364,11 +366,12 @@ def _rel(p: Path) -> str:
             return p.name
 
 
-def _knowledge_files(*, allow_missing: bool = False) -> list[Path]:
+def _knowledge_files(*, allow_missing: bool = False, directory: Path | None = None) -> list[Path]:
     """Return article sources listed in the checked-in knowledge index only."""
-    if not KNOWLEDGE_DIR.is_dir():
+    directory = KNOWLEDGE_DIR if directory is None else directory
+    if not directory.is_dir():
         return []
-    index_path = KNOWLEDGE_DIR / "index.json"
+    index_path = directory / "index.json"
     try:
         index = json.loads(index_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -381,7 +384,7 @@ def _knowledge_files(*, allow_missing: bool = False) -> list[Path]:
                 continue
             if any(part.startswith("_") or part == "__pycache__" for part in Path(rel).parts):
                 continue
-            path = KNOWLEDGE_DIR / Path(rel).relative_to("knowledge")
+            path = directory / Path(rel).relative_to("knowledge")
             if path.is_file():
                 out.append(path)
             elif not allow_missing:
@@ -489,19 +492,22 @@ def _data_summary_index_fields(chunk: dict) -> tuple[str, str]:
     return "\n".join(record_lines), "\n".join(metadata_lines)
 
 
-def _corpus(*, allow_missing_articles: bool = False) -> list[tuple[Path, str]]:
+def _corpus(*, allow_missing_articles: bool = False,
+            root: Path | None = None, directory: Path | None = None) -> list[tuple[Path, str]]:
+    root = ROOT if root is None else root
+    directory = KNOWLEDGE_DIR if directory is None else directory
     files: list[tuple[Path, str]] = []
     for rel in DOC_FILES:
-        p = ROOT / rel
+        p = root / rel
         if p.is_file():
             files.append((p, "doc"))
     for pattern in DOC_GLOBS:
-        for p in sorted(ROOT.glob(pattern)):
+        for p in sorted(root.glob(pattern)):
             if p.is_file() and not any(part in EXCLUDE_DIRS for part in p.parts):
                 files.append((p, "doc"))
-    for p in _knowledge_files(allow_missing=allow_missing_articles):
+    for p in _knowledge_files(allow_missing=allow_missing_articles, directory=directory):
         files.append((p, "doc"))
-    claims = KNOWLEDGE_DIR / "08-evidence" / "claims.jsonl"
+    claims = directory / "08-evidence" / "claims.jsonl"
     if claims.is_file():
         files.append((claims, "evidence"))
     # Contract docs are also listed in DOC_FILES; dedupe paths before chunking.
@@ -509,6 +515,35 @@ def _corpus(*, allow_missing_articles: bool = False) -> list[tuple[Path, str]]:
     for path, kind in files:
         unique.setdefault(str(path.resolve()), (path, kind))
     return list(unique.values())
+
+
+def corpus_records(root: Path | None = None, *, strict: bool = True) -> list[tuple[str, str]]:
+    """Hash the same allowlisted inputs used for chunking and structured data."""
+    if root is None:
+        sources = [(_rel(path), path) for path, _ in _corpus()]
+        root, directory = ROOT, KNOWLEDGE_DIR
+    else:
+        directory = root / "knowledge"
+        sources = [(path.relative_to(root).as_posix(), path)
+                   for path, _ in _corpus(root=root, directory=directory)]
+    index = json.loads((directory / "index.json").read_text(encoding="utf-8"))
+    for entry in index.get("data", []):
+        rel = entry["path"]
+        knowledge_corpus.validate_path(rel)
+        path = root / rel
+        if rel.startswith("knowledge/"):
+            path = directory / Path(rel).relative_to("knowledge")
+        sources.append((rel, path))
+    if strict:
+        roots = (root.resolve(), directory.resolve())
+        if any(not any(path.resolve().is_relative_to(base) for base in roots) for _, path in sources):
+            raise ValueError("corpus source path escapes the allowed source roots")
+    declared = {path for _, path in sources}
+    extra_data = sorted((directory / "00-data").glob("*.json"))
+    if strict and any(path not in declared for path in extra_data):
+        raise ValueError("corpus includes a runtime data file absent from knowledge/index.json")
+    return sorted((rel, hashlib.sha256(path.read_bytes()).hexdigest())
+                  for rel, path in sources)
 
 
 def _corpus_metadata() -> dict[str, dict]:
@@ -604,7 +639,12 @@ def _metadata_for(path: Path, rel: str, source_hash: str,
 
 
 # ---------------------------------------------------------------- index
-def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
+def _build_unlocked(quiet: bool = False, output: Path | None = None,
+                   *, corpus_version: str | None = None) -> dict:
+    pin = knowledge_corpus.select(corpus_version) if corpus_version is not None else None
+    if pin:
+        pin.validate(corpus_records())
+        revision = knowledge_corpus.clean_revision(ROOT)
     KB_DIR.mkdir(parents=True, exist_ok=True)
     output = Path(output) if output is not None else KB_DIR / "staging" / "kb.sqlite3"
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -616,6 +656,16 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
     conn = sqlite3.connect(building)
     try:
         stats = _build_index(conn, output, quiet)
+        if pin:
+            pin.validate(corpus_records())
+            if knowledge_corpus.clean_revision(ROOT) != revision:
+                raise ValueError("source revision changed during index build")
+            pin.validate_index({**stats, "corpus_version": pin.version,
+                                "source_worktree_dirty": "1" if stats["source_worktree_dirty"] else "0"},
+                               revision)
+            conn.execute("INSERT INTO index_meta VALUES (?, ?)", ("corpus_version", pin.version))
+            conn.commit()
+            stats["corpus_version"] = pin.version
         conn.close()
         conn = None
         os.replace(building, output)
@@ -722,16 +772,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
           np.asarray(v, dtype="float32").tobytes(), r[6], r[7])
          for r, v in zip(rows, vecs)])
     conn.execute("INSERT INTO fts(rowid,text,heading,path) SELECT id,text,heading,path FROM chunks")
-    source_records = []
-    for path, _ in _corpus():
-        rel = _rel(path)
-        source_records.append((rel, hashlib.sha256(path.read_bytes()).hexdigest()))
-    for entry in json.loads((KNOWLEDGE_DIR / "index.json").read_text(encoding="utf-8")).get("data", []):
-        rel = entry.get("path")
-        path = ROOT / rel if isinstance(rel, str) else None
-        if path is not None and path.is_file():
-            source_records.append((rel, hashlib.sha256(path.read_bytes()).hexdigest()))
-    corpus_manifest = hashlib.sha256("\n".join(f"{p} {h}" for p, h in sorted(source_records)).encode()).hexdigest()
+    corpus_manifest = knowledge_corpus.digest(corpus_records(strict=False))
     try:
         import subprocess
         revision = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
@@ -768,10 +809,11 @@ def _knowledge_request(operation, *, timeout):
                            capacity=4 if operation == "read" else 1, queue_limit=8)
 
 
-def build(quiet: bool = False, output: Path | None = None) -> dict:
+def build(quiet: bool = False, output: Path | None = None,
+                   *, corpus_version: str | None = None) -> dict:
     from mlog_resource_scheduler import SCHEDULER
     with SCHEDULER.hold(_knowledge_request("write", timeout=120)):
-        return _build_unlocked(quiet, output)
+        return _build_unlocked(quiet, output, corpus_version=corpus_version)
 
 
 def _open() -> sqlite3.Connection:
@@ -1195,6 +1237,7 @@ def main(argv: list[str] | None = None) -> int:
     bp = sub.add_parser("build")
     bp.add_argument("--output", type=Path, default=None,
                     help="staging database path (defaults to out/_kb/staging/kb.sqlite3)")
+    bp.add_argument("--corpus-version", help="validate against a reviewed corpus version")
     sp = sub.add_parser("search")
     sp.add_argument("query")
     sp.add_argument("-k", type=int, default=6)
@@ -1209,7 +1252,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.cmd == "build":
-        build(output=args.output)
+        build(output=args.output, corpus_version=args.corpus_version)
         return 0
     if args.cmd == "serve":
         serve()

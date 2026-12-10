@@ -175,16 +175,8 @@ def load_samples() -> list[dict]:
 
 
 def corpus_snapshot() -> dict:
-    index = json.loads((kb.KNOWLEDGE_DIR / "index.json").read_text(encoding="utf-8"))
-    source_records = [
-        (kb._rel(path), _sha(path.read_bytes())) for path, _kind in kb._corpus()
-    ]
-    for entry in index.get("data", []):
-        rel = entry.get("path")
-        path = ROOT / rel if isinstance(rel, str) else None
-        if path and path.is_file():
-            source_records.append((rel, _sha(path.read_bytes())))
-    digest = _sha("\n".join(f"{path} {value}" for path, value in sorted(source_records)).encode())
+    source_records = kb.corpus_records()
+    digest = kb.knowledge_corpus.select(kb.knowledge_corpus.LEGACY_VERSION).validate(source_records)
     return {"input_count": len(source_records), "corpus_sha256": digest,
             "source_sha256": dict(source_records)}
 
@@ -457,15 +449,17 @@ def _read_meta(database: Path) -> dict:
 def evaluate(database: Path, *, mode: str = "sparse", baseline: Path | None = None) -> dict:
     if mode not in {"sparse", "dense", "hybrid"}:
         raise ValueError("mode must be sparse, dense, or hybrid")
-    samples = load_samples()
     meta = _read_meta(database)
     snapshot = corpus_snapshot()
-    if meta.get("corpus_manifest_sha256") != snapshot["corpus_sha256"]:
-        raise ValueError("staging corpus digest differs from current allowlisted inputs")
-    source_revision = meta.get("source_revision", "")
-    if (len(source_revision) != 40 or any(ch not in "0123456789abcdef" for ch in source_revision)
-            or meta.get("source_worktree_dirty") != "0"):
-        raise ValueError("staging must identify a clean committed corpus revision")
+    source_revision = kb.knowledge_corpus.clean_revision(ROOT)
+    kb.knowledge_corpus.select(kb.knowledge_corpus.LEGACY_VERSION).validate_index(meta, source_revision)
+    frozen = json.loads((ROOT / "tests/kbruntime/knowledge_quality_b2_manifest.json")
+                        .read_text(encoding="utf-8"))
+    for rel, expected in frozen["input_files"].items():
+        kb.knowledge_corpus.validate_path(rel)
+        if _sha((ROOT / rel).read_bytes()) != expected["sha256"]:
+            raise ValueError(f"frozen B2 evaluator input changed: {rel}")
+    samples = load_samples()
     dimensions = int(meta.get("embedding_dimensions", "0"))
     if mode != "sparse" and dimensions <= 0:
         raise ValueError("Dense/Hybrid evaluation requires real nonzero-dimensional embeddings")

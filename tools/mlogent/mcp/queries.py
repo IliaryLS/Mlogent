@@ -243,6 +243,7 @@ def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
 def _knowledge_snapshot() -> dict:
     """Return the same source manifest identity recorded by the KB builder."""
     import kb
+    from knowledge_corpus import select
 
     records = []
     allowed_paths = {}
@@ -284,8 +285,23 @@ def _knowledge_snapshot() -> dict:
             uri = kb.DB_PATH.resolve().as_uri() + "?mode=ro"
             with closing(sqlite3.connect(uri, uri=True, timeout=1)) as conn:
                 meta = dict(conn.execute("SELECT key, value FROM index_meta"))
+            available = meta.get("corpus_manifest_sha256") == corpus_sha
+            release = kb.ROOT / "RELEASE-METADATA.json"
+            release_version = (json.loads(release.read_text(encoding="utf-8"))
+                               .get("knowledge_corpus_version") if release.is_file() else None)
+            if release_version is not None or "corpus_version" in meta:
+                try:
+                    pin = select(release_version if release_version is not None else meta["corpus_version"])
+                    pin.validate(kb.corpus_records())
+                    pin.validate_index(meta, revision)
+                    available = not dirty and not partial_source_snapshot
+                except (OSError, SystemExit, ValueError):
+                    available = False
+                # Unversioned legacy indexes retain partial-source behavior.
+                if not available:
+                    partial_source_snapshot = False
             index_info = {
-                "state": "available" if meta.get("corpus_manifest_sha256") == corpus_sha else "stale",
+                "state": "available" if available else "stale",
                 "corpus_sha256": meta.get("corpus_manifest_sha256"),
                 "source_revision": meta.get("source_revision"),
                 "schema_version": meta.get("schema_version"),
@@ -294,7 +310,7 @@ def _knowledge_snapshot() -> dict:
                 "embedding_dimensions": meta.get("embedding_dimensions"),
                 "source_worktree_dirty": meta.get("source_worktree_dirty"),
             }
-        except (OSError, sqlite3.Error, ValueError):
+        except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError):
             index_info = {"state": "invalid", "corpus_sha256": None,
                           "source_revision": None, "schema_version": None,
                           "chunker_version": None, "embedding_model": None,

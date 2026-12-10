@@ -111,6 +111,9 @@ jobs:
       - name: Knowledge Runtime regressions (24 tests)
         run: python tests/kbruntime/run_kb_runtime_tests.py
 
+      - name: Versioned knowledge corpus regressions
+        run: python tests/kbruntime/test_knowledge_corpus_versions.py
+
       - name: MCP knowledge Search → Read regressions
         run: python tests/kbruntime/test_mcp_knowledge_access.py
 

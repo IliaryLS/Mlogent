@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist", "release")
@@ -130,45 +131,29 @@ def write(path: str, text: str) -> None:
         fh.write(text)
 
 
-def knowledge_source_records() -> list[tuple[str, str]]:
-    """Return the exact 130-file source manifest used by the KB indexer."""
-    from pathlib import Path
+def knowledge_source_records(corpus_version: str = "b2-v1") -> list[tuple[str, str]]:
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import kb
+    import knowledge_corpus
 
-    records = []
-    for path, _kind in kb._corpus():
-        records.append((kb._rel(path), hashlib.sha256(path.read_bytes()).hexdigest()))
-    index = json.loads((kb.KNOWLEDGE_DIR / "index.json").read_text(encoding="utf-8"))
-    for entry in index.get("data", []):
-        rel = entry.get("path")
-        path = Path(ROOT) / rel if isinstance(rel, str) else None
-        if path is None or not path.is_file():
-            raise SystemExit(f"knowledge index data source is missing: {rel!r}")
-        records.append((rel, hashlib.sha256(path.read_bytes()).hexdigest()))
-    records.sort()
-    if len(records) != 130 or len({path for path, _digest in records}) != 130:
-        raise SystemExit(f"knowledge corpus must contain exactly 130 unique files; got {len(records)}")
-    frozen = json.loads(Path(ROOT, "tests/kbruntime/knowledge_quality_b2_manifest.json")
-                        .read_text(encoding="utf-8"))
-    expected = frozen.get("knowledge_snapshot", {}).get("corpus_sha256")
-    actual = hashlib.sha256(
-        "\n".join(f"{path} {digest}" for path, digest in records).encode()).hexdigest()
-    if not expected or actual != expected:
-        raise SystemExit(f"MCP source corpus is not the frozen B2 snapshot: {actual} != {expected}")
+    records = kb.corpus_records(Path(ROOT))
+    knowledge_corpus.select(corpus_version).validate(records)
     return records
 
 
 def write_knowledge_manifest(stage: str, records: list[tuple[str, str]],
-                             frozen_b2_sha256: str) -> str:
-    """Write a manifest bound to the bytes actually shipped in the MCP package."""
-    lines = [f"{digest}  {path}" for path, digest in records]
+                             expected_snapshot: str, corpus_version: str = "b2-v1") -> str:
+    import knowledge_corpus
+    pin = knowledge_corpus.select(corpus_version)
+    snapshot = pin.validate(records)
+    if snapshot != expected_snapshot:
+        raise ValueError("packaged source corpus differs from the selected snapshot")
+    lines = [f"{digest}  {path}" for path, digest in sorted(records)]
     manifest = "\n".join(lines) + "\n"
-    snapshot = hashlib.sha256("\n".join(f"{path} {digest}" for path, digest in records).encode()).hexdigest()
-    if snapshot != frozen_b2_sha256:
-        raise SystemExit(f"packaged source corpus differs from frozen B2: {snapshot} != {frozen_b2_sha256}")
+    binding = (f"frozen_b2_sha256 {snapshot}" if corpus_version == knowledge_corpus.LEGACY_VERSION
+               else f"corpus_version {corpus_version}")
     write(os.path.join(stage, "KNOWLEDGE-CORPUS.sha256"),
-          f"corpus_sha256 {snapshot}\nfile_count {len(records)}\nfrozen_b2_sha256 {frozen_b2_sha256}\n\n{manifest}")
+          f"corpus_sha256 {snapshot}\nfile_count {len(records)}\n{binding}\n\n{manifest}")
     return snapshot
 
 
@@ -184,44 +169,28 @@ def source_revision() -> tuple[str, bool]:
     return revision, dirty
 
 
-def write_release_metadata(stage: str, revision: str, dirty: bool, corpus_sha256: str) -> None:
+def write_release_metadata(stage: str, revision: str, dirty: bool, corpus_sha256: str,
+                           corpus_version: str = "b2-v1") -> None:
     metadata = {
         "schema": "mlogent-release-metadata/v1",
         "source_revision": revision,
         "source_worktree_dirty": dirty,
         "knowledge_corpus_sha256": corpus_sha256,
     }
+    if corpus_version != "b2-v1":
+        metadata["knowledge_corpus_version"] = corpus_version
     write(os.path.join(stage, "RELEASE-METADATA.json"),
           json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
 
 
-def verify_knowledge_tree(root: str, records: list[tuple[str, str]], expected_snapshot: str) -> None:
+def verify_knowledge_tree(root: str, records: list[tuple[str, str]], expected_snapshot: str,
+                          corpus_version: str = "b2-v1") -> None:
     """Check manifest hashes and every file/directory reference in index.json."""
-    from pathlib import Path
     base = Path(root).resolve()
     expected = dict(records)
-    manifest_lines = (base / "KNOWLEDGE-CORPUS.sha256").read_text(encoding="utf-8").splitlines()
-    expected_headers = [f"corpus_sha256 {expected_snapshot}", f"file_count {len(records)}",
-                        f"frozen_b2_sha256 {expected_snapshot}"]
-    if manifest_lines[:3] != expected_headers:
-        raise SystemExit("MCP package knowledge corpus manifest does not match frozen B2")
-    listed = [line for line in manifest_lines[4:] if line]
-    if listed != [f"{digest}  {rel}" for rel, digest in records]:
-        raise SystemExit("MCP package knowledge corpus manifest rows do not match source files")
-    metadata = json.loads((base / "RELEASE-METADATA.json").read_text(encoding="utf-8"))
-    revision = metadata.get("source_revision")
-    if (metadata.get("schema") != "mlogent-release-metadata/v1"
-            or not isinstance(revision, str) or len(revision) != 40
-            or any(ch not in "0123456789abcdef" for ch in revision.lower())
-            or metadata.get("source_worktree_dirty") is not False
-            or metadata.get("knowledge_corpus_sha256") != expected_snapshot):
-        raise SystemExit("MCP release provenance is missing, dirty, or not bound to the frozen corpus")
-    for rel, digest in records:
-        path = base / rel
-        if not path.is_file():
-            raise SystemExit(f"MCP package omitted indexed knowledge source: {rel}")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            raise SystemExit(f"MCP package changed indexed knowledge source: {rel}")
+    from verify_knowledge_corpus import verify
+    if verify(base, corpus_version) != (expected_snapshot, len(records)):
+        raise SystemExit("MCP extracted corpus does not match the selected source snapshot")
     index_path = base / "knowledge/index.json"
     index = json.loads(index_path.read_text(encoding="utf-8"))
     articles = [article.get("path") for domain in index.get("domains", [])
@@ -242,9 +211,9 @@ def verify_knowledge_tree(root: str, records: list[tuple[str, str]], expected_sn
             raise SystemExit(f"MCP package has a missing evidence directory: {rel}")
 
 
-def verify_mcp_archive(archive: str, records: list[tuple[str, str]], expected_snapshot: str) -> None:
+def verify_mcp_archive(archive: str, records: list[tuple[str, str]], expected_snapshot: str,
+                       corpus_version: str = "b2-v1") -> None:
     """Verify archive names, UTF-8 entries, source hashes, and extracted paths."""
-    from pathlib import Path
     expected = dict(records)
     with tempfile.TemporaryDirectory(prefix="mcp-archive-verify-") as tmp:
         with zipfile.ZipFile(archive) as zf:
@@ -266,29 +235,19 @@ def verify_mcp_archive(archive: str, records: list[tuple[str, str]], expected_sn
             path = Path(tmp, name)
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise SystemExit(f"MCP extracted corpus mismatch: {name}")
-        verify_knowledge_tree(tmp, records, expected_snapshot)
-        manifest_path = Path(tmp, "KNOWLEDGE-CORPUS.sha256")
-        manifest_lines = manifest_path.read_text(encoding="utf-8").splitlines()
-        if manifest_lines[:3] != [f"corpus_sha256 {expected_snapshot}", f"file_count {len(records)}",
-                                  f"frozen_b2_sha256 {expected_snapshot}"]:
-            raise SystemExit("MCP archive knowledge corpus manifest mismatch")
-        actual_manifest = [line for line in manifest_lines[4:] if line]
-        expected_manifest = [f"{digest}  {path}" for path, digest in records]
-        if actual_manifest != expected_manifest:
-            raise SystemExit("MCP archive per-file knowledge manifest mismatch")
+        verify_knowledge_tree(tmp, records, expected_snapshot, corpus_version)
 
 
-def build(name: str, spec: dict, version: str, vdir: str, files: list[str]) -> str:
+def build(name: str, spec: dict, version: str, vdir: str, files: list[str], *,
+          corpus_version: str = "b2-v1") -> str:
     picked = [f for f in files if spec["pick"](f)]
     if not picked:
         raise SystemExit("package %s is empty -- the filter is wrong" % name)
     stage = tempfile.mkdtemp(prefix="rel-%s-" % name)
     try:
-        corpus_records = knowledge_source_records() if name == "mcp" else []
+        corpus_records = knowledge_source_records(corpus_version) if name == "mcp" else []
         corpus_paths = {path for path, _digest in corpus_records}
-        corpus_digests = dict(corpus_records)
         if name == "skills":
-            from pathlib import Path
             sys.path.insert(0, os.path.join(ROOT, "tools"))
             import build_skills
             generated = Path(stage) / "generated"
@@ -303,7 +262,7 @@ def build(name: str, spec: dict, version: str, vdir: str, files: list[str]) -> s
             src = os.path.join(ROOT, rel)
             dst = os.path.join(stage, rel[len(prefix):] if prefix and rel.startswith(prefix) else rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            data = open(src, "rb").read()
+            data = Path(src).read_bytes()
             if b"\0" not in data[:4096]:
                 try:
                     text = data.decode("utf-8")
@@ -321,27 +280,18 @@ def build(name: str, spec: dict, version: str, vdir: str, files: list[str]) -> s
         # Path scrubbing changes exported bytes; its integrity manifest must
         # describe the exported tree, rather than the original source checkout.
         if os.path.isfile(os.path.join(stage, 'MANIFEST.repo.sha256')):
-            from pathlib import Path
             sys.path.insert(0, os.path.join(ROOT, 'tools'))
             import check_manifest
             write(os.path.join(stage, 'MANIFEST.repo.sha256'),
                   check_manifest.build(Path(stage)))
         expected_snapshot = None
         if name == "mcp":
-            from pathlib import Path
-            frozen_path = Path(ROOT, "tests/kbruntime/knowledge_quality_b2_manifest.json")
-            frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
-            expected_snapshot = frozen["knowledge_snapshot"]["corpus_sha256"]
-            write_knowledge_manifest(stage, corpus_records, expected_snapshot)
+            import knowledge_corpus
+            expected_snapshot = knowledge_corpus.select(corpus_version).sha256
+            write_knowledge_manifest(stage, corpus_records, expected_snapshot, corpus_version)
             revision, dirty = source_revision()
-            write_release_metadata(stage, revision, dirty, expected_snapshot)
-            verify_knowledge_tree(stage, corpus_records, expected_snapshot)
-            for rel, _digest in corpus_records:
-                staged = os.path.join(stage, rel)
-                if not os.path.isfile(staged):
-                    raise SystemExit(f"MCP package omitted indexed knowledge source: {rel}")
-                if hashlib.sha256(open(staged, "rb").read()).hexdigest() != corpus_digests[rel]:
-                    raise SystemExit(f"MCP package changed indexed knowledge source: {rel}")
+            write_release_metadata(stage, revision, dirty, expected_snapshot, corpus_version)
+            verify_knowledge_tree(stage, corpus_records, expected_snapshot, corpus_version)
         file_count = sum(len(names) for _, _, names in os.walk(stage))
         write(os.path.join(stage, "PACKAGE.txt"),
               "package : %s\nversion : %s\ntitle   : %s\nfiles   : %d\n\n%s\n\n"
@@ -362,14 +312,13 @@ def build(name: str, spec: dict, version: str, vdir: str, files: list[str]) -> s
                     with open(full, "rb") as fh:
                         zf.writestr(info, fh.read())
         if name == "mcp":
-            verify_mcp_archive(out, corpus_records, expected_snapshot)
+            verify_mcp_archive(out, corpus_records, expected_snapshot, corpus_version)
         return out
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
 
 def main(argv: list[str]) -> int:
-    from pathlib import Path
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import check_manifest
     if check_manifest.verify(Path(ROOT)):
@@ -378,18 +327,25 @@ def main(argv: list[str]) -> int:
     if dirty:
         print("refusing to build release from a dirty worktree", file=sys.stderr)
         return 1
-    version = argv[1] if len(argv) > 1 else "0.0.0"
+    import argparse
+    import knowledge_corpus
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("version", nargs="?", default="0.0.0")
+    parser.add_argument("--corpus-version", default=knowledge_corpus.LEGACY_VERSION,
+                        choices=sorted(knowledge_corpus.PINS))
+    args = parser.parse_args(argv[1:])
+    version = args.version
     vdir = os.path.join(DIST, "v%s" % version)
     os.makedirs(vdir, exist_ok=True)
     files = tracked()
     built = []
     for name, spec in PACKAGES.items():
-        path = build(name, spec, version, vdir, files)
+        path = build(name, spec, version, vdir, files, corpus_version=args.corpus_version)
         built.append(path)
         print("%-40s %8.1f KB" % (os.path.basename(path), os.path.getsize(path) / 1024.0))
     lines = []
     for path in built:
-        digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+        digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
         lines.append("%s  %s" % (digest, os.path.basename(path)))
     write(os.path.join(vdir, "SHA256SUMS.txt"), "\n".join(lines) + "\n")
     print("wrote", os.path.join(vdir, "SHA256SUMS.txt"))
