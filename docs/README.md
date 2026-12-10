@@ -8,7 +8,7 @@ The repository has two documentation layers. The **knowledge/** directory is the
 | [Backend refactor acceptance](后端重构验收.md) | Review the Sidecar module boundaries, release wrap-up, acceptance results, and environment limitations (2026-11-19). |
 | [World backend refactor plan](World后端重构计划.md) | Review the persistent World backend dependencies, transport separation, and remaining validation scope. |
 | [Quick reference](速查卡.md) | Find the right document from a one-page guide. |
-| [Assertion table](断言表.md) | Cite a conclusion by an ID such as `L1-03`, which is shared by claims, docsig, and probes. The table lists IDs and acceptance criteria. |
+| [Assertion table](断言表.md) | Cite a conclusion by an ID such as `L1-03`, which is shared by claims, docsig, and probes. The table contains only IDs and acceptance criteria and leaves mechanism explanations to the knowledge articles. |
 | [Verification records](验证记录.md) | Trace an assertion to its original evidence, command, and output. The `src` field in `knowledge/08-evidence/claims.jsonl` points to lines here. Deleting lines can break those references. |
 | [Implementation records](实施记录.md) | Find a tool's rationale, contract, and verification status. The numbered table resolves references such as `实施记录 §N` in the code. |
 | [Observation and differential comparison contract](观察与差分-契约.md) | Review envelope fields, comparison rules, and the shape of `mlog-observation/v1` before changing observation or differential comparison. |
