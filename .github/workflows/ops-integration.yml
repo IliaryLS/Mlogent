@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           runtime_user=mlogent-ops-e2e
-          group_id="$(id -g)"
+          gateway_group="$(id -gn)"
           gateway_uid="$(id -u)"
           run_dir="/tmp/mlogent-ops-e2e-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           socket_dir="$run_dir/socket"
@@ -45,9 +45,9 @@ jobs:
           runtime_config="$run_dir/runtime.json"
           gateway_config="$run_dir/gateway.json"
           runtime_log="$socket_dir/runtime.log"
-          sudo useradd --system --no-create-home --shell /usr/sbin/nologin --gid "$group_id" "$runtime_user"
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin --gid "$gateway_group" "$runtime_user"
           mkdir -p "$run_dir"
-          sudo install -d -o "$runtime_user" -g "$group_id" -m 0770 "$socket_dir"
+          sudo install -d -o "$runtime_user" -g "$gateway_group" -m 0770 "$socket_dir"
           python - "$runtime_config" "$gateway_config" "$gateway_uid" "$socket_path" <<'PY'
           import hashlib
           import json
@@ -76,7 +76,7 @@ jobs:
           chmod 0644 "$runtime_config"
           chmod 0600 "$gateway_config"
           python_bin="$(command -v python)"
-          sudo -u "$runtime_user" -g "$group_id" env \
+          sudo -u "$runtime_user" -g "$gateway_group" env \
             PYTHONPATH="$GITHUB_WORKSPACE/Mlogent-Ops" \
             PYTHONDONTWRITEBYTECODE=1 \
             "$python_bin" -m mlogent_ops.server_runtime \
