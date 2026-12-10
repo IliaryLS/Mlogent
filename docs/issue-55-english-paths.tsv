@@ -1,0 +1,16 @@
+document_id	baseline_path	proposed_english_path
+EXEC.LINK.001	knowledge/01-execution/E05-链接与@常量.md	knowledge/01-execution/E05-links-and-at-constants.md
+EXEC.MEM.001	knowledge/01-execution/E03-变量与内存边界.md	knowledge/01-execution/E03-variable-and-memory-boundaries.md
+EXEC.MODEL.001	knowledge/01-execution/E01-执行模型与预算.md	knowledge/01-execution/E01-execution-model-and-budget.md
+EXEC.TIME.001	knowledge/01-execution/E04-时间与wait精度.md	knowledge/01-execution/E04-timing-and-wait-precision.md
+EXEC.TRAP.001	knowledge/01-execution/E02-指令语义陷阱.md	knowledge/01-execution/E02-instruction-semantics-pitfalls.md
+EXEC.VER.001	knowledge/01-execution/E06-跨版本差异.md	knowledge/01-execution/E06-cross-version-differences.md
+MLOG.DRAW.001	knowledge/06-mlog/M05-绘制与文本.md	knowledge/06-mlog/M05-drawing-and-text.md
+MLOG.EXEC.001	knowledge/06-mlog/M01-执行模型总览.md	knowledge/06-mlog/M01-execution-model-overview.md
+MLOG.FLOW.001	knowledge/06-mlog/M03-控制流.md	knowledge/06-mlog/M03-control-flow.md
+MLOG.IO.001	knowledge/06-mlog/M04-读写与感知.md	knowledge/06-mlog/M04-reading-writing-and-sensing.md
+MLOG.PERF.001	knowledge/06-mlog/M08-性能与限制.md	knowledge/06-mlog/M08-performance-and-limits.md
+MLOG.UNIT.001	knowledge/06-mlog/M07-单位与逻辑控制.md	knowledge/06-mlog/M07-unit-and-logic-control.md
+MLOG.VAR.001	knowledge/06-mlog/M02-变量与作用域.md	knowledge/06-mlog/M02-variables-and-scope.md
+MLOG.WORLD.001	knowledge/06-mlog/M06-世界交互.md	knowledge/06-mlog/M06-world-interaction.md
+MLOG.WORLD.002	knowledge/06-mlog/M11-世界指令实战样例.md	knowledge/06-mlog/M11-world-instruction-examples.md
