@@ -649,6 +649,8 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None,
     if selected is not None and corpus_version is not None and selected != corpus_version:
         raise ValueError("requested corpus version differs from the source version")
     version = corpus_version if corpus_version is not None else selected
+    if version is None and not knowledge_corpus.legacy_only():
+        version = knowledge_corpus.LEGACY_VERSION
     pin = knowledge_corpus.select(version) if version is not None else None
     if pin:
         revision = validate_corpus_source(pin)
@@ -847,9 +849,10 @@ def admit_index(conn: sqlite3.Connection) -> str | None:
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='index_meta'").fetchone()
         meta = dict(conn.execute("SELECT key,value FROM index_meta")) if has_metadata else {}
         version = meta.get("corpus_version")
-        if declared is None and version is None:
+        if declared is None and version is None and knowledge_corpus.legacy_only():
             return None  # Explicit compatibility for pre-versioned source and indexes.
-        pin = knowledge_corpus.select(declared if declared is not None else version)
+        selected = declared or version or knowledge_corpus.LEGACY_VERSION
+        pin = knowledge_corpus.select(selected)
         pin.validate_index(meta, validate_corpus_source(pin))
         return pin.version
     except (OSError, ValueError, TypeError, KeyError, AttributeError, SystemExit, sqlite3.Error) as exc:
@@ -858,7 +861,7 @@ def admit_index(conn: sqlite3.Connection) -> str | None:
 
 def _open() -> sqlite3.Connection:
     if not DB_PATH.exists():
-        if knowledge_corpus.source_version(ROOT) is not None:
+        if knowledge_corpus.source_version(ROOT) is not None or not knowledge_corpus.legacy_only():
             raise knowledge_corpus.CorpusIntegrityError("versioned corpus requires a verified index")
         raise SystemExit("no index yet: python tools/kb.py build")
     conn = sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)

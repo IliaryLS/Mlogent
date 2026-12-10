@@ -90,11 +90,11 @@ def _knowledge_legacy(args):
         raise ValueError("rerank must be a boolean")
 
     import kb
-    from knowledge_corpus import CorpusIntegrityError, source_version
+    from knowledge_corpus import CorpusIntegrityError, legacy_only, source_version
     selected = None
     try:
         selected = source_version(kb.ROOT)
-        if selected is not None or kb.DB_PATH.is_file():
+        if selected is not None or not legacy_only() or kb.DB_PATH.is_file():
             with closing(kb._open()) as admitted:
                 if selected is None and admitted.execute(
                         "SELECT 1 FROM sqlite_master WHERE name='index_meta'").fetchone():

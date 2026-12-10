@@ -182,6 +182,20 @@ class CorpusVersions(unittest.TestCase):
                              "corpus_integrity_error")
             self.assertFalse(_compact_search({"query": "duo range"})["hits"])
 
+    def test_removing_both_version_markers_cannot_enable_legacy_fallback(self):
+        stage = self.output / "stage.sqlite3"
+        kb.build(output=stage, quiet=True)
+        publish_db.publish(stage, kb.DB_PATH)
+        (self.root / knowledge_corpus.SOURCE_MARKER).unlink()
+        with closing(sqlite3.connect(kb.DB_PATH)) as conn:
+            conn.execute("DELETE FROM index_meta WHERE key='corpus_version'")
+            conn.commit()
+        with self.assertRaises(knowledge_corpus.CorpusIntegrityError):
+            kb.search("fixture", mode="sparse")
+        kb.DB_PATH.unlink()
+        self.assertEqual(_knowledge_legacy({"query": "fixture"})["status"],
+                         "corpus_integrity_error")
+
     def test_candidate_pin_covers_navigation_bytes(self):
         self.navigation.write_bytes(self.navigation.read_bytes() + b" ")
         with self.assertRaisesRegex(ValueError, "retrieval inputs differ"):

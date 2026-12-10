@@ -105,6 +105,11 @@ PINS = {
 }
 
 
+def legacy_only() -> bool:
+    """Allow unversioned development compatibility before any second version is admitted."""
+    return set(PINS) == {LEGACY_VERSION}
+
+
 def select(version: str) -> CorpusPin:
     try:
         return PINS[version]
