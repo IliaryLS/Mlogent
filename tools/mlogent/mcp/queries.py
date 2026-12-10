@@ -104,7 +104,17 @@ def _knowledge_preflight(requested_mode: str | None) -> dict:
     try:
         db_stat = db_path.stat()
     except FileNotFoundError:
-        if declared is not None or not legacy_only():
+        if declared is not None:
+            try:
+                pin = select(declared)
+                pin.validate(kb.corpus_records())
+                pin.validate_retrieval_inputs(root)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, SystemExit) as exc:
+                raise CorpusIntegrityError(
+                    "The versioned source snapshot cannot be admitted without an index.") from exc
+            return {"kb": kb, "selected": declared, "source_only": True,
+                    "legacy_fallback": False}
+        if not legacy_only():
             raise CorpusIntegrityError("A versioned corpus requires a verified SQLite index.")
         return {"kb": kb, "selected": None,
                 "legacy_fallback": requested_mode is None and legacy_only()}
@@ -282,7 +292,8 @@ def _knowledge_legacy(args, *, admission=None):
         # A dependency-free Keyword fallback is valid only when the caller
         # left engine selection to automatic detection.
 
-    if selected is not None or not admission["legacy_fallback"]:
+    source_only = admission.get("source_only", False)
+    if (selected is not None and not source_only) or (selected is None and not admission["legacy_fallback"]):
         return {"mode": "unavailable", "status": "index_unavailable", "degraded": True,
                 "hits": [], "error": {"code": "index_unavailable",
                                        "message": "The admitted index could not complete retrieval."}}
@@ -312,7 +323,11 @@ def _knowledge_legacy(args, *, admission=None):
         if len(filtered) >= k:
             break
     return {"count": len(filtered), "mode": "keyword", "mode_source": "auto",
-            "note": "Dependency-free lexical fallback; indexed hybrid retrieval is not installed.",
+            "degraded": True,
+            "degradation_reason": "index_missing" if source_only else "legacy_keyword_fallback",
+            "note": ("Pinned source-only lexical fallback; the reviewed SQLite index is not installed."
+                     if source_only else
+                     "Dependency-free lexical fallback; indexed hybrid retrieval is not installed."),
             "hits": filtered,
             "official_terms": names,
             "terminology_source": official_terms.SOURCE,

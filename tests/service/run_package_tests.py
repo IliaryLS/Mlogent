@@ -277,7 +277,10 @@ class PackageTests(unittest.TestCase):
         import kb
         with tempfile.TemporaryDirectory() as tmp:
             with patch.object(kb, 'DB_PATH', Path(tmp) / 'no-index.sqlite3'), \
-                 patch('kb_grep.search', return_value=[{'title': 'result'}]) as search:
+                     patch('kb_grep.search', return_value=[{'title': 'result'}]) as search, \
+                     patch('mlogent.mcp.queries._knowledge_preflight',
+                           return_value={'kb': kb, 'selected': None,
+                                         'legacy_fallback': True}):
                 found = self.call('mlog_kb', {'query': '  processor  ', 'k': 100, 'kind': 'all'})
                 search.assert_called_once_with('processor', k=20, include_docs=True)
                 self.assertEqual(found['count'], 1)
