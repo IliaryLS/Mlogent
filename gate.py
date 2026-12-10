@@ -43,7 +43,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 PY = sys.executable
 sys.path.insert(0, str(ROOT / "tools"))
-from dependencies import project_dir  # noqa: E402
 
 # The four --full steps are independent of each other and of the cheap gates:
 # each drives its own JVM (mlogsim/mlog.py start one per run, and a host-less
@@ -53,7 +52,7 @@ from dependencies import project_dir  # noqa: E402
 # selftest/probes/corpus at ~19 s each, not the sum.
 # --serial restores the sequential order; --stream implies it (interleaved
 # child output would be unreadable).
-PARALLEL = ("selftest", "probes", "logicd", "gtbprobe", "corpus", "coverage")
+PARALLEL = ("selftest", "probes", "logicd", "corpus", "coverage")
 
 
 def child_env() -> dict:
@@ -231,36 +230,6 @@ def build_steps(full: bool, only: str | None) -> list[tuple[str, list[str] | Non
         # message silently re-classifies findings and a rule that never fires
         # anywhere looks exactly like a rule that works (tests/ruleids/).
         ("ruleids", ["tests/ruleids/run_ruleids.py"], ""),
-        # the in-game quick check: MlogAuxiliary/scripts/quickcheck.js answers "is this
-        # instruction real / does it need a newer build / is this name a link" without
-        # Python.  Its rule table is GENERATED from instr_semantics.json + mlogcheck,
-        # so the first assertion is that the file on disk still matches the generator;
-        # then 14 hand-checked programs; then that it never calls a name unbound when
-        # the full checker is happy (under-reporting is allowed, inventing is not).
-        ("quickcheck", ["tests/mlogauxiliary/run_quickcheck_tests.py"], ""),
-        # the same cases, re-run inside the game engine.  Real Rhino (v160.7) splits
-        # "abc def".split(/\s+/) into single characters -- a quantified pattern behaves
-        # like an empty match in its String.split -- so a node-only test cannot see the
-        # difference.  Needs the jar; exits 3 (SKIP) without it.
-        ("rhinoparity", ["tests/mlogauxiliary/run_rhino_parity.py"], ""),
-        # the mod whole init path, still without a window: main.js is loaded into the
-        # script scope the way Mods.loadScripts does it, then asked to build its settings
-        # table against a fake Table.  Catches Table/Cell drift and init-time throws that
-        # node cannot see (reading the mount back with scope.get(k, scope) used to kill
-        # init right after the rule table loaded).
-        ("ui", ["tests/mlogauxiliary/run_ui_smoke.py"], ""),
-        # the installable package: build it, then RUN it.  "打包安装即用" is easy
-        # to fake by zipping the mod folder, and such a package cannot work -- the
-        # mod is a front end.  So the assertions are behavioural: the sidecar
-        # closure (including imports nested inside functions, e.g. rule_ids),
-        # /health and /analyze served by the packaged copy, install.ps1 and
-        # uninstall.ps1 against a throwaway saves\mods, VERSION.txt hashes, and a
-        # zip without __pycache__.
-        ("package", ["tests/packaging/run_pack_tests.py"], ""),
-        # Grief to Ban is a separate project (see MOD_DEPS below): pure JS, so the
-        # check is node --check over every script + the pure-logic suite in plain
-        # node.  No jar, no game, no Python deps -- it must stay under a second.
-        ("gtb", ["tests/grief-to-ban/run_gtb_tests.py"], ""),
         # Mindcode (.mnd -> mlog) is an external compiler driven as a
         # subprocess; the tests SKIP (exit 3) when no JAR/JRE21 is present,
         # which is the clean-checkout case.  Vendor a jar under
@@ -345,14 +314,6 @@ def build_steps(full: bool, only: str | None) -> list[tuple[str, list[str] | Non
         # configure() channel into a real v160.7 processor and back.  Exit 3 means
         # no JRE or no versioned jar, which is the clean-checkout case.
         steps.append(("logicd", ["tests/logicd/run_logicd_tests.py"], ""))
-        # Grief to Ban has to survive the real thing: the mod is copied into a
-        # throwaway server's config/mods, the server starts, and the mod's own
-        # self-test runs inside Rhino (21 assertions: lib defaults, the
-        # gen.Building.enabled public field, the package-private
-        # NetServer$VoteSession.target we read through Class.forName).  This is
-        # the only place where "Packages.xxx.MyClass is not a Class" bites --
-        # node sees none of it.  rc 0 also on the clean-checkout SKIP (no jar).
-        steps.append(("gtbprobe", ["tests/grief-to-ban/run_server_probe.py"], ""))
         # A real-corpus smoke test: 400 programs sampled out of the 44k-program
         # Anon pack (see out/takeover-20261024/24-anon-corpus.md).  It lives
         # outside git, so a machine without it SKIPs.  What it asserts is that
@@ -381,18 +342,6 @@ def build_steps(full: bool, only: str | None) -> list[tuple[str, list[str] | Non
             steps.append(("corpus", None, "no corpus at " + str(corpus) + " (MLOG_CORPUS overrides)"))
             steps.append(("coverage", None, "no corpus at " + str(corpus) + " (MLOG_CORPUS overrides)"))
     steps.append(("kb", None, ""))                # handled inline, see main()
-    # The two mods live in their own projects, side by side with this checkout
-    # (D:\Develop\MlogAuxiliary, D:\Develop\GriefToBan), not underneath it: this
-    # repo is the toolchain they call into.  When a mod is absent, its steps are
-    # reported as SKIP instead of failing, so a checkout holding only the tools
-    # still gates cleanly.  Put the mod back in the repo root and the steps run
-    # again -- nothing here depends on where the flat layout came from.
-    deps = {"quickcheck": "MlogAuxiliary", "rhinoparity": "MlogAuxiliary",
-            "ui": "MlogAuxiliary", "package": "MlogAuxiliary",
-            "gtb": "GriefToBan", "gtbprobe": "GriefToBan"}
-    steps = [(n, None, deps[n] + "/ is a separate project (absent from this checkout)")
-             if (a is not None and n in deps and not project_dir(deps[n]).is_dir())
-             else (n, a, s) for n, a, s in steps]
     # `bundles`, `claims`, `kbgrep` and `cjken` grade/read the knowledge base,
     # which ships as its own package (`mlog-agent-<ver>-knowledge.zip`).  A
     # toolchain-only checkout must
