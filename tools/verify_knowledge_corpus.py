@@ -21,6 +21,7 @@ def verify(root: Path, corpus_version: str = LEGACY_VERSION, *, index: Path | No
     except SystemExit as exc:
         raise ValueError(str(exc)) from exc
     snapshot = pin.validate(records)
+    pin.validate_retrieval_inputs(root)
     binding = (f"frozen_b2_sha256 {snapshot}" if corpus_version == LEGACY_VERSION
                else f"corpus_version {corpus_version}")
     expected = [f"corpus_sha256 {snapshot}", f"file_count {pin.count}", binding, ""]

@@ -7,6 +7,7 @@ is retained beside it before publication begins.
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import os
 import sqlite3
@@ -97,7 +98,8 @@ def validate(path: Path, *, require_runtime_schema: bool = True) -> dict:
                 raise ValueError(f"knowledge index contains {code} repository-code chunks")
         else:
             meta = {}
-    return {"chunks": chunks, "fts": fts, "schema_version": meta.get("schema_version", "legacy")}
+    return {"chunks": chunks, "fts": fts, "schema_version": meta.get("schema_version", "legacy"),
+            "provenance": meta}
 
 
 def _backup(src: Path, dst: Path) -> None:
@@ -113,11 +115,33 @@ def _copy_into_open_target(src: Path, dst: Path) -> None:
         target.commit()
 
 
-def publish(src: Path, dst: Path) -> dict:
+def publish(src: Path, dst: Path, *, corpus_version: str | None = None) -> dict:
+    tools = str(Path(__file__).resolve().parents[2] / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import kb
+    import knowledge_corpus
+
+    version = corpus_version or knowledge_corpus.source_version(kb.ROOT) or knowledge_corpus.LEGACY_VERSION
+    pin = knowledge_corpus.select(version)
+    revision = kb.validate_corpus_source(pin)
+    # Validate a private copy so the exact inspected generation is activated.
+    with tempfile.TemporaryDirectory(prefix="mlogent-publish-") as directory:
+        prepared = Path(directory) / "staged.sqlite3"
+        if src.resolve() == dst.resolve() or not src.is_file():
+            raise ValueError("source must be an existing staging database distinct from active")
+        _backup(src.resolve(), prepared)
+        staged = validate(prepared)
+        pin.validate_index(staged["provenance"], revision)
+        if kb.validate_corpus_source(pin) != revision:
+            raise ValueError("source generation changed during publication preparation")
+        return _publish_verified(prepared, dst, staged)
+
+
+def _publish_verified(src: Path, dst: Path, staged: dict) -> dict:
     src, dst = src.resolve(), dst.resolve()
     if src == dst:
         raise ValueError("source staging database and active database must be different paths")
-    staged = validate(src)
     dst.parent.mkdir(parents=True, exist_ok=True)
     rollback = None
     if dst.exists():
@@ -135,7 +159,8 @@ def publish(src: Path, dst: Path) -> dict:
             first = dst.with_name(dst.name + ".publishing")
             first.unlink(missing_ok=True)
             _backup(src, first)
-            validate(first)
+            if validate(first) != staged:
+                raise ValueError("prepared database provenance changed before installation")
             os.replace(first, dst)
         published = validate(dst)
         if published != staged:
@@ -148,11 +173,13 @@ def publish(src: Path, dst: Path) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print("usage: publish_db.py <staging.sqlite3> <active.sqlite3>", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("staging", type=Path)
+    parser.add_argument("active", type=Path)
+    parser.add_argument("--corpus-version", help="explicit reviewed source corpus selection")
+    args = parser.parse_args(argv[1:])
     try:
-        result = publish(Path(argv[1]), Path(argv[2]))
+        result = publish(args.staging, args.active, corpus_version=args.corpus_version)
     except Exception as exc:
         print(f"publish failed: {exc}", file=sys.stderr)
         return 1

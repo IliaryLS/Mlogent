@@ -2,12 +2,33 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import subprocess
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 LEGACY_VERSION = "b2-v1"
+SOURCE_MARKER = Path("knowledge/CORPUS-VERSION")
+
+
+class CorpusIntegrityError(RuntimeError):
+    """Source or index provenance failed verification."""
+
+
+def source_version(root: Path) -> str | None:
+    marker = root / SOURCE_MARKER
+    metadata = root / "RELEASE-METADATA.json"
+    declared = marker.read_text(encoding="utf-8").strip() if marker.exists() else None
+    packaged = (json.loads(metadata.read_text(encoding="utf-8"))
+                .get("knowledge_corpus_version") if metadata.exists() else None)
+    if declared is not None and packaged is not None and declared != packaged:
+        raise ValueError("source and release corpus versions disagree")
+    version = declared if declared is not None else packaged
+    if version is not None:
+        select(version)
+    return version
 
 
 def validate_path(path: str) -> None:
@@ -23,9 +44,10 @@ def digest(records: list[tuple[str, str]]) -> str:
     paths = set()
     for path, sha in records:
         validate_path(path)
-        if path in paths or not re.fullmatch(r"[0-9a-f]{64}", sha):
+        key = unicodedata.normalize("NFC", path).casefold()
+        if key in paths or not re.fullmatch(r"[0-9a-f]{64}", sha):
             raise ValueError(f"duplicate corpus path or invalid digest: {path}")
-        paths.add(path)
+        paths.add(key)
     return hashlib.sha256("\n".join(f"{p} {h}" for p, h in sorted(records)).encode()).hexdigest()
 
 
@@ -34,6 +56,8 @@ class CorpusPin:
     version: str
     count: int
     sha256: str
+    retrieval_sha256: str | None = None
+    index_settings: tuple[tuple[str, str], ...] = ()
 
     def validate(self, records: list[tuple[str, str]]) -> str:
         actual = digest(records)
@@ -42,7 +66,28 @@ class CorpusPin:
                              f"{len(records)} files, {actual}")
         return actual
 
+    def validate_retrieval_inputs(self, root: Path) -> None:
+        if self.version == LEGACY_VERSION:
+            return
+        if source_version(root) != self.version or not self.retrieval_sha256:
+            raise ValueError("nonlegacy corpus requires a reviewed retrieval-input pin and source marker")
+        files = [SOURCE_MARKER, Path("knowledge/index.json")]
+        game = root / "data/game"
+        files.extend(path.relative_to(root) for path in game.rglob("*") if path.is_file())
+        records = []
+        for rel in files:
+            path = root / rel
+            if path.resolve() != root.resolve() / rel:
+                raise ValueError(f"retrieval input is a filesystem alias: {rel}")
+            records.append((rel.as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()))
+        if digest(records) != self.retrieval_sha256:
+            raise ValueError("retrieval inputs differ from the reviewed pin")
+
     def validate_index(self, meta: dict, revision: str) -> None:
+        if self.version != LEGACY_VERSION and not self.index_settings:
+            raise ValueError("nonlegacy corpus has no reviewed index settings")
+        if any(meta.get(key) != value for key, value in self.index_settings):
+            raise ValueError("index settings differ from the reviewed corpus pin")
         version = meta.get("corpus_version", LEGACY_VERSION)
         if (version != self.version
                 or meta.get("corpus_manifest_sha256") != self.sha256
@@ -63,7 +108,7 @@ PINS = {
 def select(version: str) -> CorpusPin:
     try:
         return PINS[version]
-    except KeyError as exc:
+    except (KeyError, TypeError) as exc:
         raise ValueError(f"unknown corpus version: {version}") from exc
 
 
@@ -72,7 +117,10 @@ def clean_revision(root: Path) -> str:
         return subprocess.check_output(["git", "-C", str(root), *args],
                                        encoding="utf-8").strip()
 
-    revision = git("rev-parse", "HEAD")
-    if git("status", "--porcelain"):
-        raise ValueError("corpus provenance requires a clean checkout")
+    try:
+        revision = git("rev-parse", "HEAD")
+        if git("status", "--porcelain"):
+            raise ValueError("corpus provenance requires a clean checkout")
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("corpus provenance requires a readable Git checkout") from exc
     return revision

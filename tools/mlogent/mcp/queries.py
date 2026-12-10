@@ -89,6 +89,26 @@ def _knowledge_legacy(args):
     if type(rerank) is not bool:
         raise ValueError("rerank must be a boolean")
 
+    import kb
+    from knowledge_corpus import CorpusIntegrityError, source_version
+    selected = None
+    try:
+        selected = source_version(kb.ROOT)
+        if selected is not None or kb.DB_PATH.is_file():
+            with closing(kb._open()) as admitted:
+                if selected is None and admitted.execute(
+                        "SELECT 1 FROM sqlite_master WHERE name='index_meta'").fetchone():
+                    row = admitted.execute("SELECT value FROM index_meta WHERE key='corpus_version'").fetchone()
+                    selected = row[0] if row else None
+    except (CorpusIntegrityError, ValueError, TypeError, AttributeError) as exc:
+        return {"mode": "unavailable", "status": "corpus_integrity_error", "degraded": True,
+                "hits": [], "error": {"code": "corpus_integrity_error", "message": str(exc)}}
+    except (OSError, sqlite3.Error):
+        if selected is not None:
+            return {"mode": "unavailable", "status": "corpus_integrity_error", "degraded": True,
+                    "hits": [], "error": {"code": "corpus_integrity_error",
+                                           "message": "Cannot open the versioned index safely."}}
+
     fact = _structured_lookup(query, version)
     if fact is not None:
         if domain and domain.casefold() != fact.get("domain", "data").casefold():
@@ -122,6 +142,8 @@ def _knowledge_legacy(args):
             try:
                 hits = kb.search(expanded, k=k, scope=kind, version=version,
                                  domain=domain, status=status, mode=mode, rerank=rerank)
+            except CorpusIntegrityError:
+                raise
             except Exception:
                 if requested_mode is not None or mode != "hybrid":
                     raise
@@ -142,11 +164,19 @@ def _knowledge_legacy(args):
                     "terminology_policy": "Use zh_CN for vanilla prose; preserve IDs in code. "
                                           "Aliases are search aids, not official translations. "
                                           "Mod content needs its own matching locale bundle."}
+    except CorpusIntegrityError as exc:
+        return {"mode": "unavailable", "status": "corpus_integrity_error", "degraded": True,
+                "hits": [], "error": {"code": "corpus_integrity_error", "message": str(exc)}}
     except (ImportError, OSError, ValueError, SystemExit):
         if requested_mode is not None:
             raise
         # A dependency-free Keyword fallback is valid only when the caller
         # left engine selection to automatic detection.
+
+    if selected is not None:
+        return {"mode": "unavailable", "status": "index_unavailable", "degraded": True,
+                "hits": [], "error": {"code": "index_unavailable",
+                                       "message": "The admitted index could not complete retrieval."}}
 
     hits = kb_grep.search(expanded, k=max(k, 20), include_docs=(kind == "all"))
     # Apply the same version/domain/status filters to the no-index fallback.
@@ -243,7 +273,7 @@ def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
 def _knowledge_snapshot() -> dict:
     """Return the same source manifest identity recorded by the KB builder."""
     import kb
-    from knowledge_corpus import select
+    from knowledge_corpus import CorpusIntegrityError, source_version
 
     records = []
     allowed_paths = {}
@@ -280,25 +310,23 @@ def _knowledge_snapshot() -> dict:
     index_info = {"state": "missing", "corpus_sha256": None,
                   "source_revision": None, "schema_version": None,
                   "chunker_version": None}
+    try:
+        corpus_version = source_version(kb.ROOT)
+    except (OSError, ValueError, TypeError, AttributeError):
+        corpus_version = None
+        index_info["state"] = "invalid"
     if kb.DB_PATH.is_file():
         try:
             uri = kb.DB_PATH.resolve().as_uri() + "?mode=ro"
             with closing(sqlite3.connect(uri, uri=True, timeout=1)) as conn:
+                conn.execute("BEGIN")
                 meta = dict(conn.execute("SELECT key, value FROM index_meta"))
-            available = meta.get("corpus_manifest_sha256") == corpus_sha
-            release = kb.ROOT / "RELEASE-METADATA.json"
-            release_version = (json.loads(release.read_text(encoding="utf-8"))
-                               .get("knowledge_corpus_version") if release.is_file() else None)
-            if release_version is not None or "corpus_version" in meta:
+                corpus_version = corpus_version or meta.get("corpus_version")
+                available = meta.get("corpus_manifest_sha256") == corpus_sha
                 try:
-                    pin = select(release_version if release_version is not None else meta["corpus_version"])
-                    pin.validate(kb.corpus_records())
-                    pin.validate_index(meta, revision)
-                    available = not dirty and not partial_source_snapshot
-                except (OSError, SystemExit, ValueError):
+                    kb.admit_index(conn)
+                except CorpusIntegrityError:
                     available = False
-                # Unversioned legacy indexes retain partial-source behavior.
-                if not available:
                     partial_source_snapshot = False
             index_info = {
                 "state": "available" if available else "stale",
@@ -319,6 +347,7 @@ def _knowledge_snapshot() -> dict:
             "source_revision": revision, "source_worktree_dirty": dirty,
             "knowledge_index_sha256": knowledge_index_sha256,
             "index": index_info, "source_snapshot_partial": partial_source_snapshot,
+            **({"corpus_version": corpus_version} if corpus_version is not None else {}),
             "_allowed_paths": allowed_paths}
 
 
@@ -590,6 +619,7 @@ def _read_reference(args: dict) -> dict:
         else:
             live, allowed_paths = _code_snapshot()
         if (live.get("corpus_sha256") != entry["snapshot"].get("corpus_sha256")
+                or live.get("corpus_version") != entry["snapshot"].get("corpus_version")
                 or live.get("source_revision") != entry["snapshot"].get("source_revision")
                 or live.get("source_worktree_dirty") != entry["snapshot"].get("source_worktree_dirty")
                 or live.get("knowledge_index_sha256") != entry["snapshot"].get("knowledge_index_sha256")
@@ -914,6 +944,9 @@ def _compact_search(args: dict) -> dict:
     fetch_args = dict(args)
     fetch_args["k"] = min(20, k + requested_offset)
     result = _knowledge_legacy(fetch_args)
+    if result.get("status") in {"corpus_integrity_error", "index_unavailable"}:
+        return {"schema": "mlog-kb-compact/v1", "action": "search", **result,
+                "snapshot": snapshot, "official_terms": [], "truncated": False}
     if result.get("mode") == "structured":
         structured = _structured_compact(result, snapshot, allowed_paths)
         structured["budget"] = {"limit_bytes": _budget(args), "response_bytes": 0,

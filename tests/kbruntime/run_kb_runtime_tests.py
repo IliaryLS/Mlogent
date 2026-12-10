@@ -184,8 +184,8 @@ class IndexBuildTests(unittest.TestCase):
         conn.executemany("INSERT INTO index_meta(key,value) VALUES(?,?)", [
                 ("schema_version", "2"), ("chunker_version", "kb-chunker-v3"),
                 ("embedding_model", "test-model"), ("embedding_dimensions", "3"),
-                ("corpus_manifest_sha256", "b" * 64),
-                ("source_revision", "test-revision"), ("source_worktree_dirty", "0"),
+                ("corpus_manifest_sha256", kb.knowledge_corpus.select("b2-v1").sha256),
+                ("source_revision", "a" * 40), ("source_worktree_dirty", "0"),
                 ("data_record_text_version", "record-content-v2")])
         conn.commit(); conn.close()
 
@@ -195,7 +195,8 @@ class IndexBuildTests(unittest.TestCase):
             staged, active = root / "staged.sqlite3", root / "active.sqlite3"
             self._make_publishable(staged, "new staged fact text")
             self._make_publishable(active, "old active fact text")
-            result = publish_db.publish(staged, active)
+            with patch.object(kb, "validate_corpus_source", return_value="a" * 40):
+                result = publish_db.publish(staged, active)
             self.assertTrue(Path(result["rollback"]).is_file())
             self.assertEqual(publish_db.validate(active)["chunks"], 1)
             conn = sqlite3.connect(active)
@@ -223,7 +224,8 @@ class IndexBuildTests(unittest.TestCase):
                 conn.commit(); conn.close()
                 raise RuntimeError("injected publish interruption")
 
-            with patch.object(publish_db, "_copy_into_open_target", side_effect=corrupt_then_fail):
+            with (patch.object(publish_db, "_copy_into_open_target", side_effect=corrupt_then_fail),
+                  patch.object(kb, "validate_corpus_source", return_value="a" * 40)):
                 with self.assertRaisesRegex(RuntimeError, "injected"):
                     publish_db.publish(staged, active)
             conn = sqlite3.connect(active)

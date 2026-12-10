@@ -535,6 +535,8 @@ def corpus_records(root: Path | None = None, *, strict: bool = True) -> list[tup
             path = directory / Path(rel).relative_to("knowledge")
         sources.append((rel, path))
     if strict:
+        if any(path.absolute() != path.resolve() for _, path in sources):
+            raise ValueError("corpus source uses a filesystem alias")
         roots = (root.resolve(), directory.resolve())
         if any(not any(path.resolve().is_relative_to(base) for base in roots) for _, path in sources):
             raise ValueError("corpus source path escapes the allowed source roots")
@@ -641,10 +643,15 @@ def _metadata_for(path: Path, rel: str, source_hash: str,
 # ---------------------------------------------------------------- index
 def _build_unlocked(quiet: bool = False, output: Path | None = None,
                    *, corpus_version: str | None = None) -> dict:
-    pin = knowledge_corpus.select(corpus_version) if corpus_version is not None else None
+    if corpus_version is not None:
+        knowledge_corpus.select(corpus_version)
+    selected = knowledge_corpus.source_version(ROOT)
+    if selected is not None and corpus_version is not None and selected != corpus_version:
+        raise ValueError("requested corpus version differs from the source version")
+    version = corpus_version if corpus_version is not None else selected
+    pin = knowledge_corpus.select(version) if version is not None else None
     if pin:
-        pin.validate(corpus_records())
-        revision = knowledge_corpus.clean_revision(ROOT)
+        revision = validate_corpus_source(pin)
     KB_DIR.mkdir(parents=True, exist_ok=True)
     output = Path(output) if output is not None else KB_DIR / "staging" / "kb.sqlite3"
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -657,13 +664,14 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None,
     try:
         stats = _build_index(conn, output, quiet)
         if pin:
-            pin.validate(corpus_records())
-            if knowledge_corpus.clean_revision(ROOT) != revision:
+            if validate_corpus_source(pin) != revision:
                 raise ValueError("source revision changed during index build")
-            pin.validate_index({**stats, "corpus_version": pin.version,
-                                "source_worktree_dirty": "1" if stats["source_worktree_dirty"] else "0"},
-                               revision)
+            if (ROOT / "RELEASE-METADATA.json").is_file():
+                stats.update(source_revision=revision, source_worktree_dirty=False)
+                conn.executemany("UPDATE index_meta SET value=? WHERE key=?",
+                                 [(revision, "source_revision"), ("0", "source_worktree_dirty")])
             conn.execute("INSERT INTO index_meta VALUES (?, ?)", ("corpus_version", pin.version))
+            pin.validate_index(dict(conn.execute("SELECT key,value FROM index_meta")), revision)
             conn.commit()
             stats["corpus_version"] = pin.version
         conn.close()
@@ -813,13 +821,54 @@ def build(quiet: bool = False, output: Path | None = None,
                    *, corpus_version: str | None = None) -> dict:
     from mlog_resource_scheduler import SCHEDULER
     with SCHEDULER.hold(_knowledge_request("write", timeout=120)):
+        if corpus_version is None:
+            return _build_unlocked(quiet, output)
         return _build_unlocked(quiet, output, corpus_version=corpus_version)
+
+
+def validate_corpus_source(pin: knowledge_corpus.CorpusPin) -> str:
+    declared = knowledge_corpus.source_version(ROOT)
+    if declared is not None and declared != pin.version:
+        raise ValueError("selected corpus does not match the source version")
+    if (ROOT / "RELEASE-METADATA.json").is_file():
+        from verify_knowledge_corpus import verify
+        verify(ROOT, pin.version)
+        return json.loads((ROOT / "RELEASE-METADATA.json").read_text(encoding="utf-8"))["source_revision"]
+    pin.validate(corpus_records())
+    pin.validate_retrieval_inputs(ROOT)
+    return knowledge_corpus.clean_revision(ROOT)
+
+
+def admit_index(conn: sqlite3.Connection) -> str | None:
+    """Validate on the same read transaction used to retrieve rows."""
+    try:
+        declared = knowledge_corpus.source_version(ROOT)
+        has_metadata = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='index_meta'").fetchone()
+        meta = dict(conn.execute("SELECT key,value FROM index_meta")) if has_metadata else {}
+        version = meta.get("corpus_version")
+        if declared is None and version is None:
+            return None  # Explicit compatibility for pre-versioned source and indexes.
+        pin = knowledge_corpus.select(declared if declared is not None else version)
+        pin.validate_index(meta, validate_corpus_source(pin))
+        return pin.version
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, SystemExit, sqlite3.Error) as exc:
+        raise knowledge_corpus.CorpusIntegrityError(str(exc)) from exc
 
 
 def _open() -> sqlite3.Connection:
     if not DB_PATH.exists():
+        if knowledge_corpus.source_version(ROOT) is not None:
+            raise knowledge_corpus.CorpusIntegrityError("versioned corpus requires a verified index")
         raise SystemExit("no index yet: python tools/kb.py build")
-    return sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        conn.execute("BEGIN")
+        admit_index(conn)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
 
 
 def _fts_query(q: str) -> str:

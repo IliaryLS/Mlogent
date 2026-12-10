@@ -137,7 +137,9 @@ def knowledge_source_records(corpus_version: str = "b2-v1") -> list[tuple[str, s
     import knowledge_corpus
 
     records = kb.corpus_records(Path(ROOT))
-    knowledge_corpus.select(corpus_version).validate(records)
+    pin = knowledge_corpus.select(corpus_version)
+    pin.validate(records)
+    pin.validate_retrieval_inputs(Path(ROOT))
     return records
 
 
