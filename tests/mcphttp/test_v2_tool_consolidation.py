@@ -145,6 +145,131 @@ class V2ToolConsolidationTests(unittest.TestCase):
             self.assertIn("world_logic_code", reply["result"]["content"][0]["text"])
             world_handle.assert_not_called()
 
+    def test_processors_include_code_requires_complete_coordinates_and_defaults_off(self):
+        read_tool = next(tool for tool in TOOLS_V2 if tool["name"] == "mlog_world_read")
+        self.assertFalse(read_tool["inputSchema"]["properties"]["include_code"]["default"])
+
+        routed = []
+        adapter = lambda handler: lambda arguments: routed.append((handler, arguments)) or {"ok": True}
+        handled, result = dispatch_v2_tool(
+            "mlog_world_read", {"target": "processors"},
+            mlog_module=mlog_mcp, world_adapter=adapter,
+        )
+        self.assertTrue(handled)
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(routed, [("world_logic", {})])
+
+        for arguments in (
+            {"target": "processors", "include_code": True},
+            {"target": "processors", "include_code": True, "x": 3},
+            {"target": "processors", "include_code": True, "y": 4},
+            {"target": "processors", "include_code": "false", "x": 3, "y": 4},
+        ):
+            message = "must be a boolean" if type(arguments["include_code"]) is not bool else \
+                "requires both processor coordinates x and y"
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(ValueError, message):
+                dispatch_v2_tool(
+                    "mlog_world_read", arguments,
+                    mlog_module=mlog_mcp, world_adapter=adapter,
+                )
+
+    def test_non_string_routing_selectors_fail_before_http_or_stdio_dispatch(self):
+        invalid_arguments = [
+            {"mode": []},
+            {"mode": {}},
+            {"mode": True},
+            {"mode": 1},
+        ]
+        for idx, arguments in enumerate(invalid_arguments, start=1):
+            request = {
+                "jsonrpc": "2.0", "id": idx, "method": "tools/call",
+                "params": {"name": "mlog_sim", "arguments": arguments},
+            }
+            with self.subTest(transport="http", arguments=arguments), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}
+            ):
+                status, http_reply = mlog_mcp_http_profiles.dispatch(
+                    request, profile="runner", principal="invalid-selector-test")
+                self.assertEqual(status, 200)
+                self.assertEqual(http_reply["error"]["code"], -32602)
+
+            with self.subTest(transport="stdio", arguments=arguments), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}
+            ):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    mlog_mcp.handle(request)
+                stdio_reply = json.loads(output.getvalue())
+                self.assertEqual(stdio_reply["error"]["code"], -32602)
+
+    def test_mlog_kb_read_uses_effective_action_for_acl_and_rejects_conflicts(self):
+        with tempfile.TemporaryDirectory(prefix="mlog-v2-kb-search-only-") as temp:
+            users_file = Path(temp) / "users.json"
+            users_file.write_text(json.dumps({
+                "static_profile": "kb_search_only",
+                "profiles": {
+                    "kb_search_only": {
+                        "label": "KB search only", "rpm": 30,
+                        "tools": ["mlog_kb"],
+                        "tool_actions": {"mlog_kb": ["knowledge", "all"]},
+                    },
+                },
+            }), encoding="utf-8")
+            read_args = {
+                "action": "read", "kind": "knowledge",
+                "evidence_ref": "ev1_abcdefghijklmnopqrstuvwx",
+            }
+            self.assertEqual(normalize_tool_call("mlog_kb", read_args).sub_action, "read")
+
+            with patch.object(mlog_acl, "USERS_FILE", str(users_file)), patch.dict(
+                os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}
+            ), patch.dict(mlog_mcp.HANDLERS) as handlers:
+                # The built-in Reader still supports evidence reads after Search.
+                self.assertTrue(mlog_acl.allows("reader", "mlog_kb", read_args))
+                read_handler = MagicMock(return_value={"status": "should-not-run"})
+                handlers["mlog_kb"] = read_handler
+                reader_status, reader_reply = mlog_mcp_http_profiles.dispatch({
+                    "jsonrpc": "2.0", "id": 13, "method": "tools/call",
+                    "params": {"name": "mlog_kb", "arguments": read_args},
+                }, profile="reader", principal="reader-search-read-test")
+                self.assertEqual(reader_status, 200)
+                self.assertFalse(reader_reply["result"]["isError"])
+                read_handler.assert_called_once_with({
+                    "action": "read", "evidence_ref": read_args["evidence_ref"],
+                })
+                read_handler.reset_mock()
+                status, denied = mlog_mcp_http_profiles.dispatch({
+                    "jsonrpc": "2.0", "id": 14, "method": "tools/call",
+                    "params": {"name": "mlog_kb", "arguments": read_args},
+                }, profile="kb_search_only", principal="kb-search-only-test")
+                self.assertEqual(status, 200)
+                self.assertTrue(denied["result"]["isError"])
+                read_handler.assert_not_called()
+
+        contradictory_calls = (
+            {"action": "search", "kind": "read", "query": "Mindustry"},
+            {"action": "read", "kind": "search", "evidence_ref": "ev1_abcdefghijklmnopqrstuvwx"},
+        )
+        with patch.object(mlog_acl, "USERS_FILE", str(users_file)), patch.dict(
+            os.environ, {"MLOG_MCP_SCHEMA_VERSION": "v2"}
+        ):
+            for idx, contradictory in enumerate(contradictory_calls, start=15):
+                with self.subTest(arguments=contradictory):
+                    with self.assertRaisesRegex(ValueError, "conflicts with action"):
+                        normalize_tool_call("mlog_kb", contradictory)
+                    request = {
+                        "jsonrpc": "2.0", "id": idx, "method": "tools/call",
+                        "params": {"name": "mlog_kb", "arguments": contradictory},
+                    }
+                    status, http_reply = mlog_mcp_http_profiles.dispatch(
+                        request, profile="runner", principal="kb-conflict-test")
+                    self.assertEqual(status, 200)
+                    self.assertEqual(http_reply["error"]["code"], -32602)
+                    output = io.StringIO()
+                    with contextlib.redirect_stdout(output):
+                        mlog_mcp.handle(request)
+                    self.assertEqual(json.loads(output.getvalue())["error"]["code"], -32602)
+
     def test_authoritative_handler_registry_completeness_and_zero_uncovered(self):
         world_handlers = getattr(mlog_mcp_http_profiles.W, "HANDLERS", None)
         report = registry_coverage_report(mlog_mcp.HANDLERS, world_handlers)

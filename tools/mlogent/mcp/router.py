@@ -258,7 +258,7 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "block": {"type": "string"},
                 "team": {"type": "string"},
                 "cache": {"type": "string", "enum": ["auto", "fresh"]},
-                "include_code": {"type": "boolean", "default": True},
+                "include_code": {"type": "boolean", "default": False},
             },
             "additionalProperties": False,
         },
@@ -568,11 +568,35 @@ def normalize_tool_call(name: str, raw_args: dict[str, Any] | None) -> Normalize
     args = dict(raw_args or {})
     legacy_name: str | None = None
 
+    selector_tool = LEGACY_TOOL_ALIASES.get(name, (name, None))[0]
+    selector_key, _ = ACTION_FIELD_MAP.get(selector_tool, (None, None))
+    if selector_key and selector_key in args:
+        selector = args[selector_key]
+        if selector is not None and not isinstance(selector, str):
+            raise ValueError(f"Routing argument '{selector_key}' must be a string.")
+
     if name in SAME_NAME_V2_TOOLS:
         canonical_tool = name
         routing_key, default_val = ACTION_FIELD_MAP[canonical_tool]
-        if canonical_tool == "mlog_kb" and args.get("action") == "read" and "kind" not in args:
-            sub_action = "read"
+        if canonical_tool == "mlog_kb":
+            selector = args.pop(routing_key, None)
+            action = args.get("action")
+            if action == "read":
+                if selector in ("search", "artifact", "fidelity"):
+                    raise ValueError(
+                        f"Routing argument '{routing_key}={selector}' conflicts with action='read'."
+                    )
+                # `action` selects the operation; `kind` may carry the evidence
+                # scope, but it must not make a read look like a search to ACL.
+                sub_action = "read"
+            elif selector == "read":
+                if action not in (None, "read"):
+                    raise ValueError(
+                        f"Routing argument '{routing_key}=read' conflicts with action={action!r}."
+                    )
+                sub_action = "read"
+            else:
+                sub_action = selector if selector is not None else default_val
         elif routing_key:
             raw_selector = args.pop(routing_key, None)
             sub_action = raw_selector if raw_selector is not None else default_val
@@ -855,7 +879,14 @@ def _adapt_world_call(
         args.pop("target", None)
         if sub == "processors":
             include_code = args.pop("include_code", False)
-            if include_code and "x" in args and "y" in args:
+            if type(include_code) is not bool:
+                raise ValueError("include_code must be a boolean.")
+            if include_code:
+                missing = [key for key in ("x", "y") if key not in args]
+                if missing:
+                    raise ValueError(
+                        "include_code=true requires both processor coordinates x and y."
+                    )
                 handler_name = "world_logic_code"
                 args = {key: args[key] for key in ("x", "y", "cache") if key in args}
             else:
