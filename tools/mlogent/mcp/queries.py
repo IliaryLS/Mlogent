@@ -6,6 +6,7 @@ from collections import OrderedDict
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
@@ -89,12 +90,21 @@ def _knowledge_legacy(args):
     if type(rerank) is not bool:
         raise ValueError("rerank must be a boolean")
 
-    import kb
     from knowledge_corpus import CorpusIntegrityError, legacy_only, source_version
     selected = None
     try:
-        selected = source_version(kb.ROOT)
-        if selected is not None or not legacy_only() or kb.DB_PATH.is_file():
+        try:
+            import kb
+        except ImportError:
+            if requested_mode is not None:
+                raise
+            checked_root = Path(os.environ.get("KB_ROOT", Path(__file__).resolve().parents[3]))
+            if source_version(checked_root) is not None or not legacy_only():
+                raise CorpusIntegrityError("versioned corpus requires the index runtime")
+            kb = None
+        if kb is not None:
+            selected = source_version(kb.ROOT)
+        if kb is not None and (selected is not None or not legacy_only() or kb.DB_PATH.is_file()):
             with closing(kb._open()) as admitted:
                 if selected is None and admitted.execute(
                         "SELECT 1 FROM sqlite_master WHERE name='index_meta'").fetchone():
