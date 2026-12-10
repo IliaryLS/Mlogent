@@ -1,0 +1,22 @@
+[
+  {
+    "label": "",
+    "vars": {
+      "@counter": "4"
+    },
+    "counter": 4.0,
+    "ipt": 2.0,
+    "accumulator": 6.0,
+    "text": "AB",
+    "skipped": [],
+    "processor_block": "micro-processor",
+    "executed": true,
+    "name": "headless-draw.mlog",
+    "steps": 5,
+    "mode": "tick",
+    "update": "all",
+    "processor": "micro",
+    "links": [],
+    "pads": []
+  }
+]

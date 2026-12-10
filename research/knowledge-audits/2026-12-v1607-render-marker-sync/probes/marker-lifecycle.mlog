@@ -1,0 +1,20 @@
+makemarker text 7 8 9 false
+makemarker shape 7 30 30 false
+makemarker text 8 10 11 false
+makemarker shape 8 30 30 true
+makemarker text 9 1 2 false
+print "A"
+setmarker flushText 999 false 0 0
+setmarker flushText 9 false 0 0
+print "B"
+printflush message1
+print "C"
+setmarker flushText 9 false 0 0
+makemarker text 11 2 3 false
+print "M"
+setmarker flushText 999 false 0 0
+setmarker flushText 11 false 0 0
+makemarker text 12 1 2 false
+setmarker remove 12 0 0 0
+makemarker line 12 40 41 false
+stop
