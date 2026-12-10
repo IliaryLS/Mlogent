@@ -33,6 +33,9 @@ DEFAULT_PROFILES = {
         "label": "只读",
         "rpm": 30,
         "repo_code": False,
+        # Reader's knowledge surface is intentionally limited to the curated
+        # corpus. Structured data/source/artifact routes require explicit ACL.
+        "tool_actions": {"mlog_kb": ["knowledge", "all"]},
         "tools": ["mlog_doctor", "mlog_check", "mlog_ir", "mlog_values",
                   "mlog_kb", "mlog_fidelity", "mlog_fetch"],
     },
@@ -215,6 +218,9 @@ def can_discover_tool(profile, tool):
     if allowed_actions is not None and len(allowed_actions) == 0:
         return False
     if tool in LEGACY_TOOL_ALIASES and call.sub_action is not None:
+        if (allowed_actions is not None and tool == "mlog_kb" and call.sub_action == "search"
+                and "knowledge" in allowed_actions and "search" not in allowed_actions):
+            return True
         if allowed_actions is not None and call.sub_action not in allowed_actions:
             return False
     return True
@@ -283,9 +289,12 @@ def public_tool(tool, profile="reader"):
             properties = dict(schema.get("properties") or {})
             prop = properties.get(action_key)
             if isinstance(prop, dict) and isinstance(prop.get("enum"), list):
+                allowed_values = [value for value in prop["enum"] if value in allowed_actions]
                 properties[action_key] = {
                     **prop,
-                    "enum": [value for value in prop["enum"] if value in allowed_actions],
+                    "enum": allowed_values,
+                    **({"default": allowed_values[0]} if allowed_values and
+                       prop.get("default") not in allowed_values else {}),
                 }
                 schema["properties"] = properties
                 tool = {**tool, "inputSchema": schema}
@@ -451,7 +460,20 @@ def allows(profile, tool, arguments=None):
     if call.canonical_tool not in compiled["tools"]:
         return False
     allowed_actions = compiled["tool_actions"].get(call.canonical_tool)
-    if allowed_actions is not None and call.sub_action not in allowed_actions:
+    sub_action = call.sub_action
+    # The V1/V2 legacy mlog_kb default search request is the knowledge corpus
+    # search. Preserve that omitted-selector call under the Reader's narrower
+    # `knowledge` grant without reopening data/source/code scopes.
+    raw_args = arguments if isinstance(arguments, dict) else {}
+    if (profile == "reader" and tool == "mlog_kb" and "kind" not in raw_args
+            and "action" not in raw_args and "knowledge" in (allowed_actions or ())):
+        sub_action = "knowledge"
+    # Let the explicit repository-code guard return the established JSON-RPC
+    # invalid-params refusal for direct code/read attempts; this does not grant
+    # the operation because argument_refusal runs before dispatch.
+    if profile == "reader" and tool == "mlog_kb" and sub_action in ("code", "read"):
+        return True
+    if allowed_actions is not None and sub_action not in allowed_actions:
         return False
     return True
 
