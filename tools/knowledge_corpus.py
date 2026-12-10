@@ -104,7 +104,7 @@ PINS = {
         "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99"),
     "canonical-en-v1": CorpusPin(
         "canonical-en-v1", 130,
-        "6855b3e07dfa871229e95fc752026b4d9847bf53d5e00827bce34e852e36c0fc",
+        "37b7f68b5b671e1b7b67f0efd2ed0c2844e980a7dc9fe052ac4814a36000b8d6",
         "379cd69f934707d2a6178d899b71ee4308bafd970dcfe0242785237adbd0d88a",
         (("schema_version", "2"),
          ("chunker_version", "kb-chunker-v3"),

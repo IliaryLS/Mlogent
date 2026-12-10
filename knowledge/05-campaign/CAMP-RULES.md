@@ -5,7 +5,7 @@ domain: camp
 status: active
 ver: [v160.7_rt, v159.3_src]
 conf: E
-src: jar:v160.7#mindustry.game.Rules（反射 118 字段）；Mindustry-Source/core/src/mindustry/game/Rules.java:1-260；core/Logic.java:269-374；entities/Units.java:119-125
+src: jar:v160.7#mindustry.game.Rules (118 reflected fields); Mindustry-Source/core/src/mindustry/game/Rules.java:1-260；core/Logic.java:269-374；entities/Units.java:119-125
 data: [00-data/rules.json#records, 00-data/rt_list_Rules.json]
 depends: [CAMP.WAVES.001]
 tags: [rules, custom, waves, multipliers]

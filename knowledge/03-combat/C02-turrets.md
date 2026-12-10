@@ -12,7 +12,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/turrets/ReloadTurret.java:25-51"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/turrets/ItemTurret.java:129-219"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/turrets/Turret.java:194-200"
-  - "MBO/gamedata/v160.7/gamedata.json (jar 反射 raw 字段，28 个 turret)"
+  - "MBO/gamedata/v160.7/gamedata.json (JAR reflection of raw fields; 28 turrets)"
 data: [00-data/turrets.json]
 depends: [COMBAT.BULLET.001, COMBAT.DAMAGE.001]
 tags: [turret, reload, coolant, ammo, shootCone, heat, fire-rate]

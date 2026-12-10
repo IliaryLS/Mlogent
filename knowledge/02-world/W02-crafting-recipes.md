@@ -12,7 +12,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/consumers/ConsumeItems.java:44-53"
   - "Mindustry-Source/core/src/mindustry/world/consumers/ConsumeLiquid.java:36-52"
   - "Mindustry-Source/core/src/mindustry/game/Schematic.java:126-132"
-  - "MBO/gamedata/v160.7/gamedata.json (jar 反射，33 个带 recipe 的方块)"
+  - "MBO/gamedata/v160.7/gamedata.json (JAR reflection; 33 blocks with recipes)"
 data: [00-data/blocks.json]
 depends: [WORLD.BLOCKS.001]
 tags: [recipes, craftTime, crafters, ConsumeItems, ConsumeLiquid, schematics, efficiency]

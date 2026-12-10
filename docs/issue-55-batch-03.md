@@ -19,7 +19,7 @@ Previous hashes are from candidate head `d4d411f48912de175bbea0156dba9ff2f48bd88
 | Batch 02 checkpoint | 130 | `97a64b9fb5e19cf6623d8e42e4b31d9431779a05a5afd16d8b52d5738e9fa511` | `379cd69f934707d2a6178d899b71ee4308bafd970dcfe0242785237adbd0d88a` |
 | Batch 03 candidate | 130 | `6855b3e07dfa871229e95fc752026b4d9847bf53d5e00827bce34e852e36c0fc` | `379cd69f934707d2a6178d899b71ee4308bafd970dcfe0242785237adbd0d88a` |
 
-The candidate source pin advances with these article bytes. The retrieval-input digest stays the same because the marker, navigation index, and `data/game/` inputs did not change. Frozen `b2-v1` inputs remain unchanged.
+This report records the Batch 03 checkpoint; Batch 04 advances the source pin with three additional source-label edits. See [Batch 04](issue-55-batch-04.md) for the current candidate. The retrieval-input digest stays the same because the marker, navigation index, and `data/game/` inputs did not change. Frozen `b2-v1` inputs remain unchanged.
 
 ## Inventory and ownership recheck
 
