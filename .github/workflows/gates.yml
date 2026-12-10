@@ -51,6 +51,9 @@ jobs:
           raise SystemExit(result.returncode)
           PY
 
+      - name: Ops gateway transport regressions
+        run: python tests/mcphttp/test_ops_transport.py
+
       - name: Golden corpus (blueprints byte-for-byte)
         run: python tests/run_tests.py
 
