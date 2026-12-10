@@ -456,7 +456,7 @@ class RealOpsRuntimeHTTPAcceptance(unittest.TestCase):
 
         token_to_revoke = self.tokens["ops-b"]
         revoke_status, _, _ = self._post("/revoke", urlencode({
-            "token": token_to_revoke["access_token"], "client_id": self.clients["ops-b"]["client_id"],
+            "token": token_to_revoke["access_token"], "client_id": self.clients["reader"]["client_id"],
         }))
         self.assertEqual(revoke_status, 200)
         self.assertEqual(self._rpc_http(token_to_revoke["access_token"],

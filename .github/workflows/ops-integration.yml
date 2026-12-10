@@ -44,6 +44,7 @@ jobs:
           socket_path="$socket_dir/ops.sock"
           runtime_config="$run_dir/runtime.json"
           gateway_config="$run_dir/gateway.json"
+          runtime_pid_file="$socket_dir/runtime.pid"
           runtime_log="$socket_dir/runtime.log"
           sudo useradd --system --no-create-home --shell /usr/sbin/nologin --gid "$gateway_group" "$runtime_user"
           mkdir -p "$run_dir"
@@ -79,13 +80,14 @@ jobs:
           sudo -u "$runtime_user" -g "$gateway_group" env \
             PYTHONPATH="$GITHUB_WORKSPACE/Mlogent-Ops" \
             PYTHONDONTWRITEBYTECODE=1 \
+            bash -c 'echo "$$" > "$1"; shift; exec "$@"' bash "$runtime_pid_file" \
             "$python_bin" -m mlogent_ops.server_runtime \
             --config "$runtime_config" --socket "$socket_path" \
             >"$runtime_log" 2>&1 &
           runtime_pid=$!
           for attempt in $(seq 1 100); do
             if [ -S "$socket_path" ]; then break; fi
-            if ! kill -0 "$runtime_pid" 2>/dev/null; then
+            if [ -s "$runtime_log" ] && [ -s "$runtime_pid_file" ] && ! sudo kill -0 "$(cat "$runtime_pid_file")" 2>/dev/null; then
               cat "$runtime_log" || true
               exit 1
             fi
@@ -100,6 +102,7 @@ jobs:
             echo "MLOG_OPS_GATEWAY_CONFIG=$gateway_config"
             echo "MLOG_OPS_TEST_SOCKET=$socket_path"
             echo "MLOG_OPS_RUNTIME_PID=$runtime_pid"
+            echo "MLOG_OPS_RUNTIME_PID_FILE=$runtime_pid_file"
             echo "MLOG_OPS_TEST_RUNTIME_LOG=$runtime_log"
             echo "MLOG_OPS_RUNTIME_USER=$runtime_user"
             echo "MLOG_OPS_RUNTIME_ROOT=$GITHUB_WORKSPACE/Mlogent-Ops"
@@ -114,11 +117,14 @@ jobs:
         shell: bash
         run: |
           set +e
-          if [ -n "${MLOG_OPS_RUNTIME_PID:-}" ]; then
-            sudo kill -TERM "$MLOG_OPS_RUNTIME_PID" 2>/dev/null
-            for attempt in $(seq 1 40); do
-              kill -0 "$MLOG_OPS_RUNTIME_PID" 2>/dev/null || break
-              sleep 0.05
-            done
-            sudo kill -KILL "$MLOG_OPS_RUNTIME_PID" 2>/dev/null
+          if [ -n "${MLOG_OPS_RUNTIME_PID_FILE:-}" ] && [ -r "$MLOG_OPS_RUNTIME_PID_FILE" ]; then
+            runtime_pid="$(cat "$MLOG_OPS_RUNTIME_PID_FILE")"
+            if sudo kill -0 "$runtime_pid" 2>/dev/null; then
+              sudo kill -TERM "$runtime_pid" 2>/dev/null
+              for attempt in $(seq 1 40); do
+                sudo kill -0 "$runtime_pid" 2>/dev/null || break
+                sleep 0.05
+              done
+              sudo kill -KILL "$runtime_pid" 2>/dev/null || true
+            fi
           fi
