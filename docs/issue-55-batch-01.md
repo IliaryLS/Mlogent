@@ -2,7 +2,7 @@
 
 **Status:** prepared for independent review; no merge, release, publication, or production change.
 
-This is the first small English corpus batch after the Stage A architecture and migration sequence were accepted in PR #58 review. It changes only the two explanatory source labels below. Article identity, path, index route, facts, formulas, and line count stay the same.
+This is the first small English corpus batch after the Stage A architecture and migration sequence were accepted in PR #58 review. It changes three explanatory source labels and one localized rendering of the same numeric value, all outside code blocks. Article identity, path, index route, facts, formulas, and line count stay the same.
 
 | Article ID | Path | Previous file SHA-256 | Candidate file SHA-256 | Edited span |
 | --- | --- | --- | --- | --- |
@@ -32,8 +32,11 @@ The `knowledge_quality_b2_manifest.json`, its five frozen input files, the B2 sl
 - `python tests/kbruntime/test_knowledge_quality_b2.py` — 10 passed against the archived content-equivalent B2 snapshot; the live canonical source is refused by the B2 evaluator.
 - `python tests/kbruntime/test_final_answer_quality_eval.py` — 16 passed against the archived B2 corpus and frozen source inputs.
 - `python tests/kbruntime/test_mcp_release_corpus.py` — passed. Default build and publish selected `canonical-en-v1` for the candidate package, then selected `b2-v1` from an extracted, `.git`-free B2 package; both isolated indexes contained 3,036 chunks.
-- `python tests/kbruntime/test_mcp_knowledge_access.py` — 47 passed, 2 skipped. Both skips require Windows symlink privileges.
+- `python tests/kbruntime/test_mcp_knowledge_access.py` — 49 passed, 2 skipped. Both skips require Windows symlink privileges. This includes full and Compact structured lookup plus explicitly degraded keyword lookup from the verified pin when no index exists; a present but unreadable database still fails closed.
+- `python tests/kbruntime/run_kb_runtime_tests.py` — 24 passed.
+- `python gate.py` — 57/62 passed, 4 optional skips, 1 warning because the local active SQLite index is absent.
 - `python knowledge/tools/check_kb.py --root knowledge --all` — PASS with 333 warnings; no schema errors.
 - `python knowledge/tools/check_en.py` — 103/103 clean.
+- `python tools/check_manifest.py` — 411 repository files match `MANIFEST.repo.sha256`.
 - Local `python tests/kbruntime/test_knowledge_quality_gates.py` — blocked by the optional `Mindustry-Source/core/src/mindustry/logic/LStatements.java` checkout being absent; the GitHub gates workflow fetches the pinned source checkout.
-- Full `python tests/kbruntime/run_kb_runtime_tests.py`, repository manifest/integrity, Windows/Ubuntu exact-head workflows, and final branch-head verification — pending.
+- Windows/Ubuntu exact-head workflows and final branch-head verification — pending.
