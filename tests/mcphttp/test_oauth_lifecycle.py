@@ -113,6 +113,31 @@ class OAuthLifecycle(unittest.TestCase):
         self.assertIsNone(mlog_oauth.ops_subject(mlog_oauth.resolve(pair["access_token"])))
         self.assertIsNone(mlog_oauth.ops_subject(mlog_oauth.resolve(refreshed["access_token"])))
 
+    def test_granted_github_identity_requires_scope_upgrade_and_revocation_stops_challenge(self):
+        client = self.register()
+        issuer, subject = "https://github.com", "987654321"
+        self.assertTrue(mlog_oauth.grant_ops(issuer, subject))
+
+        with mlog_oauth._store_lock():
+            data = mlog_oauth._load_unlocked()
+            grant_version = data["ops_grants"][mlog_oauth._identity_key(issuer, subject)]["version"]
+            base_only = mlog_oauth._issue(
+                data, client["client_id"], "mcp", "reader", "github:987654321",
+                issuer=issuer, subject=subject)
+            full_scope = mlog_oauth._issue(
+                data, client["client_id"], "mcp ops:diagnostics", "reader", "github:987654321",
+                issuer=issuer, subject=subject, ops_grant_version=grant_version)
+            mlog_oauth._write_unlocked(data)
+
+        self.assertTrue(mlog_oauth.ops_scope_upgrade_required(base_only["access_token"]))
+        self.assertFalse(mlog_oauth.ops_scope_upgrade_required(full_scope["access_token"]))
+        self.assertFalse(mlog_oauth.ops_scope_upgrade_required("unknown-token"))
+        self.assertIn('scope="mcp ops:diagnostics"', mlog_oauth.ops_scope_challenge())
+        self.assertIn('error="insufficient_scope"', mlog_oauth.ops_scope_challenge())
+
+        self.assertTrue(mlog_oauth.revoke_ops(issuer, subject))
+        self.assertFalse(mlog_oauth.ops_scope_upgrade_required(base_only["access_token"]))
+
     def test_requested_ops_scope_and_legacy_or_static_identity_never_grant_ops(self):
         client = self.register()
         who = {"name": "ordinary", "profile": "runner"}
@@ -443,3 +468,4 @@ class OAuthLifecycle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

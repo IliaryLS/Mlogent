@@ -70,6 +70,21 @@ def _rpc_error(payload, code, message):
             "error": {"code": code, "message": message}}
 
 
+def _ops_scope_request(payload):
+    requests = payload if isinstance(payload, list) else [payload]
+    for request in requests:
+        if not isinstance(request, dict):
+            continue
+        method = request.get("method")
+        if method == "tools/list":
+            return request
+        if method == "tools/call":
+            params = request.get("params")
+            if isinstance(params, dict) and params.get("name") in OPS.TOOLS:
+                return request
+    return None
+
+
 def _world_adapter(world_tool_name: str, profile: str):
     def _call(args: dict):
         # Authorization must be checked against the final handler selected by
@@ -417,9 +432,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, _json_body(raw))
             return
 
+        scope_request = _ops_scope_request(payload)
+        access_token = getattr(self, "_access_token", None)
+        if scope_request is not None and OAUTH.ops_scope_upgrade_required(access_token):
+            self._send(401, {
+                "jsonrpc": "2.0", "id": scope_request.get("id"),
+                "error": {"code": -32001, "message": "insufficient_scope"},
+            }, {"WWW-Authenticate": OAUTH.ops_scope_challenge()})
+            return
+
         status, reply = dispatch(payload, getattr(self, "_profile", "runner"),
                                 getattr(self, "_user", "anon"), apps=self.server.apps,
-                                access_token=getattr(self, "_access_token", None))
+                                access_token=access_token)
         extra = {}
         head = payload[0] if isinstance(payload, list) and payload else payload
         if isinstance(head, dict) and head.get("method") == "initialize":
@@ -490,3 +514,4 @@ if __name__ == "__main__":
     except Exception:  # pragma: no cover - a crash here should be loud
         traceback.print_exc()
         raise
+
