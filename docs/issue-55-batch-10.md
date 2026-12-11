@@ -7,8 +7,8 @@
 ## Changes
 
 - Moved the maintained guide from `docs/MCP部署.md` to the registered canonical path `docs/mcp-server-deployment.md` as `DOC.MCP.DEPLOY.001`.
-- Replaced the former Chinese path's full guide with a short, explicit compatibility page linking to the canonical English guide. The Chinese README and systemd template can continue using that stable path; historical releases keep their original snapshot.
-- Updated the English project README, documentation index, tools index, and Stage A language inventory. The existing release selector already packages the complete `docs/` tree, so the moved guide and compatibility page are both included without changing packaging logic.
+- Replaced the former Chinese path's full guide with a short, bilingual compatibility page linking to the canonical English guide. Existing links from the Chinese README, English README, tools guide, and systemd template remain usable; historical releases keep their original snapshots.
+- Updated the documentation index and Stage A language inventory. The root README and tools guide are pinned `canonical-en-v1` inputs, so their links deliberately remain on the explicit compatibility path until a new canonical corpus version is reviewed. The existing release selector already packages the complete `docs/` tree, so both files are included without changing packaging logic.
 - Preserved the deployment guide's transport contract, authorization boundaries, security requirements, configuration keys, values, commands, numeric limits, and stated rollback behavior. The systemd template and production infrastructure were not modified or activated.
 
 ## Fidelity and inventory
@@ -17,19 +17,22 @@
 - All 13 fenced examples remain. The transport-shape annotations and the human-readable profile `label` values are translated; machine-readable keys, endpoints, permission fields, and numeric values are retained.
 - The guide has no Han or fullwidth characters. The independent numeric-token audit matches all 51 source numeric tokens.
 - Following the 245 Stage A `TRANSLATE` entries through the path registry, 229 remain at baseline paths and 16 resolve to registered English destinations. The Han scan reports 226 Han-bearing files, 6,926 lines outside fences, 489 inside fences, and 138,409 Han characters. These are inventory diagnostics, not a completion percentage; the compatibility page is a localized pointer and is not scanned as the migrated guide.
-- No runtime corpus or retrieval pin, frozen B2 input, v1 evaluation, knowledge article, or production index was changed. No Schema warning was suppressed.
+- No final runtime corpus or retrieval pin, frozen B2 input, v1 evaluation, knowledge article, or production index was changed. No Schema warning was suppressed.
 
 ## Local validation
 
 | Check | Result |
 |---|---|
 | Protected content audit | PASS — 159 ordered inline-code spans, heading hierarchy, 51 numeric tokens, and 13 fenced examples accounted for; no Han/fullwidth characters in the English guide. |
-| Active path references | PASS — canonical README/index/tools links resolve; the old Chinese path exists as a compatibility page. The release selector covers the whole `docs/` tree. |
+| Active path references | PASS — the docs index links directly to the canonical path; existing README/tools/systemd links resolve through the bilingual compatibility page. The release selector covers the whole `docs/` tree. |
 | `git diff --check` | PASS. |
 | `python tools/check_manifest.py --write` then `python tools/check_manifest.py` | PASS — regenerated and verified 418 covered files. |
 | `python knowledge/tools/build_index.py --check` | PASS — `knowledge/index.json` matches the source tree. |
 | `python tests/kbruntime/test_knowledge_corpus_versions.py` | PASS — 8 tests. |
+| `python tests/kbruntime/test_mcp_release_corpus.py` | PASS — canonical `canonical-en-v1` pin restored at 130 files / SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2`; B2 release copy verified at 130 files, and both isolated package indexes published 3,036 chunks. |
 | `python knowledge/tools/check_kb.py --root knowledge --all --json` | PASS — 0 errors, 333 warnings; warning baseline unchanged. |
-| `python gate.py --full` | FAIL overall: 58/68 steps passed, 1 warning, 6 skips, and 3 failures. `mcphttp` had one `mlog_kb` test receive `corpus_integrity_error` instead of `found`; `kbgrep` returned mode `unavailable` where the test expects `hybrid`, `sparse`, or `keyword`; `source-roundtrip` requires a Java runtime and Mindustry server JAR absent from this checkout. The gate also skipped `mindcode`, `scenario`, `modifier`, `differential`, `probes`, and `logicd`; its local KB freshness step warned that `out/_kb/kb.sqlite3` is absent. These runtime/integration failures were not changed in this documentation batch. |
+| `python tests/mcphttp/run_mcp_http_tests.py` | PASS — 63 tests. |
+| `python tests/kbgrep/run_kbgrep_tests.py` | PASS — 16 tests; the existing test reader emits a non-failing `ResourceWarning`. |
+| `python gate.py --full` | Corrected tree: FAIL only at `source-roundtrip` because Java and the Mindustry server JAR are absent; 60/68 steps passed, 1 warning and 6 skips. `mcphttp` and `kbgrep` both pass. `mindcode`, `scenario`, `modifier`, `differential`, `probes`, and `logicd` skipped; local KB freshness warned that `out/_kb/kb.sqlite3` is absent. On the initial push, the README path updates changed the pinned `canonical-en-v1` digest and caused two additional retrieval failures; restoring the README links to the explicit compatibility page removed those failures without changing the reviewed pin. |
 
-The full local gate is not a pass and does not establish canonical Search→Read acceptance. Runtime ownership and the seven stale historical references remain as previously reviewed; this batch does not alter those holds. Exact-head GitHub Actions results are recorded in the PR after they finish.
+The corrected full local gate is not a pass and does not establish canonical Search→Read acceptance. The exact `canonical-en-v1` digest is restored; this batch did not retune retrieval or alter the v1 evaluation. Runtime ownership and the seven stale historical references remain as previously reviewed; this batch does not alter those holds. Exact-head GitHub Actions results are recorded in the PR after the corrected head finishes.

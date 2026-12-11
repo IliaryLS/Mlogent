@@ -353,7 +353,7 @@ HTTP 版与 stdio 版共用工具表、响应格式和错误码。**默认只绑
   `simulation_busy`，其他 RPC 可继续执行。
 
 部署物在 `deploy/`（systemd unit、Dockerfile、反代写法），完整说明见
-`docs/mcp-server-deployment.md`。契约测试在 `tests/mcphttp/`（不需要 JVM）。
+`docs/MCP部署.md`。契约测试在 `tests/mcphttp/`（不需要 JVM）。
 
 两个检索器，用途不同但都不需要联网：
 
