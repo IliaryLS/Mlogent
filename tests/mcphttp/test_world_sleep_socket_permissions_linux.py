@@ -82,12 +82,13 @@ class LinuxWorldControlSocketPermissions(unittest.IsolatedAsyncioTestCase):
         code = r"""
 import socket, sys
 client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+client.settimeout(3)
 try:
     client.connect(sys.argv[1])
 except PermissionError:
     print('denied')
 else:
-    client.sendall(b'probe\\n')
+    client.sendall(b'probe\n')
     print(client.recv(128).decode('ascii').strip())
 finally:
     client.close()
@@ -104,7 +105,12 @@ finally:
             stderr=asyncio.subprocess.PIPE,
             preexec_fn=drop_privileges,
         )
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=5)
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=5)
+        except asyncio.TimeoutError:
+            process.kill()
+            await process.wait()
+            raise
         self.assertEqual(process.returncode, 0, stderr.decode('utf-8', errors='replace'))
         return stdout.decode('ascii').strip()
 
