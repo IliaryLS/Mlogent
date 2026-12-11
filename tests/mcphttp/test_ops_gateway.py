@@ -190,6 +190,10 @@ class OpsGatewayConfigurationTests(unittest.TestCase):
         example_config = json.loads(
             (ROOT / "deploy" / "ops-gateway.example.json").read_text(encoding="utf-8"))
         self.assertIn("/tools/mlog_mcp_http_profiles.py", service)
+        self.assertIn("User=mlog", service)
+        self.assertIn("Group=mlog", service)
+        self.assertIn("EnvironmentFile=/etc/mlogent/mcp.env", service)
+        self.assertIn("ReadWritePaths=/opt/mlogent/out", service)
         self.assertIn("Environment=MLOG_OPS_SERVICE_INSTANCE=disabled", service)
         self.assertNotIn("MLOG_OPS_GATEWAY_CONFIG", service)
         self.assertIn("Environment=MLOG_OPS_SERVICE_INSTANCE=main", opt_in)

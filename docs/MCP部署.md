@@ -168,6 +168,19 @@ sudo -u mlog env MLOG_OAUTH_STORE=/opt/mlogent/out/oauth_state.json \
 Bearer 入口；Dockerfile 和直接运行示例仍使用该入口，默认不提供 OAuth Profiles 或 Ops。
 不要只替换其中一个二进制而保留旧的 systemd `ExecStart`。
 
+首次安装或升级到 Profiles/Ops 入口时，先按 `deploy/README.md` 安装或切换已校验的代码到
+`/opt/mlogent`，再安装与该版本配套的 unit 并重启。基准 unit 保持 Ops 关闭：
+
+```bash
+sudo install -D -o root -g root -m 0644 /opt/mlogent/deploy/mlogent-mcp.service \
+  /etc/systemd/system/mlogent-mcp.service
+sudo systemctl daemon-reload
+sudo systemctl restart mlogent-mcp
+```
+
+升级前记录 `systemctl cat mlogent-mcp` 和当前发布目录；回滚时恢复上一份已验证代码及对应
+unit，再执行 `daemon-reload` 和 `restart`。不要回滚或覆盖 OAuth 状态文件。
+
 基准 unit 默认设置保留字 `MLOG_OPS_SERVICE_INSTANCE=disabled`，Gateway 会拒绝此实例名，且不读取工作目录里的 Ops 配置。
 Ops 只通过单独的 systemd drop-in 选择加入。公开服务和 DP 服务应分别设置不同的
 `MLOG_OPS_SERVICE_INSTANCE`（例如 `public`、`dp`），不安装 Ops drop-in，也不传入
