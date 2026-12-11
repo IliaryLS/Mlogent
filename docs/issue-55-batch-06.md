@@ -31,7 +31,7 @@ The B2 pin and its source inputs were not changed. The canonical-en pin covers t
 
 ## Isolated multilingual retrieval baseline
 
-The machine-readable result is [issue-55-multilingual-evaluation.json](issue-55-multilingual-evaluation.json). It records source revision `658e0c6fd0194da987f5a1a5a66f2f6c28a54321`, candidate and retrieval-input digests, dataset digest, query settings, timings, and top-six paths/ranges.
+The machine-readable result is [issue-55-multilingual-evaluation.json](issue-55-multilingual-evaluation.json). It records source revision `c0c7290aceacc8957ceb864da85d016e6b07cb2b`, candidate and retrieval-input digests, dataset digest, query settings, timings, and top-six paths/ranges.
 
 - Dataset: 24 fixed queries in 12 English/Chinese pairs, all targeting the 12 migrated articles.
 - Index: 3,036 chunks built in a temporary SQLite FTS5 trigram database from the pinned candidate sources; no vectors, network access, model download, or production/runtime database.
