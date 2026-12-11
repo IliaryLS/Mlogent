@@ -71,4 +71,4 @@ Formal C2 Search→Read identity/payload, complete pagination, independently adj
 - `python knowledge/tools/check_kb.py --json` — 0 errors / 335 warnings; no warning was suppressed.
 - `git diff --check` — PASS.
 
-The three exact-head Actions above passed on corrected pin commit `56d2c72`. A later report-only commit will receive its own exact-head workflow check. PR #58 remains Draft; no merge, release, deployment, or live-index activation is authorized.
+The corrected pin commit `56d2c72` and report/evaluation commit `baa922d` both passed all three exact-head Actions. On `baa922d`: [Gates](https://github.com/IliaryLS/Mlogent/actions/runs/48836575115), [CI](https://github.com/IliaryLS/Mlogent/actions/runs/48836575109), and [Ops Runtime HTTP integration](https://github.com/IliaryLS/Mlogent/actions/runs/48836575023). PR #58 remains Draft; no merge, release, deployment, or live-index activation is authorized.
