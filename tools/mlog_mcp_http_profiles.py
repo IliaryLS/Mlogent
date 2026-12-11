@@ -75,13 +75,8 @@ def _ops_scope_request(payload):
     for request in requests:
         if not isinstance(request, dict):
             continue
-        method = request.get("method")
-        if method == "tools/list":
+        if request.get("method") == "tools/list":
             return request
-        if method == "tools/call":
-            params = request.get("params")
-            if isinstance(params, dict) and params.get("name") in OPS.TOOLS:
-                return request
     return None
 
 

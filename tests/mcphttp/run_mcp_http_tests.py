@@ -1222,9 +1222,9 @@ class ProfileOAuth(unittest.TestCase):
                 "params": {"name": mlog_mcp_http_profiles.OPS.TOOLS[0], "arguments": {}},
             }
             status, body, challenge = post(granted_identity["access_token"], protected_call)
-            self.assertEqual(status, 401)
-            self.assertEqual(body["error"]["message"], "insufficient_scope")
-            self.assertIn('scope="mcp ops:diagnostics"', challenge)
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertTrue(body["result"]["isError"])
             handle.assert_not_called()
 
         def fake_core(payload, emit):
