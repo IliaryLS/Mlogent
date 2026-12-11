@@ -119,3 +119,11 @@ The 24-row exploratory result can identify a lexical retrieval change, but canno
 5. Roll back by reverting the candidate commit or selecting the existing `canonical-en-v1` marker/pin on the branch; production is unchanged. Do not delete historical candidate artifacts or repoint old content hashes.
 
 The 333 existing Schema Warnings remain a tracked baseline. Report any warning-code deltas; do not suppress warnings to lower the count.
+
+## Addendum — Batch 18 field-contract resolution (2026-12-11)
+
+The baseline inventory’s `DEFER_FIELD_CONTRACT` row for `knowledge/00-data/constants_rules_difficulty_drill_heat.json` is resolved for the Batch 18 candidate. Runtime inspection found that `tools/kb.py::_data_summaries` uses each record’s stable `id` for identity, displays `name`, and indexes the remaining fields as descriptive key-value text or citation text. No dedicated parser or producer consumes this table’s localized wording.
+
+Batch 18 therefore translates only the Chinese natural-language fragments in `name`, `unit`, `src`, `rt`, and `value`. The 58-row shape, key order, IDs, table names, values, units, formulas, code/API identifiers, source paths and line locators, versions, and verification fields remain intact. This addendum records the candidate disposition without rewriting the Stage A snapshot.
+
+The resulting corpus is pinned as `canonical-en-v3`; v1, v2, and frozen B2 pins and historical reports remain unchanged. See [Batch 18](issue-55-batch-18.md) for the exact delta, paired evaluation, checks, and limitations.
