@@ -36,3 +36,21 @@ The English-content check's `103/103` result measures that check's configured fi
 1. Continue maintained prose by domain, preserving technical values and protected examples.
 2. Reconcile the 15 KB path entries with #25/#47, then move evidence-linked article paths only with the reviewed retrieval/runtime sequence, regenerated navigation, links, manifests, and historical-reference tests.
 3. Build an isolated `canonical-en-v1` retrieval evaluation with fixed corpus, sample IDs, K, tokenizer/expansion settings, and resource budget. Keep English and paired multilingual queries separate from the frozen B2/C2 results. Run it only against an explicitly pinned candidate index; no production index is involved.
+
+## Post-Batch 06 reconciliation
+
+This is the current inventory checkpoint after the 12 ownership-safe KB path moves and canonical-en pin update. The preceding Batch 05 counts and gates are retained as a historical snapshot. This scan follows 13 translated baseline paths to their registered English destinations: the 12 Batch 06 KB articles and the separately migrated `DOC.REPO.STRUCTURE.001` from Batch 05. It uses the Stage A 953-row inventory and its `TRANSLATE`/`LOCALIZE`/`PRESERVE`/`GENERATED`/`DEFER` dispositions.
+
+| Baseline disposition | Baseline paths | Present at baseline path | Followed to registered destination | Han-bearing files | Han lines outside fences | Han lines inside fences | Han characters |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `TRANSLATE` | 245 | 232 | 13 | 232 | 7,513 | 496 | 150,898 |
+| `LOCALIZE` | 20 | 20 | 0 | 18 | 3,172 | 3 | 31,287 |
+| `PRESERVE` | 566 | 566 | 0 | 194 | 30,376 | 2,728 | 399,353 |
+| `GENERATED` | 54 | 54 | 0 | 38 | 2,275 | 0 | 16,517 |
+| `DEFER` | 68 | 55 | 0 | 35 | 2,822 | 808 | 54,136 |
+
+For the Han scan, paths are resolved through the registry, then UTF-8 text is scanned for U+3400–U+9FFF. Markdown fence detection trims leading whitespace and toggles on lines beginning with a triple-backtick or triple-tilde marker. `DEFER` has 13 missing baseline paths retired by merged PR #57. Binary inventory assets are not decoded as text.
+
+The Han counts are an upper bound: they include source references, identifiers, protected examples, localized names, and other non-prose spans. The Batch 06 `TRANSLATE` scan follows migrated paths, while the Batch 05 table counted baseline paths only, so the raw counts are not directly comparable and are not a completion percentage. Continue classifying ordinary prose, necessary localization, historical originals, generated material, and machine identifiers separately.
+
+The isolated Sparse evaluation is recorded in [Batch 06](issue-55-batch-06.md) and [its JSON result](issue-55-multilingual-evaluation.json). English hit@6 was 11/12; Chinese hit@6 was 7/12; paired both-language hit@6 was 7/12. This identifies a multilingual retrieval gap in the alias-free Sparse baseline. The result does not establish Search→Read correctness; runtime integration remains under #25 ownership. The canonical-en pin is now 130 files with corpus SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2`; the frozen B2 digest remains `6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99`.

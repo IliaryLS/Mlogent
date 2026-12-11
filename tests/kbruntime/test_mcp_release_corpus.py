@@ -73,7 +73,14 @@ def main() -> int:
             article_paths = [article["path"] for domain in frozen_index.get("domains", [])
                              for article in domain.get("articles", [])]
             chinese = [path for path in article_paths if any(ord(ch) > 127 for ch in path)]
-            assert len(chinese) == 15
+            # Preserve exactly the three KB paths still held by active owners.
+            expected_ownership_holds = {
+                "knowledge/01-execution/E03-变量与内存边界.md",
+                "knowledge/01-execution/E05-链接与@常量.md",
+                "knowledge/06-mlog/M07-单位与逻辑控制.md",
+            }
+            assert set(chinese) == expected_ownership_holds, (
+                f"unexpected non-English KB paths: {sorted(chinese)}")
 
             extracted = Path(tmp) / "extracted"
             extracted.mkdir()
