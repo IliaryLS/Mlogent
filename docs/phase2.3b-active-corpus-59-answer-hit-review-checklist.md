@@ -4,7 +4,9 @@
 
 There are 59 entries: 31 calibration candidates and 28 validation candidates.
 
-| ID | Candidate split | Domain | Question (verbatim) | Candidate answer (verbatim) | Source anchor | Matching documents in the active corpus |
+The matched-document paths below are preserved historical references from the corpus snapshot used to assemble these candidates. They are not verified current paths and are not guaranteed to be current canonical locations. This checklist does not record that snapshot's commit or content digest. Do not remap a historical path to a current English destination and treat it as the same evidence. Before using any match as current evidence, verify the authorized snapshot and exact evidence range; if that cannot be done, mark the reference stale or unverified and reissue evidence against a versioned current corpus.
+
+| ID | Candidate split | Domain | Question (verbatim) | Candidate answer (verbatim) | Source anchor | Matched document paths in the historical corpus snapshot |
 |---|---|---|---|---|---|---|
 | BENCH.0001 | Validation | 执行模型 | LExecutor 允许的单个处理器程序最多多少条指令（默认上限常量）？ | 1000 条 | `Mindustry-Source/core/src/mindustry/logic/LExecutor.java:41` | `docs/断言表.md`<br>`docs/验证记录.md` |
 | ↳ Rationale |  |  |  |  |  | LExecutor.java:41 public static int maxInstructions = 1000; |
@@ -127,8 +129,12 @@ There are 59 entries: 31 calibration candidates and 28 validation candidates.
 
 ## Review priorities
 
-1. 检查命中的知识文档是否实际陈述了答案，而不只是引用了同一源码文件。
-2. 检查证据对应题目指定版本与条件。
-3. 若证据不足，记录已检查的文档与缺口，再决定 `unsupported`、`ambiguous` 或其他标签。
-4. 核验后再确认事实主题组；源文件组只是保守初分，不能替代主题级去重。
-5. 最终由第二位复核者确认标签和证据范围。
+1. Check whether the matched knowledge document actually states the answer, rather than merely citing the same source-code file.
+2. Check whether the evidence matches the version and conditions specified by the question.
+3. If the evidence is insufficient, record the documents reviewed and the gap before choosing `unsupported`, `ambiguous`, or another label.
+4. Confirm the factual topic group after review; the source-file group is only a conservative initial grouping and cannot replace topic-level deduplication.
+5. A second reviewer provides final confirmation of the label and evidence range.
+
+### Review-protocol clarification
+
+The calibration plan specifies one primary evidence adjudicator and does not require a second blind reviewer. The owner has decided that a second reviewer must confirm the label and evidence range for all 59 candidates in this checklist. This is a separate confirmation step: the primary reviewer remains responsible for adjudication, while the second reviewer checks each candidate's label and evidence. It is not dual-blind adjudication and must not be reported as inter-rater agreement. Candidate rows are still prioritization signals, not accepted labels. Do not freeze the calibration Manifest or begin threshold calibration until evidence review and the remaining calibration gates are complete.
