@@ -25,5 +25,6 @@ The 245 Stage A `TRANSLATE` entries all resolve through the registry: 230 remain
 | Protected-span audit | PASS; 72 ordered inline-code spans, heading levels, and the fenced architecture diagram match the original. |
 | English-content scan | PASS; the migrated plan has no Han or fullwidth characters. |
 | Whitespace check | PASS; `git diff --check`. |
+| Exact-head GitHub Actions | PASS on implementation commit `b9223f78bf6ee7a9e0a79d14b980ec1c427c605f`: [Gates](https://github.com/IliaryLS/Mlogent/actions/runs/48737589055), [CI](https://github.com/IliaryLS/Mlogent/actions/runs/48737589175), and [Ops Runtime HTTP integration](https://github.com/IliaryLS/Mlogent/actions/runs/48737589062). Windows CI's offline README writer regression step also succeeded. |
 
-The canonical corpus and retrieval-input pins, frozen B2 inputs, and Batch 06 v1 evaluation are unchanged. The Schema warning baseline remains 333 with no warnings suppressed. Exact-head GitHub Actions have not yet run for this batch. The full JAR/JRE reflection and full repository suite were not run. No production index, release, infrastructure, or runtime configuration was changed.
+The canonical corpus and retrieval-input pins, frozen B2 inputs, and Batch 06 v1 evaluation are unchanged. The Schema warning baseline remains 333 with no warnings suppressed. The full JAR/JRE reflection and full repository suite were not run. No production index, release, infrastructure, or runtime configuration was changed.
