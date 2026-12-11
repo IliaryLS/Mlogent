@@ -74,12 +74,15 @@ The multilingual evaluation's `source_revision` identifies the exact tree used f
 |---|---|
 | `python knowledge/tools/gen_index_en.py` | PASS; 87 articles, 0 missing titles, 0 stale entries. |
 | `python tests/glossary/run_glossary_tests.py` | PASS; 9 tests. The existing reader helper emits `ResourceWarning` messages for unclosed files. |
+| `python tests/kbruntime/run_kb_runtime_tests.py` | PASS; 24 tests after committing the English path assertions. |
 | `python tools/check_manifest.py` | PASS; 417 files match after regeneration. |
 | `python tests/kbruntime/test_knowledge_quality_gates.py` | Local run reaches the historical-source checks, then stops because this optional checkout lacks `Mindustry-Source/core/src/mindustry/logic/LStatements.java`. The Ubuntu workflow checks out the pinned source tree; exact-head rerun is pending. |
 | Focused `unittest` subset for quality-gate and historical-path rules | PASS; 4 tests, including pinned-path validation and explicit stale handling. |
 | `git diff --check` | PASS; only Git's CRLF normalization notice for this report. |
-| Updated-head Ubuntu Gates / Windows CI | Pending after the additional runtime-path reference fix; PR remains Draft. |
+| Updated-head Ubuntu Gates / Windows CI | PASS on exact code head 3086d76449e33240ed80449661b405899ba583dd; run links and prior failure details are recorded below. |
 
-The first rerun on ea0375ab2455e276e4a4f80600c05c5339448343 passed Windows CI, the isolated SDK check, and Linux OAuth/MCP/Ops integration. Ubuntu then reached the Knowledge Runtime suite and exposed three remaining assertions that still opened the old Chinese M02/M05 paths. The active regression references now use the English paths; run_knowledge_quality_b2.py retains the old paths because it reads the frozen B2 snapshot. The next exact-head CI run is pending.
+The rerun on ea0375ab2455e276e4a4f80600c05c5339448343 passed Windows CI, the isolated SDK check, and Linux OAuth/MCP/Ops integration. Ubuntu then exposed three active Knowledge Runtime assertions still opening old Chinese M02/M05 paths. The assertions now use the English paths; run_knowledge_quality_b2.py retains the original paths because it reads the frozen B2 snapshot.
+
+All exact-head workflows passed on 3086d76449e33240ed80449661b405899ba583dd: [Ubuntu Gates](https://github.com/IliaryLS/Mlogent/actions/runs/48716394018), [Windows CI](https://github.com/IliaryLS/Mlogent/actions/runs/48716393967), the isolated MCP SDK check (run 48716394018), and [Linux OAuth/MCP/Ops integration](https://github.com/IliaryLS/Mlogent/actions/runs/48716393975).
 
 No production corpus or active index was changed. No schema warning was suppressed; the established 333-warning baseline is unchanged.
