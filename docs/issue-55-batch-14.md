@@ -8,7 +8,7 @@ This follow-up implements the nonblocking checklist findings in the accepted [Ba
 
 - Translated all five remaining procedural bullets under **Review priorities** into English.
 - Renamed the table's matched-document column to identify its paths as historical corpus-snapshot references. Added a note that the checklist does not supply a snapshot commit or content digest, that these paths are not guaranteed to be current canonical paths, and that they must not be silently remapped to current English files. Users must verify the authorized snapshot and exact evidence range before reuse; otherwise the reference is stale/unverified and needs new versioned evidence.
-- Recorded the owner decision for the review process: a second reviewer must confirm the label and evidence range for all 59 candidates. This confirmation remains separate from the calibration plan's single primary adjudicator. It is neither dual-blind adjudication nor inter-rater agreement. The rows remain review candidates, not accepted labels; the existing Manifest and threshold-calibration gates remain in force.
+- Corrected the review protocol after independent review: the authoritative [owner decision](https://github.com/IliaryLS/Mlogent/pull/58#issuecomment-7618365714) states that second-review confirmation is a legacy requirement and is not current. Phase 2.3-B uses single-reviewer evidence adjudication, with the primary reviewer providing final confirmation of the label and evidence scope. This supersedes the earlier Batch 14 claim requiring a second reviewer for all 59 candidates. The rows remain candidates, not accepted labels; the existing Manifest and threshold-calibration gates remain in force.
 
 ## Fidelity and inventory
 
@@ -21,7 +21,7 @@ The registry remains at 26 entries: 23 migrated destinations and 3 ownership hol
 ## Validation and boundaries
 
 - Verified exact preservation of all 59 `BENCH.*` rows and 59 rationale rows against Batch 13, and confirmed no Chinese prose remains outside the multilingual table.
-- Verified the historical-path caveat, owner decision, docs index and compatibility links, and registry targets.
+- Verified the historical-path caveat, corrected single-reviewer policy against the owner decision, docs index and compatibility links, and registry targets.
 - `python tools/check_manifest.py --write` and `python tools/check_manifest.py` passed with 419 manifest entries; `python knowledge/tools/build_index.py --check` and `git diff --check` passed. The full local gate was not rerun for this documentation-only batch.
 - No KB article, runtime corpus input, Retrieval Input Pin, frozen `b2-v1` input, v1 evaluation, runtime source, active index, or production infrastructure changed. The Knowledge Schema baseline remains 0 errors and 333 warnings; no warning was suppressed.
 

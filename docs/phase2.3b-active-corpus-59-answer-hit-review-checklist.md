@@ -133,8 +133,8 @@ The matched-document paths below are preserved historical references from the co
 2. Check whether the evidence matches the version and conditions specified by the question.
 3. If the evidence is insufficient, record the documents reviewed and the gap before choosing `unsupported`, `ambiguous`, or another label.
 4. Confirm the factual topic group after review; the source-file group is only a conservative initial grouping and cannot replace topic-level deduplication.
-5. A second reviewer provides final confirmation of the label and evidence range.
+5. The primary reviewer provides final confirmation of the label and evidence range.
 
 ### Review-protocol clarification
 
-The calibration plan specifies one primary evidence adjudicator and does not require a second blind reviewer. The owner has decided that a second reviewer must confirm the label and evidence range for all 59 candidates in this checklist. This is a separate confirmation step: the primary reviewer remains responsible for adjudication, while the second reviewer checks each candidate's label and evidence. It is not dual-blind adjudication and must not be reported as inter-rater agreement. Candidate rows are still prioritization signals, not accepted labels. Do not freeze the calibration Manifest or begin threshold calibration until evidence review and the remaining calibration gates are complete.
+The authoritative Phase 2.3-B process is single-reviewer evidence adjudication. The primary reviewer provides final confirmation of each candidate's label and evidence scope. A second reviewer, dual-blind review, and inter-rater agreement are not required. Candidate rows remain prioritization signals, not accepted labels. Unresolved evidence conflicts must not count as accepted labels. Do not freeze the calibration Manifest or begin threshold calibration until evidence review and the remaining calibration gates are complete.
