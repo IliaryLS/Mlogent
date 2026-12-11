@@ -17,6 +17,7 @@ INSTANCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 EXPOSED_ACTIONS = frozenset({
     "uptime", "cpu", "memory", "disk", "processes", "network", "service_status",
 })
+AUTHORIZATION_TOOL = "mlog_ops_authorize"
 TOOLS = (
     transport.EXEC, transport.START, transport.STATUS, transport.READ,
     transport.CANCEL, transport.LIST, transport.CAPABILITIES,
@@ -161,6 +162,20 @@ _TOOLS_BY_NAME = {
         "inputSchema": _schema({}, []),
     },
 }
+_OAUTH_SCHEME = [{"type": "oauth2", "scopes": ["mcp", "ops:diagnostics"]}]
+
+
+def authorization_tool():
+    """A harmless tool-level entry point for an approved identity's scope upgrade."""
+    return {
+        "name": AUTHORIZATION_TOOL,
+        "description": (
+            "为已获管理员授予运维权限的 GitHub 身份请求 ops:diagnostics OAuth 范围。"
+            "此工具只触发重新授权，不会运行诊断命令。"
+        ),
+        "inputSchema": _schema({}, []),
+        "_meta": {"securitySchemes": [dict(item) for item in _OAUTH_SCHEME]},
+    }
 
 
 def _validate(name, arguments):
@@ -247,7 +262,11 @@ def catalog(subject, authorized):
             return []
         if not capabilities["accepting_tasks"] and name in (transport.EXEC, transport.START):
             continue
-        tools.append({"name": name, **_TOOLS_BY_NAME[name]})
+        tool = {"name": name, **_TOOLS_BY_NAME[name]}
+        meta = dict(tool.get("_meta") or {})
+        meta["securitySchemes"] = [dict(item) for item in _OAUTH_SCHEME]
+        tool["_meta"] = meta
+        tools.append(tool)
     return tools
 
 
