@@ -203,7 +203,7 @@ TOOLS_V2: list[dict[str, Any]] = [
     {
         "name": "mlog_schem",
         "description": (
-            "Decode/extract a Mindustry .msch schematic (Base64 or file) into blocks, links, and processor code, "
+            "Decode/extract a Mindustry .msch schematic (Base64 or file) into blocks, links, and processor code, or symbolize standalone raw .mlog into L* labels with @counter/address-sensitivity diagnostics (mode='decode'; mlog or .mlog path); "
             "encode/inject/rollback a verified .msch schematic, or convert SVG markers to mlog draw instructions."
         ),
         "inputSchema": {
@@ -213,7 +213,7 @@ TOOLS_V2: list[dict[str, Any]] = [
                 "mode": {
                     "type": "string",
                     "enum": ["decode", "encode", "inspect", "revision", "marker_svg"],
-                    "description": "'decode' (msch -> JSON + mlog), 'encode' (inject -> Base64 msch), 'inspect' (inventory), 'revision' (show/rollback), 'marker_svg' (SVG -> mlog).",
+                    "description": "'decode' (extract .msch or symbolize raw mlog via mlog text or .mlog path; reports conversion and recompilation safety), 'encode' (mlog is replacement logic; inject -> Base64 msch), 'inspect' (inventory), 'revision' (show/rollback), 'marker_svg' (SVG -> mlog).",
                 },
                 "action": {
                     "type": "string",
