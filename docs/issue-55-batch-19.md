@@ -39,8 +39,29 @@ Frozen B2 and canonical v1/v2/v3 pins remain unchanged. Runtime retrieval logic 
 
 The frozen baseline is 0 errors / 333 warnings. The candidate check reports 0 errors / 335 warnings. Warning-code totals are unchanged except for two additional `W_NO_COUNTEREXAMPLE` warnings on the newly English `CHEAT.md` and `anti-patterns.md`: the current checker counts Han characters for this content check. The numeric-source warning count has no net increase. The checker was left unchanged so the established 333-warning baseline is not redefined or hidden.
 
-## Evaluation and release checks
+## Paired Sparse evaluation
 
-The unchanged 24-query paired Sparse evaluation, v4/frozen-B2 release-corpus gate, index consistency check, repository manifest, and corpus-version tests are pending. Results will be appended here after running them from a clean source revision. The evaluation is exploratory path-retrieval evidence only: EN and ZH results will be shown separately, with no claim of answer correctness or formal C2 acceptance.
+The evaluator ran from clean source revision `25c095532c5144059b408044867f3c4247b8b761`. It used the same 24-query/12-pair dataset (`b09ad387c0fc892055e8942f8c2b9bc520dee006474fe54264ea9b5463e4c984`) and identical FTS5 trigram Sparse settings as v3: candidate limit 64, K=6, no alias expansion, ASCII boost off, file deduplication on, and no reranker.
 
-Formal C2 Search→Read identity/payload, full pagination, evidence path/range adjudication, unsupported/no-evidence controls, and production-model admission remain `NOT_RUN` until their owning gate is run. No thresholds or query samples were tuned.
+| Locale | Metric | v3 | v4 |
+|---|---|---:|---:|
+| EN (12) | Hit@1 / Hit@3 / Hit@6 | 6 / 11 / 11 | 6 / 11 / 11 |
+| EN | MRR | 0.6806 | 0.6944 |
+| ZH (12) | Hit@1 / Hit@3 / Hit@6 | 2 / 5 / 8 | 3 / 5 / 8 |
+| ZH | MRR | 0.3361 | 0.3847 |
+| Paired (12) | Both EN and ZH hit@6 | 7 | 7 |
+
+Target ranks improved in three samples and none worsened: `MIG.0003.EN` (E04) 3→2, `MIG.0004.ZH` (E06) 6→4, and `MIG.0006.ZH` (M02) 2→1. The paired Hit@6 set did not grow. The result shows modest target-path changes on this fixed exploratory sample; it does not establish semantic answer correctness.
+
+| Diagnostic | v3 | v4 |
+|---|---:|---:|
+| Corpus source bytes | 2,472,923 | 2,479,703 |
+| Temporary FTS SQLite bytes | 13,156,352 | 13,615,104 |
+| Query UTF-8 bytes | 1,437 | 1,437 |
+| Serialized Top-6 path/range bytes | 15,755 | 15,684 |
+| Total query time | 0.761 s | 0.711 s |
+| Mean / p95 query latency | 31.644 / 35.831 ms | 29.569 / 34.734 ms |
+
+Timing is a single-run diagnostic. The evaluator used one process, built only an isolated temporary FTS-only database (3,040 chunks; no vectors and no dense model/network), and deleted it after evaluation. Result bytes cover serialized ranked path/range rows, not an MCP response envelope or Read payload. The full per-query top-six results and ranges are in [the v4 artifact](issue-55-multilingual-evaluation-v4-candidate.json).
+
+The v4/frozen-B2 release-corpus gate, corpus-version tests, index consistency check, repository manifest check, and final local whitespace check are pending. Formal C2 Search→Read identity/payload, full pagination, evidence path/range adjudication, unsupported/no-evidence controls, and production-model admission remain `NOT_RUN`. No thresholds or query samples were tuned.
