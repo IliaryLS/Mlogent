@@ -20,6 +20,21 @@ import run_mcp_remote_acceptance as remote  # noqa: E402
 import run_knowledge_quality_b2 as b2  # noqa: E402
 
 
+_RETRIEVAL_STRATEGIES = (
+    "baseline_no_reviewed_aliases",
+    "controlled_aliases_only",
+    "aliases_with_bm25_boost",
+)
+
+
+def _set_retrieval_strategy(strategy: str, terms, conjunctions) -> None:
+    if strategy not in _RETRIEVAL_STRATEGIES:
+        raise ValueError("unknown Sparse evaluation strategy")
+    cjken._CONTROLLED_TERMS = () if strategy == _RETRIEVAL_STRATEGIES[0] else terms
+    cjken._CONTROLLED_CONJUNCTIONS = (
+        conjunctions if strategy == "aliases_with_bm25_boost" else ())
+
+
 def _index_metadata(database: Path) -> dict[str, str]:
     uri = database.resolve().as_uri() + "?mode=ro"
     with sqlite3.connect(uri, uri=True) as conn:
@@ -74,11 +89,11 @@ def _metrics(rows: list[dict]) -> tuple[dict, list[dict]]:
     return result, details
 
 
-def _calibration_only(database: Path, rows: list[dict], controlled: bool) -> tuple[dict, list[dict]]:
+def _calibration_only(database: Path, rows: list[dict], strategy: str) -> tuple[dict, list[dict]]:
     old_terms = cjken._CONTROLLED_TERMS
+    old_conjunctions = cjken._CONTROLLED_CONJUNCTIONS
     try:
-        if not controlled:
-            cjken._CONTROLLED_TERMS = ()
+        _set_retrieval_strategy(strategy, old_terms, old_conjunctions)
         cjken.table(force=True)
         kb.cjken = cjken
         kb.DB_PATH = database.resolve()
@@ -86,56 +101,128 @@ def _calibration_only(database: Path, rows: list[dict], controlled: bool) -> tup
         return _metrics(rows)
     finally:
         cjken._CONTROLLED_TERMS = old_terms
+        cjken._CONTROLLED_CONJUNCTIONS = old_conjunctions
         cjken.table(force=True)
 
 
-def _slice_check(database: Path) -> dict:
+def _top_candidates(hits: list[dict]) -> list[dict]:
+    return [{"rank": rank, "path": hit.get("path"),
+             "line_range": {"start": hit.get("start"), "end": hit.get("end")},
+             "score": hit.get("score")}
+            for rank, hit in enumerate(hits, 1)]
+
+
+def _candidate_union_matches(hits: list[dict], reference: dict) -> bool:
+    candidates = [{"path": hit.get("path"),
+                   "line_range": {"start": hit.get("start"), "end": hit.get("end"),
+                                  "unit": "source_line"},
+                   "text": hit.get("text", "")}
+                  for hit in hits]
+    return remote._read_union_matches_expected_reference(candidates, reference)
+
+
+def _slice_check(database: Path, strategy: str) -> dict:
     samples, _raw = remote.load_samples(remote.DEFAULT_SLICE, remote.FROZEN_SAMPLE_COUNT)
     kb.DB_PATH = database.resolve()
     kb.ONLY_KNOWLEDGE = True
-    expected_rows = [sample for sample in samples
-                     if remote._expected_evidence_references(sample)]
-    covered_ids, missing_ids = [], []
-    no_evidence = []
-    for sample in samples:
-        refs = remote._expected_evidence_references(sample)
-        hits = kb._search_unlocked(sample["query"], k=3, scope="knowledge", mode="sparse")
-        if refs:
-            matched = any(
-                remote._expected_evidence_match({
-                    "path": hit.get("path"),
-                    "line_range": {"start": hit.get("start"), "end": hit.get("end"),
-                                   "unit": "source_line"},
-                }, reference)
-                for hit in hits for reference in refs)
-            (covered_ids if matched else missing_ids).append(sample["sample_id"])
-        elif remote._expected_no_evidence(sample, refs):
-            no_evidence.append({"sample_id": sample["sample_id"],
-                                "status": "unadjudicated_hit" if hits else "expected_no_hit",
-                                "hit_count": len(hits)})
-    return {
-        "slice_sha256": remote._sha256(remote.DEFAULT_SLICE.read_bytes()),
-        "sample_count": len(samples),
-        "expected_evidence_sample_count": len(expected_rows),
-        "search_path_range_covered_count": len(covered_ids),
-        "search_path_range_covered_ids": covered_ids,
-        "search_path_range_missing_ids": missing_ids,
-        "expected_no_evidence": no_evidence,
-        "read_integrity": "NOT_RUN; local index search only",
-    }
-
-
-def _golden_metrics(database: Path, controlled: bool) -> dict:
     old_terms = cjken._CONTROLLED_TERMS
+    old_conjunctions = cjken._CONTROLLED_CONJUNCTIONS
     try:
-        if not controlled:
-            cjken._CONTROLLED_TERMS = ()
+        _set_retrieval_strategy(strategy, old_terms, old_conjunctions)
+        cjken.table(force=True)
+        kb.cjken = cjken
+        covered_ids, missing_ids = [], []
+        no_evidence = []
+        candidates_by_sample = []
+        for sample in samples:
+            refs = remote._expected_evidence_references(sample)
+            hits = kb._search_unlocked(sample["query"], k=3, scope="knowledge", mode="sparse")
+            matched = any(_candidate_union_matches(hits, reference) for reference in refs)
+            if refs:
+                (covered_ids if matched else missing_ids).append(sample["sample_id"])
+            elif remote._expected_no_evidence(sample, refs):
+                no_evidence.append({"sample_id": sample["sample_id"],
+                                    "status": "unadjudicated_hit" if hits else "expected_no_hit",
+                                    "hit_count": len(hits)})
+            expanded, matched_terms = cjken.expand(sample["query"])
+            candidates_by_sample.append({
+                "sample_id": sample["sample_id"],
+                "expanded_terms": [{"term": term, "aliases": aliases}
+                                   for term, aliases in matched_terms],
+                "expanded_query": expanded,
+                "top3": _top_candidates(hits),
+            })
+        return {
+            "retrieval_strategy": strategy,
+            "slice_sha256": remote._sha256(remote.DEFAULT_SLICE.read_bytes()),
+            "sample_count": len(samples),
+            "expected_evidence_sample_count": len([sample for sample in samples
+                                                    if remote._expected_evidence_references(sample)]),
+            "search_path_range_covered_count": len(covered_ids),
+            "search_path_range_covered_ids": covered_ids,
+            "search_path_range_missing_ids": missing_ids,
+            "expected_no_evidence": no_evidence,
+            "top3_candidates_by_sample": candidates_by_sample,
+            "read_integrity": "NOT_RUN; local index search only",
+        }
+    finally:
+        cjken._CONTROLLED_TERMS = old_terms
+        cjken._CONTROLLED_CONJUNCTIONS = old_conjunctions
+        cjken.table(force=True)
+
+
+def _reviewed_target_candidates(database: Path) -> dict:
+    """Keep path, physical range, rank and score for the three focused misses."""
+    samples, _raw = remote.load_samples(remote.DEFAULT_SLICE, remote.FROZEN_SAMPLE_COUNT)
+    target_ids = {"BENCH.0010", "BENCH.0100", "AMB-V1-002"}
+    selected = [sample for sample in samples if sample["sample_id"] in target_ids]
+    if {sample["sample_id"] for sample in selected} != target_ids:
+        raise ValueError("frozen C2 slice is missing one of the three reviewed target samples")
+    kb.DB_PATH = database.resolve()
+    kb.ONLY_KNOWLEDGE = True
+    old_terms = cjken._CONTROLLED_TERMS
+    old_conjunctions = cjken._CONTROLLED_CONJUNCTIONS
+    reports = {}
+    try:
+        for strategy in _RETRIEVAL_STRATEGIES:
+            _set_retrieval_strategy(strategy, old_terms, old_conjunctions)
+            cjken.table(force=True)
+            kb.cjken = cjken
+            mode_rows = []
+            for sample in selected:
+                expanded, matched = cjken.expand(sample["query"])
+                hits = kb._search_unlocked(sample["query"], k=3,
+                                           scope="knowledge", mode="sparse")
+                mode_rows.append({
+                    "sample_id": sample["sample_id"], "query": sample["query"],
+                    "expanded_query": expanded,
+                    "matched_terms": [{"term": term, "aliases": aliases}
+                                      for term, aliases in matched],
+                    "top3": _top_candidates(hits),
+                    "target_match_at_3": any(
+                        _candidate_union_matches(hits, reference)
+                        for reference in remote._expected_evidence_references(sample)),
+                })
+            reports[strategy] = mode_rows
+    finally:
+        cjken._CONTROLLED_TERMS = old_terms
+        cjken._CONTROLLED_CONJUNCTIONS = old_conjunctions
+        cjken.table(force=True)
+    return reports
+
+
+def _golden_metrics(database: Path, strategy: str) -> dict:
+    old_terms = cjken._CONTROLLED_TERMS
+    old_conjunctions = cjken._CONTROLLED_CONJUNCTIONS
+    try:
+        _set_retrieval_strategy(strategy, old_terms, old_conjunctions)
         cjken.table(force=True)
         kb.cjken = cjken
         kb.DB_PATH = database.resolve()
         return evaluate_knowledge.evaluate(database, modes=("sparse",))["modes"]["sparse"]
     finally:
         cjken._CONTROLLED_TERMS = old_terms
+        cjken._CONTROLLED_CONJUNCTIONS = old_conjunctions
         cjken.table(force=True)
 
 
@@ -155,23 +242,29 @@ def evaluate(database: Path) -> dict:
     calibration = [row for row in all_samples
                    if row["role"] == "calibration" and row["metric_eligible"]]
     raw_calibration_count = sum(row["role"] == "calibration" for row in all_samples)
-    baseline, baseline_rows = _calibration_only(database, calibration, controlled=False)
-    controlled, controlled_rows = _calibration_only(database, calibration, controlled=True)
-    changes = []
-    for before, after in zip(baseline_rows, controlled_rows):
-        if before["paths"] != after["paths"]:
-            changes.append({
-                "sample_id": before["id"], "label": before["label"],
-                "target_hit_before": bool(set(before["paths"]) & before["targets"]),
-                "target_hit_after": bool(set(after["paths"]) & after["targets"]),
-                "added_paths": [path for path in after["paths"] if path not in before["paths"]],
-                "dropped_paths": [path for path in before["paths"] if path not in after["paths"]],
-            })
+    calibration_runs = {strategy: _calibration_only(database, calibration, strategy)
+                        for strategy in _RETRIEVAL_STRATEGIES}
+    baseline_rows = calibration_runs[_RETRIEVAL_STRATEGIES[0]][1]
+    alias_rows = calibration_runs[_RETRIEVAL_STRATEGIES[1]][1]
+    combined_rows = calibration_runs[_RETRIEVAL_STRATEGIES[2]][1]
 
-    golden_baseline = _golden_metrics(database, controlled=False)
-    golden_controlled = _golden_metrics(database, controlled=True)
+    def changed_candidates(before_rows: list[dict], after_rows: list[dict]) -> list[dict]:
+        changes = []
+        for before, after in zip(before_rows, after_rows):
+            if before["paths"] != after["paths"]:
+                changes.append({
+                    "sample_id": before["id"], "label": before["label"],
+                    "target_hit_before": bool(set(before["paths"]) & before["targets"]),
+                    "target_hit_after": bool(set(after["paths"]) & after["targets"]),
+                    "added_paths": [path for path in after["paths"] if path not in before["paths"]],
+                    "dropped_paths": [path for path in before["paths"] if path not in after["paths"]],
+                })
+        return changes
+
+    golden_runs = {strategy: _golden_metrics(database, strategy)
+                   for strategy in _RETRIEVAL_STRATEGIES}
     return {
-        "schema": "mlogent-sparse-calibration-recall-evaluation/v1",
+        "schema": "mlogent-sparse-calibration-recall-evaluation/v2",
         "database_metadata": {key: metadata.get(key) for key in (
             "source_revision", "source_worktree_dirty", "corpus_manifest_sha256",
             "embedding_model", "embedding_dimensions", "schema_version")},
@@ -179,15 +272,22 @@ def evaluate(database: Path) -> dict:
                   "calibration_raw_count": raw_calibration_count,
                   "calibration_metric_eligible_count": len(calibration)},
         "calibration_sparse_path_metrics": {
-            "baseline_without_controlled_terms": baseline,
-            "with_controlled_terms": controlled,
-            "changed_rows": changes,
+            "baseline_no_reviewed_aliases": calibration_runs[_RETRIEVAL_STRATEGIES[0]][0],
+            "controlled_aliases_only": calibration_runs[_RETRIEVAL_STRATEGIES[1]][0],
+            "aliases_with_bm25_boost": calibration_runs[_RETRIEVAL_STRATEGIES[2]][0],
+            "changed_rows_after_alias_expansion": changed_candidates(baseline_rows, alias_rows),
+            "changed_rows_after_bm25_boost": changed_candidates(alias_rows, combined_rows),
         },
         "existing_golden_benchmark_sparse_metrics": {
-            "baseline_without_controlled_terms": golden_baseline,
-            "with_controlled_terms": golden_controlled,
+            "baseline_no_reviewed_aliases": golden_runs[_RETRIEVAL_STRATEGIES[0]],
+            "controlled_aliases_only": golden_runs[_RETRIEVAL_STRATEGIES[1]],
+            "aliases_with_bm25_boost": golden_runs[_RETRIEVAL_STRATEGIES[2]],
         },
-        "frozen_c2_slice_offline_search_check": _slice_check(database),
+        "reviewed_target_top3_candidates": _reviewed_target_candidates(database),
+        "frozen_c2_slice_offline_search_check": {
+            strategy: _slice_check(database, strategy)
+            for strategy in _RETRIEVAL_STRATEGIES
+        },
         "limitations": [
             "Path overlap is a retrieval coverage measure, not an answerability judgment.",
             "Unmatched paths are unadjudicated candidates, not confirmed semantic false positives.",

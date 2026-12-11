@@ -129,14 +129,15 @@ def _version_matches(requested: str, versions) -> bool:
 #     （docs/ 与 tools/*.py 一并可召回）；显式 kind= 时无论开关都放行全库。
 #     注意：工具/文档类问题在默认档下**根本召回不到源码**，题面一变换就只见近义词——CLI 会
 #     在最高 sim < 0.45 时提示改用 --kind 或置 0。
-#   B KB_DEDUPE_FILE=1（默认）按文件去重（k 数文档，同文件 top3 块合并、正文裁 1200 字）；=0 返回 top-k 块（旧行为）
+#   B Search 始终返回独立 Chunk；KB_DEDUPE_FILE 仅为旧环境兼容保留，不再合并范围。
 #   C KB_ASCII_BOOST=0     FTS 标识符加权（×2）+ dense 权重下调（0.7）
 def _flag(name: str, default: str = "1") -> bool:
     return os.environ.get(name, default).strip().lower() not in ("0", "false", "no", "off", "")
 
 
 ONLY_KNOWLEDGE = _flag("KB_ONLY_KNOWLEDGE")
-DEDUPE_FILE = _flag("KB_DEDUPE_FILE")
+# Deprecated compatibility flag. Search results always preserve one exact Chunk per hit.
+DEDUPE_FILE = False
 ASCII_BOOST = _flag("KB_ASCII_BOOST")
 ASCII_DENSE_WEIGHT = float(os.environ.get("KB_ASCII_DENSE_WEIGHT", "0.7"))
 CANDIDATES = int(os.environ.get("KB_CANDIDATES", "40"))
@@ -230,17 +231,14 @@ def _section_chunks(text: str, path: str, kind: str) -> list[dict]:
 
     def flush(end_line: int):
         nonlocal cur, cur_start
-        body = "\n".join(cur).strip()
-        if body:
-            lines = body.splitlines()
-            # 标题行本身已经在 body 里了，别再加一次前缀（之前每个块标题都出现两遍）
-            if lines and re.match(r"^#{1,4} ", lines[0]):
-                body = "\n".join(lines[1:]).strip()
-            prefix = f"# {heading}\n" if heading else ""
-            if body:
-                for piece, ps, pe in _split_long(prefix + body, cur_start, 1400):
-                    out.append({"path": path, "start": ps, "end": pe, "kind": kind,
-                                "heading": heading, "text": piece})
+        # Keep the original physical lines, including headings and blank lines.
+        # Rebuilding a heading prefix after strip() shifts source positions and
+        # makes an Evidence Reference point at different lines than its text.
+        body = "\n".join(cur)
+        if body.strip():
+            for piece, ps, pe in _split_long(body, cur_start, 1400):
+                out.append({"path": path, "start": ps, "end": pe, "kind": kind,
+                            "heading": heading, "text": piece})
         cur = []
 
     for i, line in enumerate(lines, 1):
@@ -744,7 +742,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
         revision = "unknown"
         dirty = True
     conn.executemany("INSERT INTO index_meta(key,value) VALUES (?,?)", [
-        ("schema_version", "2"), ("chunker_version", "kb-chunker-v3"),
+        ("schema_version", "2"), ("chunker_version", "kb-chunker-v4"),
         ("embedding_model", EMB_MODEL), ("embedding_dimensions", str(len(vecs[0]))),
         ("corpus_manifest_sha256", corpus_manifest), ("source_revision", revision),
         ("source_worktree_dirty", "1" if dirty else "0"),
@@ -865,7 +863,8 @@ def _fts_column_match_ids(conn: sqlite3.Connection, query: str,
 
 
 def _sparse(conn, query: str, candidates: int,
-            allowed_ids: set[int] | None = None) -> list[tuple[int, float]]:
+            allowed_ids: set[int] | None = None,
+            boost_queries: list[tuple[str, ...]] | None = None) -> list[tuple[int, float]]:
     """Run FTS ranking within the already-filtered corpus candidate set.
 
     Filtering after LIMIT is incorrect: out-of-scope code can consume all sparse
@@ -906,6 +905,23 @@ def _sparse(conn, query: str, candidates: int,
                         got[rid] = (2.0, float(s))
             except sqlite3.OperationalError:
                 pass
+    for terms in boost_queries or []:
+        tokens = [term for term in terms if isinstance(term, str) and len(term) >= 3]
+        if len(tokens) < 2:
+            continue
+        conjunction = " AND ".join('"' + term.replace('"', '""') + '"'
+                                    for term in tokens)
+        try:
+            for rid, score in conn.execute(
+                    "SELECT fts.rowid, bm25(fts) FROM fts" + join +
+                    " WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?",
+                    (conjunction, candidates)):
+                if rid in got:
+                    got[rid] = (2.0, min(got[rid][1], float(score)))
+                else:
+                    got[rid] = (2.0, float(score))
+        except sqlite3.OperationalError:
+            pass
     best: dict[int, float] = {}
     weight: dict[int, float] = {}
     for rid, (w, s) in got.items():
@@ -922,12 +938,15 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
                      *, scope: str = "knowledge", version: str | None = None,
                      domain: str | None = None, status: str | None = None,
                      mode: str | None = None) -> list[dict]:
-    """A/B/C 三开关默认全开（KB_ONLY_KNOWLEDGE / KB_DEDUPE_FILE / KB_ASCII_BOOST 置 0 回退）。
+    """A/B/C 策略：限定知识域、保留独立 Chunk、对标识符加权。
 
     返回项里的 score 是 RRF 融合分（名次派生，区分度天生只有百分之几），sim 是与问题的
     余弦相似度（可读的相关性），二者用途不同：排序看 score，判断「像不像」看 sim。
     """
+    conjunctive_boosts = []
     if cjken is not None:
+        conjunctive_boosts = [terms for _phrase, terms in
+                              cjken.conjunctive_matches(query)]
         query = cjken.expand(query)[0]
     if scope not in ("knowledge", "all"):
         raise ValueError("scope must be knowledge or all")
@@ -986,7 +1005,8 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
         dense = list(np.argsort(-sims)[:candidates])
     if retrieval_mode in ("hybrid", "sparse"):
         sparse = _sparse(conn, query, candidates,
-                         allowed_ids={r[0] for r in rows})
+                         allowed_ids={r[0] for r in rows},
+                         boost_queries=conjunctive_boosts)
     candidate_ids = {rows[i][0] for i in dense}
     candidate_ids.update(cid for cid, _weight in sparse if cid in by_id)
     data_candidate_ids = {cid for cid in candidate_ids if by_id[cid][4] == "data"}
@@ -1024,62 +1044,16 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
         except Exception as exc:  # rerank is optional
             print(f"rerank skipped: {exc}", file=sys.stderr)
 
-    if not DEDUPE_FILE:
-        ordered = sorted(fused, key=lambda c: -scores[c])[:k]
-        out = []
-        for cid in ordered:
-            r = by_id[cid]
-            item = {"path": r[1], "start": r[2], "end": r[3], "kind": r[4],
-                    "heading": r[5], "text": r[6], "score": round(scores[cid], 4),
-                    "sim": round(sim_by_id.get(cid, 0.0), 3),
-                    **_result_metadata(r)}
-            if r[4] == "data":
-                item["record_content_match"] = cid in record_content_match_ids
-            out.append(item)
-        return out
-
-    # 文档 chunk 按文件聚合；data 每行是单独记录，不能再按文件合并。
-    per_group: dict[tuple[str, int | None], list[tuple[float, int]]] = {}
-    for cid in fused:
-        row = by_id[cid]
-        path = row[1]
-        if row[4] == "evidence":
-            try:
-                evidence_id = json.loads(row[8]).get("document_id")
-            except (TypeError, ValueError, AttributeError):
-                evidence_id = None
-            if evidence_id:
-                path += "#" + str(evidence_id)
-        # Structured JSON rows are independent evidence objects. File-level
-        # deduplication would merge adjacent row hits and make the Search result
-        # impossible to map to one source record.
-        group_key = (path, cid if row[4] == "data" else None)
-        per_group.setdefault(group_key, []).append((scores[cid], cid))
-    ranked = []
-    for path, lst in per_group.items():
-        lst.sort(key=lambda x: -x[0])
-        ranked.append((lst[0][0], path, lst))
-    ranked.sort(key=lambda x: -x[0])
+    ordered = sorted(fused, key=lambda c: -scores[c])[:k]
     out = []
-    for sc, doc_key, lst in ranked[:k]:
-        path = by_id[lst[0][1]][1]
-        parts, starts, ends = [], [], []
-        for _s, cid in lst[:3]:
-            r = by_id[cid]
-            parts.append(r[6].strip())
-            starts.append(r[2])
-            ends.append(r[3])
-        text = "\n\n".join(parts)
-        if len(text) > 1200:
-            text = text[:1200] + "…"
-        top = by_id[lst[0][1]]
-        item = {"path": path, "start": min(starts), "end": max(ends),
-                "kind": top[4], "heading": top[5] or "", "text": text,
-                "score": round(sc, 4), "sim": round(sim_by_id.get(lst[0][1], 0.0), 3),
-                "n_chunks": len(parts), **_result_metadata(top)}
-        if top[4] == "data":
-            item["record_content_match"] = any(
-                cid in record_content_match_ids for _score, cid in lst[:3])
+    for cid in ordered:
+        r = by_id[cid]
+        item = {"path": r[1], "start": r[2], "end": r[3], "kind": r[4],
+                "heading": r[5], "text": r[6], "score": round(scores[cid], 4),
+                "sim": round(sim_by_id.get(cid, 0.0), 3),
+                **_result_metadata(r)}
+        if r[4] == "data":
+            item["record_content_match"] = cid in record_content_match_ids
         out.append(item)
     return out
 
