@@ -509,4 +509,3 @@ if __name__ == "__main__":
     except Exception:  # pragma: no cover - a crash here should be loud
         traceback.print_exc()
         raise
-

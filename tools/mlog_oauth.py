@@ -733,4 +733,3 @@ def route(method, path, query, headers, body):
     if path == "/revoke":
         return _text(405, "method not allowed", extra={"Allow": "POST"})
     return None
-
