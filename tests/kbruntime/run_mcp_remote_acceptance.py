@@ -25,6 +25,12 @@ from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+try:
+    import knowledge_corpus
+except ModuleNotFoundError:  # main can precede the reviewed version registry PR
+    knowledge_corpus = None
+
 DEFAULT_SLICE = ROOT / "tests/kbruntime/final_answer_quality_slice_v1.jsonl"
 SLICE_MANIFEST = ROOT / "tests/kbruntime/final_answer_quality_slice_v1_manifest.json"
 B2_MANIFEST = ROOT / "tests/kbruntime/knowledge_quality_b2_manifest.json"
@@ -170,7 +176,8 @@ def _has_nonempty_content(value) -> bool:
 def _search_payload_issue(evidence: dict) -> str | None:
     selector = evidence.get("selector")
     if selector is not None:
-        if not isinstance(selector, str) or re.fullmatch(r"id=([A-Za-z0-9_.-]{1,128})", selector) is None:
+        if (not isinstance(selector, str)
+                or re.fullmatch(r"(?:id|name)=([A-Za-z0-9_.-]{1,128})", selector) is None):
             return "Search evidence selector was invalid"
         if evidence.get("line_range") is not None:
             return "Search evidence mixed a selector with a physical line range"
@@ -183,15 +190,16 @@ def _search_payload_issue(evidence: dict) -> str | None:
 def _read_payload_issue(search_evidence: dict, read: dict) -> str | None:
     selector = search_evidence.get("selector")
     if selector is not None:
-        match = re.fullmatch(r"id=([A-Za-z0-9_.-]{1,128})", selector)
+        match = re.fullmatch(r"(id|name)=([A-Za-z0-9_.-]{1,128})", selector)
         if match is None or read.get("selector") != selector:
             return "Read selector did not match Search evidence"
         record = read.get("record")
         if not isinstance(record, dict) or not record:
             return "Read record was missing or empty"
-        if str(record.get("id")) != match.group(1):
-            return "Read record id did not match its selector"
-        content = {key: value for key, value in record.items() if key != "id"}
+        field, value = match.groups()
+        if str(record.get(field)) != value:
+            return "Read record field did not match its selector"
+        content = {key: value for key, value in record.items() if key != field}
         if not _has_nonempty_content(content):
             return "Read record had no non-empty content"
         return None
@@ -284,6 +292,35 @@ def _expected_evidence_match(evidence: dict, reference: dict) -> bool:
     return False
 
 
+def _search_overlaps_expected_reference(evidence: dict, reference: dict) -> bool:
+    """Match a Search chunk that contributes any reviewed source lines.
+
+    A multi-chunk answer may need several independent Search references. Keep
+    the original per-reference coverage threshold for final acceptance, but do
+    not discard a relevant chunk merely because it covers less than 80% alone.
+    """
+    expected_path = reference.get("path")
+    expected_selector = reference.get("selector")
+    if expected_selector is None and isinstance(expected_path, str) and "#" in expected_path:
+        expected_path, _separator, expected_selector = expected_path.partition("#")
+    if not isinstance(expected_path, str) or evidence.get("path") != expected_path:
+        return False
+    if expected_selector is not None:
+        return evidence.get("selector") == expected_selector
+    actual = _source_line_bounds(evidence.get("line_range"))
+    ranges = reference.get("line_ranges")
+    if actual is None or not isinstance(ranges, list):
+        return False
+    for line_range in ranges:
+        if (not isinstance(line_range, (list, tuple)) or len(line_range) != 2
+                or type(line_range[0]) is not int or type(line_range[1]) is not int
+                or line_range[0] < 1 or line_range[1] < line_range[0]):
+            continue
+        if max(0, min(actual[1], line_range[1]) - max(actual[0], line_range[0]) + 1):
+            return True
+    return False
+
+
 def _read_matches_expected_reference(read: dict, reference: dict) -> bool:
     """Verify that the payload actually returned by Read contains the reviewed evidence."""
     read_evidence = {
@@ -301,13 +338,223 @@ def _read_matches_expected_reference(read: dict, reference: dict) -> bool:
     if expected_selector is None:
         return True
 
-    match = re.fullmatch(r"id=([A-Za-z0-9_.-]{1,128})", expected_selector)
+    match = re.fullmatch(r"(id|name)=([A-Za-z0-9_.-]{1,128})", expected_selector)
     record = read.get("record")
     if match is None or not isinstance(record, dict) or not record:
         return False
-    if read.get("selector") != expected_selector or str(record.get("id")) != match.group(1):
+    field, value = match.groups()
+    if read.get("selector") != expected_selector or str(record.get(field)) != value:
         return False
-    return _has_nonempty_content({key: value for key, value in record.items() if key != "id"})
+    return _has_nonempty_content({key: value for key, value in record.items() if key != field})
+
+
+def _read_union_matches_expected_reference(reads: list[dict], reference: dict) -> bool:
+    """Check frozen evidence coverage from a union of individually read chunks."""
+    expected_path = reference.get("path")
+    expected_selector = reference.get("selector")
+    if expected_selector is None and isinstance(expected_path, str) and "#" in expected_path:
+        expected_path, _separator, expected_selector = expected_path.partition("#")
+    if expected_selector is not None:
+        return any(_read_matches_expected_reference(read, reference) for read in reads)
+    ranges = reference.get("line_ranges")
+    if not isinstance(expected_path, str) or not isinstance(ranges, list):
+        return False
+    actual_ranges = []
+    for read in reads:
+        if read.get("path") != expected_path:
+            continue
+        bounds = _source_line_bounds(read.get("line_range"))
+        if bounds is not None and _has_nonempty_content(read.get("text")):
+            actual_ranges.append(bounds)
+    role = str(reference.get("evidence_role") or reference.get("role") or "")
+    partial_context = any(label in role for label in ("partial", "related", "context"))
+    for line_range in ranges:
+        if (not isinstance(line_range, (list, tuple)) or len(line_range) != 2
+                or type(line_range[0]) is not int or type(line_range[1]) is not int
+                or line_range[0] < 1 or line_range[1] < line_range[0]):
+            continue
+        start, end = line_range
+        intervals = sorted((max(start, low), min(end, high)) for low, high in actual_ranges
+                           if max(start, low) <= min(end, high))
+        covered = 0
+        cursor = None
+        for low, high in intervals:
+            if cursor is None or low > cursor + 1:
+                covered += high - low + 1
+                cursor = high
+            elif high > cursor:
+                covered += high - cursor
+                cursor = high
+        if covered and (partial_context or covered / (end - start + 1) >= 0.8):
+            return True
+    return False
+
+
+_READ_PAGE_LINE_LIMIT = 120
+
+
+def _read_full_reference(client, evidence: dict) -> dict:
+    """Read and validate every page for one Search-issued Evidence Reference."""
+    ref = evidence.get("evidence_ref")
+    expected_path = evidence.get("path")
+    expected_digest = evidence.get("content_sha256")
+    selector = evidence.get("selector")
+    if (not isinstance(ref, str) or not isinstance(expected_path, str)
+            or not _valid_sha256(expected_digest)):
+        return {"status": "invalid_search_evidence", "result": None, "pages": [],
+                "page_count": 0, "response_bytes": 0, "latency_ms": 0.0,
+                "fully_read": False, "issue": "Search evidence lacks a valid identity"}
+
+    base_args = {"action": "read", "evidence_ref": ref}
+    if selector is not None:
+        read, response_bytes, latency_ms = client.call_kb(base_args)
+        page = {
+            "line_range": read.get("line_range"),
+            "evidence_ref_matches": read.get("evidence_ref") == ref,
+            "path_matches": read.get("path") == expected_path,
+            "content_sha256_matches": read.get("content_sha256") == expected_digest,
+            "complete": False,
+        }
+        issue = None
+        failure_check = None
+        if read.get("status") != "ok":
+            issue = "Read status was " + str(read.get("status") or "missing")
+            failure_check = "evidence_read"
+        elif not page["evidence_ref_matches"] or not page["path_matches"] or not page["content_sha256_matches"]:
+            issue = "Read identity changed for the Evidence Reference"
+            failure_check = "evidence_read_identity"
+        else:
+            issue = _read_payload_issue(evidence, read)
+            failure_check = "evidence_payload" if issue else None
+        page["complete"] = issue is None
+        status = ("ok" if issue is None else
+                  "identity_mismatch" if failure_check == "evidence_read_identity" else
+                  "invalid_payload")
+        return {"status": status, "result": read, "pages": [page], "page_count": 1,
+                "response_bytes": response_bytes, "latency_ms": latency_ms,
+                "fully_read": issue is None, "issue": issue,
+                "failure_check": failure_check}
+
+    expected = _source_line_bounds(evidence.get("line_range"))
+    if expected is None:
+        return {"status": "invalid_search_evidence", "result": None, "pages": [],
+                "page_count": 0, "response_bytes": 0, "latency_ms": 0.0,
+                "fully_read": False, "issue": "Search evidence has no valid source line range"}
+    expected_start, expected_end = expected
+    next_start = expected_start
+    page_results = []
+    page_manifest = []
+    response_bytes = 0
+    latency_ms = 0.0
+    issue = None
+    failure_check = None
+    failure_status = "invalid_payload"
+    first = True
+    max_pages = min(10001, expected_end - expected_start + 1)
+    for _ in range(max_pages):
+        arguments = dict(base_args)
+        requested_end = min(expected_end, next_start + _READ_PAGE_LINE_LIMIT - 1)
+        if not first:
+            arguments.update({"start_line": next_start, "end_line": requested_end})
+        read, size, elapsed = client.call_kb(arguments)
+        response_bytes += size
+        latency_ms += elapsed
+        first = False
+        if not isinstance(read, dict) or read.get("status") != "ok":
+            issue = "Read page status was " + str(read.get("status") if isinstance(read, dict) else "missing")
+            failure_check = "evidence_read"
+            break
+        page = {
+            "line_range": read.get("line_range"),
+            "evidence_ref_matches": read.get("evidence_ref") == ref,
+            "path_matches": read.get("path") == expected_path,
+            "content_sha256_matches": read.get("content_sha256") == expected_digest,
+            "complete": False,
+        }
+        page_manifest.append(page)
+        if not page["evidence_ref_matches"] or not page["path_matches"] or not page["content_sha256_matches"]:
+            issue = "Read page identity changed for the Evidence Reference"
+            failure_check = "evidence_read_identity"
+            failure_status = "identity_mismatch"
+            break
+        actual = _source_line_bounds(read.get("line_range"))
+        text_value = read.get("text")
+        if actual is None or not isinstance(text_value, str) or not text_value.strip():
+            issue = "Read page omitted source lines or text"
+            failure_check = "evidence_payload"
+            break
+        actual_start, actual_end = actual
+        page_line_count = text_value.count("\n") + 1
+        if (actual_start != next_start or actual_end < actual_start
+                or actual_end > requested_end or actual_end > expected_end
+                or page_line_count != actual_end - actual_start + 1):
+            issue = "Read page line range was invalid or discontinuous"
+            failure_check = "evidence_payload"
+            break
+        page["line_count"] = page_line_count
+        page_results.append(read)
+        hint = read.get("next_start_line")
+        if hint is not None:
+            if (type(hint) is not int or hint != actual_end + 1
+                    or actual_end >= expected_end or read.get("truncated") is not True):
+                issue = "Read page next_start_line did not advance contiguously"
+                failure_check = "evidence_pagination"
+                break
+            next_start = hint
+        elif actual_end < requested_end:
+            issue = "Truncated Read page omitted next_start_line"
+            failure_check = "evidence_pagination"
+            break
+        elif actual_end < expected_end:
+            # This page exactly fulfilled our own 120-line window; continue at
+            # its end even though the bounded request itself was not truncated.
+            next_start = actual_end + 1
+        else:
+            if read.get("truncated") is True:
+                issue = "Final Read page was marked truncated"
+                failure_check = "evidence_pagination"
+                break
+            page["complete"] = True
+            break
+        page["complete"] = True
+    else:
+        issue = "Read pagination exceeded its bounded page count"
+        failure_check = "evidence_pagination"
+
+    fully_read = (issue is None and bool(page_results)
+                  and _source_line_bounds(page_results[-1].get("line_range"))[1] == expected_end)
+    if fully_read:
+        page_results[-1]["truncated"] = False
+        combined = dict(page_results[0])
+        combined["line_range"] = {"start": expected_start, "end": expected_end,
+                                  "unit": "source_line"}
+        combined["text"] = "\n".join(page["text"] for page in page_results)
+        combined["truncated"] = False
+        combined["next_start_line"] = None
+        payload_issue = _read_payload_issue(evidence, combined)
+        if payload_issue:
+            issue = payload_issue
+            failure_check = "evidence_payload"
+            fully_read = False
+        else:
+            for page in page_manifest:
+                page["complete"] = True
+    else:
+        combined = dict(page_results[0]) if page_results else None
+        if combined is not None:
+            combined["line_range"] = {
+                "start": expected_start,
+                "end": _source_line_bounds(page_results[-1].get("line_range"))[1],
+                "unit": "source_line",
+            }
+            combined["text"] = "\n".join(page["text"] for page in page_results)
+            combined["truncated"] = True
+            combined["next_start_line"] = next_start
+    return {"status": "ok" if fully_read else failure_status,
+            "result": combined, "pages": page_manifest,
+            "page_count": len(page_manifest), "response_bytes": response_bytes,
+            "latency_ms": latency_ms, "fully_read": fully_read, "issue": issue,
+            "failure_check": failure_check}
 
 
 def _has_search_hit(result: dict) -> bool:
@@ -329,6 +576,35 @@ def _expected_no_evidence(sample: dict, references: list[dict]) -> bool:
     return isinstance(dispositions, list) and any(
         item in ("abstain", "clarify") for item in dispositions
     )
+
+
+def _expected_corpus_pin(samples: list[dict], version: str) -> tuple[str, str, str | None]:
+    """Resolve the tested corpus only through the reviewed local pin registry.
+
+    The frozen C2 slice always remains bound to B2. A candidate run changes
+    only the reviewed source/index pin being tested; it never rewrites the
+    historical slice or accepts a caller-supplied digest.
+    """
+    if not samples:
+        raise ValueError("ECS Sparse acceptance requires at least one Calibration sample")
+    b2_sha = samples[0].get("b2_corpus_sha256")
+    if (not isinstance(b2_sha, str) or b2_sha != FROZEN_B2_CORPUS_SHA256
+            or any(sample.get("b2_corpus_sha256") != b2_sha for sample in samples)):
+        raise ValueError("Calibration rows do not share the frozen B2 corpus snapshot")
+    if version == "b2-v1":
+        if knowledge_corpus is not None:
+            b2_pin = knowledge_corpus.select(knowledge_corpus.LEGACY_VERSION)
+            if b2_pin.sha256 != FROZEN_B2_CORPUS_SHA256:
+                raise ValueError("local B2 registry pin differs from the frozen C2 slice")
+        return version, FROZEN_B2_CORPUS_SHA256, None
+    if knowledge_corpus is None:
+        raise ValueError("candidate C2 requires the reviewed local knowledge_corpus pin registry")
+    b2_pin = knowledge_corpus.select(knowledge_corpus.LEGACY_VERSION)
+    if b2_pin.sha256 != FROZEN_B2_CORPUS_SHA256:
+        raise ValueError("local B2 registry pin differs from the frozen C2 slice")
+    pin = knowledge_corpus.select(version)
+    registry_revision = knowledge_corpus.clean_revision(ROOT)
+    return pin.version, pin.sha256, registry_revision
 
 
 def mode_issue(result: dict, expected: str | None) -> str | None:
@@ -525,15 +801,14 @@ def med(values: list[float]) -> float | None:
 
 
 def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
-        expected_mode: str | None = EXPECTED_MODE) -> dict:
+        expected_mode: str | None = EXPECTED_MODE,
+        corpus_version: str = "b2-v1") -> dict:
     expected_mode = expected_mode or EXPECTED_MODE
     if expected_mode != EXPECTED_MODE:
         raise ValueError("ECS Sparse acceptance requires expected_mode=sparse")
-    if not samples:
-        raise ValueError("ECS Sparse acceptance requires at least one Calibration sample")
-    expected_corpus_sha256 = samples[0].get("b2_corpus_sha256")
-    if any(sample.get("b2_corpus_sha256") != expected_corpus_sha256 for sample in samples):
-        raise ValueError("Calibration rows do not share one B2 corpus snapshot")
+    expected_corpus_version, expected_corpus_sha256, pin_registry_revision = _expected_corpus_pin(
+        samples, corpus_version)
+    expected_b2_corpus_sha256 = samples[0]["b2_corpus_sha256"]
     server = client.initialize()
     tools = client.tools_list()
     tool = next((item for item in tools if item.get("name") == "mlog_kb"), None)
@@ -588,14 +863,19 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             failures.append({"sample_id": sid, "check": "snapshot_consistency",
                              "reason": "source snapshot changed during the remote run"})
         if identity["corpus_sha256"] != expected_corpus_sha256:
-            failures.append({"sample_id": sid, "check": "b2_corpus_binding",
-                             "reason": "remote source corpus does not match the frozen B2 slice"})
+            failures.append({"sample_id": sid, "check": "reviewed_corpus_binding",
+                             "reason": "remote source corpus does not match the reviewed {} pin".format(
+                                 expected_corpus_version)})
         if identity["source_worktree_dirty"] is not False:
             failures.append({"sample_id": sid, "check": "source_worktree",
                              "reason": "remote source worktree cleanliness was not confirmed"})
         if not _valid_source_revision(identity["source_revision"]):
             failures.append({"sample_id": sid, "check": "source_revision",
                              "reason": "remote source revision is not a full Git object ID"})
+        if (pin_registry_revision is not None
+                and identity["source_revision"] != pin_registry_revision):
+            failures.append({"sample_id": sid, "check": "pin_registry_revision",
+                             "reason": "selected corpus pin was not read from the tested source revision"})
         signature = json.dumps(index_identity, sort_keys=True, ensure_ascii=False,
                                separators=(",", ":"))
         if not index_meta_seen:
@@ -629,18 +909,38 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         expected_no_evidence = _expected_no_evidence(sample, expected_refs)
         evidence_items = _search_evidence_items(compact)
         matching_items = [item for item in evidence_items
-                          if any(_expected_evidence_match(item, target)
+                          if any(_search_overlaps_expected_reference(item, target)
                                  for target in expected_refs)]
         preferred_items = matching_items + [item for item in evidence_items
                                              if item not in matching_items]
-        evidence = next((item for item in preferred_items if item.get("evidence_ref")),
-                        preferred_items[0] if preferred_items else {})
+        read_candidates = []
+        seen_refs = set()
+        for item in matching_items:
+            item_ref = item.get("evidence_ref")
+            if isinstance(item_ref, str) and item_ref not in seen_refs:
+                read_candidates.append(item)
+                seen_refs.add(item_ref)
+        # Preserve the historical single-best-hit integrity probe when no
+        # adjudicated path/range candidate exists. Never synthesize a merged
+        # Evidence Reference or a non-contiguous Search range.
+        if not read_candidates:
+            fallback = next((item for item in preferred_items if item.get("evidence_ref")),
+                            preferred_items[0] if preferred_items else {})
+            if fallback:
+                read_candidates = [fallback]
+        evidence = read_candidates[0] if read_candidates else (
+            preferred_items[0] if preferred_items else {})
         ref = evidence.get("evidence_ref")
         read_status, n_read, t_read = "not_attempted", 0, None
         read_attempted = False
         read_truncated = None
         read_result = None
+        read_results = []
+        read_references = []
+        read_pages = []
+        read_page_count = 0
         read_matches_expected_reference = None
+        read_union_matches_expected_reference = None
         read_path, line_range = evidence.get("path"), evidence.get("line_range")
         digest = evidence.get("content_sha256")
         no_evidence_status = None
@@ -652,62 +952,88 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                     "sample_id": sid, "check": "expected_no_evidence",
                     "reason": "sample expects abstention/clarification but retrieval returned an unadjudicated hit",
                 })
-        if not ref and expected_refs:
+        if not read_candidates and expected_refs:
             failures.append({"sample_id": sid, "check": "evidence_ref",
                              "reason": "compact Search returned no readable evidence reference for an expected evidence sample"})
-        elif ref and (not isinstance(read_path, str) or not read_path.strip()
-              or not _valid_sha256(digest)):
-            read_status = "invalid_search_evidence"
-            failures.append({"sample_id": sid, "check": "evidence_identity",
-                             "reason": "Search evidence lacks a path or valid content SHA-256"})
-        elif ref and _search_payload_issue(evidence):
-            read_status = "invalid_search_evidence"
-            failures.append({"sample_id": sid, "check": "evidence_payload",
-                             "reason": _search_payload_issue(evidence)})
-        elif ref:
+        elif read_candidates:
+            read_attempted = True
+            candidate_statuses = []
             try:
-                read_attempted = True
-                read, n_read, t_read = client.call_kb({"action": "read", "evidence_ref": ref})
-                read_result = read
-                read_status = str(read.get("status") or "missing")
-                if read_status != "ok":
-                    failures.append({"sample_id": sid, "check": "evidence_read",
-                                     "reason": "Read status was " + read_status})
-                read_path = read.get("path")
-                line_range = read.get("line_range")
-                digest = read.get("content_sha256")
-                read_truncated = read.get("truncated") is True
-                if read_status == "ok":
-                    identity_mismatches = []
-                    if read.get("evidence_ref") != ref:
-                        identity_mismatches.append("evidence_ref")
-                    if read_path != evidence["path"]:
-                        identity_mismatches.append("path")
-                    if digest != evidence["content_sha256"]:
-                        identity_mismatches.append("content_sha256")
-                    if identity_mismatches:
-                        read_status = "identity_mismatch"
-                        failures.append({
-                            "sample_id": sid, "check": "evidence_read_identity",
-                            "reason": "Read result did not match Search evidence fields: "
-                                     + ", ".join(identity_mismatches),
-                        })
+                for candidate in read_candidates:
+                    candidate_ref = candidate.get("evidence_ref")
+                    candidate_path = candidate.get("path")
+                    candidate_digest = candidate.get("content_sha256")
+                    if (not isinstance(candidate_path, str) or not candidate_path.strip()
+                            or not _valid_sha256(candidate_digest)):
+                        summary = {"status": "invalid_search_evidence", "result": None,
+                                   "pages": [], "page_count": 0, "response_bytes": 0,
+                                   "latency_ms": 0.0, "fully_read": False,
+                                   "issue": "Search evidence lacks a path or valid content SHA-256",
+                                   "failure_check": "evidence_identity"}
                     else:
-                        payload_issue = _read_payload_issue(evidence, read)
+                        payload_issue = _search_payload_issue(candidate)
                         if payload_issue:
-                            read_status = "invalid_payload"
-                            failures.append({"sample_id": sid, "check": "evidence_payload",
-                                             "reason": payload_issue})
+                            summary = {"status": "invalid_search_evidence", "result": None,
+                                       "pages": [], "page_count": 0, "response_bytes": 0,
+                                       "latency_ms": 0.0, "fully_read": False,
+                                       "issue": payload_issue, "failure_check": "evidence_payload"}
+                        else:
+                            summary = _read_full_reference(client, candidate)
+                    candidate_statuses.append(summary["status"])
+                    result = summary.get("result")
+                    if isinstance(result, dict):
+                        read_results.append(result)
+                    detail = {
+                        "path": candidate_path,
+                        "search_line_range": candidate.get("line_range"),
+                        "read_line_range": (result.get("line_range") if isinstance(result, dict) else None),
+                        "content_sha256_matches": (isinstance(result, dict)
+                                                    and result.get("content_sha256") == candidate_digest),
+                        "fully_read": summary.get("fully_read") is True,
+                        "status": summary["status"],
+                        "page_count": summary.get("page_count", 0),
+                        "pages": summary.get("pages", []),
+                    }
+                    read_references.append(detail)
+                    read_pages.extend(summary.get("pages", []))
+                    read_page_count += summary.get("page_count", 0)
+                    n_read += summary.get("response_bytes", 0)
+                    t_read = (t_read or 0.0) + summary.get("latency_ms", 0.0)
+                    if summary.get("status") != "ok":
+                        failures.append({
+                            "sample_id": sid,
+                            "check": summary.get("failure_check") or "evidence_read",
+                            "reason": summary.get("issue") or
+                                     "Search → Read evidence was incomplete",
+                        })
+                read_status = ("ok" if candidate_statuses and all(
+                    value == "ok" for value in candidate_statuses) else
+                    next((value for value in candidate_statuses if value != "ok"), "error"))
+                read_truncated = any(not item["fully_read"] for item in read_references)
+                read_result = next((result for result in read_results
+                                    if isinstance(result, dict)), None)
+                if read_result is not None:
+                    read_path = read_result.get("path")
+                    line_range = read_result.get("line_range")
+                    digest = read_result.get("content_sha256")
                 read_bytes += n_read
                 if t_read is not None:
                     read_ms.append(t_read)
             except RemoteMCPError as exc:
                 read_status = "error"
+                read_truncated = True
                 failures.append({"sample_id": sid, "check": "evidence_read", "reason": str(exc)})
 
-        if expected_refs and read_status == "ok":
+        complete_read_results = [item for item in read_results
+                                 if any(detail.get("fully_read") and detail.get("path") == item.get("path")
+                                        and detail.get("read_line_range") == item.get("line_range")
+                                        for detail in read_references)]
+        if expected_refs and complete_read_results:
             read_matches_expected_reference = any(
-                _read_matches_expected_reference(read_result, target)
+                _read_matches_expected_reference(result, target)
+                for result in complete_read_results for target in expected_refs)
+            read_union_matches_expected_reference = any(
+                _read_union_matches_expected_reference(complete_read_results, target)
                 for target in expected_refs)
 
         coverage_status = "not_required" if not expected_refs else "unmatched_search_evidence"
@@ -717,15 +1043,14 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                 coverage_status = "no_search_hit"
             elif not matching_items:
                 coverage_status = "path_or_range_mismatch"
-            elif not ref or evidence not in matching_items:
+            elif not read_candidates or not any(item in matching_items for item in read_candidates):
                 coverage_status = "matching_hit_without_evidence_ref"
             elif read_status != "ok":
                 coverage_status = "read_integrity_failed"
             else:
                 matched_reference = next(
                     (target for target in expected_refs
-                     if (_expected_evidence_match(evidence, target)
-                         and _read_matches_expected_reference(read_result, target))), None)
+                     if _read_union_matches_expected_reference(complete_read_results, target)), None)
                 if matched_reference is None:
                     coverage_status = "read_did_not_match_expected_reference"
                 else:
@@ -753,8 +1078,14 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "expected_evidence_coverage": coverage_status,
             "matched_evidence_role": matched_role,
             "read_matches_expected_reference": read_matches_expected_reference,
+            "read_union_matches_expected_reference": read_union_matches_expected_reference,
             "expected_no_evidence": no_evidence_status,
             "read_attempted": read_attempted,
+            "read_page_count": read_page_count,
+            "read_pages": read_pages,
+            "read_reference_count": len(read_references),
+            "fully_read_reference_count": sum(item["fully_read"] for item in read_references),
+            "read_references": read_references,
             "read_truncated": read_truncated,
             "read_completeness": ("not_attempted" if not read_attempted else
                                   "complete" if read_status == "ok" and not read_truncated else
@@ -787,10 +1118,20 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
     unadjudicated_hit_rows = [row for row in expected_no_evidence_rows
                               if row["expected_no_evidence"] == "unadjudicated_hit"]
     read_attempts = [row for row in rows if row["read_attempted"]]
-    valid_reads = [row for row in read_attempts if row["read_status"] == "ok"]
-    failed_reads = [row for row in read_attempts if row["read_status"] != "ok"]
-    complete_reads = [row for row in valid_reads if row["read_completeness"] == "complete"]
-    truncated_reads = [row for row in valid_reads if row["read_completeness"] == "truncated"]
+    read_reference_count = sum(row.get("read_reference_count", 0) for row in read_attempts)
+    fully_read_reference_count = sum(
+        row.get("fully_read_reference_count", 0) for row in read_attempts)
+    valid_reads = [item for row in read_attempts for item in row.get("read_references", [])
+                   if item.get("status") == "ok"]
+    failed_reads = [item for row in read_attempts for item in row.get("read_references", [])
+                    if item.get("status") != "ok"]
+    complete_reads = [item for row in read_attempts for item in row.get("read_references", [])
+                      if item.get("fully_read")]
+    truncated_reads = [item for row in read_attempts for item in row.get("read_references", [])
+                       if item.get("status") == "ok" and not item.get("fully_read")]
+    page_request_count = sum(row.get("read_page_count", 0) for row in read_attempts)
+    complete_page_count = sum(
+        bool(page.get("complete")) for row in read_attempts for page in row.get("read_pages", []))
     valid_reads_for_expected_evidence = [row for row in evidence_rows
                                          if row["read_status"] == "ok"]
     complete = len(rows) == len(samples)
@@ -801,7 +1142,10 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "status": status,
         "expected_mode": expected_mode,
-        "expected_b2_corpus_sha256": expected_corpus_sha256,
+        "expected_corpus_version": expected_corpus_version,
+        "expected_corpus_sha256": expected_corpus_sha256,
+        "reviewed_pin_registry_revision": pin_registry_revision,
+        "expected_b2_corpus_sha256": expected_b2_corpus_sha256,
         "observed_source_snapshot": source_snapshot,
         "scope": "real remote HTTP MCP retrieval only; no answer generation",
         "server": {"name": (server.get("serverInfo") or {}).get("name"),
@@ -824,7 +1168,15 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "legacy_full_median_latency_ms": med(full_ms),
             "compact_search_median_latency_ms": med(search_ms),
             "read_median_latency_ms": med(read_ms),
-            "readable_evidence_count": sum(row["read_status"] == "ok" for row in rows),
+            "readable_evidence_count": len(valid_reads),
+            "readable_sample_count": sum(row["read_status"] == "ok" for row in rows),
+            "fully_read_evidence_count": len(complete_reads),
+            "full_read_rate": (len(complete_reads) / read_reference_count
+                               if read_reference_count else None),
+            "read_sample_full_read_rate": (sum(row["read_completeness"] == "complete"
+                                                for row in read_attempts) / len(read_attempts)
+                                           if read_attempts else None),
+            "read_reference_count": read_reference_count,
             "completed_sample_count": len(rows),
         },
         "evidence_coverage": {
@@ -845,9 +1197,16 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                                       if expected_no_evidence_samples else None),
         },
         "read_integrity": {
-            "attempted_count": len(read_attempts),
+            "attempted_count": read_reference_count,
             "valid_count": len(valid_reads),
             "complete_count": len(complete_reads),
+            "full_read_rate": (len(complete_reads) / read_reference_count
+                               if read_reference_count else None),
+            "sample_full_read_rate": (sum(row["read_completeness"] == "complete"
+                                           for row in read_attempts) / len(read_attempts)
+                                      if read_attempts else None),
+            "page_request_count": page_request_count,
+            "complete_page_count": complete_page_count,
             "truncated_count": len(truncated_reads),
             "failed_count": len(failed_reads),
             "expected_evidence_valid_read_count": len(valid_reads_for_expected_evidence),
@@ -871,6 +1230,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--interval-seconds", type=float, default=2.1)
     parser.add_argument("--timeout-seconds", type=float, default=30.0)
     parser.add_argument("--expected-mode", choices=(EXPECTED_MODE,), default=EXPECTED_MODE)
+    parser.add_argument("--corpus-version", default="b2-v1",
+                        help="reviewed version from tools/knowledge_corpus.py; the C2 labels stay B2-bound")
     parser.add_argument("--allow-loopback-http", action="store_true",
                         help="allow plain HTTP only for localhost or a loopback IP (local tests)")
     parser.add_argument("--output", type=Path)
@@ -895,7 +1256,7 @@ def main(argv: list[str] | None = None) -> int:
         samples, raw = load_samples(args.slice, args.max_samples)
         report = run(HTTPMCPClient(args.url, token, args.timeout_seconds, args.interval_seconds,
                                    allow_loopback_http=args.allow_loopback_http),
-                     samples, raw, args.expected_mode)
+                     samples, raw, args.expected_mode, args.corpus_version)
     except (OSError, ValueError, RemoteMCPError) as exc:
         print("remote C2 acceptance failed: {}".format(exc), file=sys.stderr)
         return 1

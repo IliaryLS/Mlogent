@@ -90,7 +90,7 @@ class McpKnowledgeAccess(unittest.TestCase):
 
     def _chunk_search_fixture(self, directory, candidate_ids, *, k=6, dedupe=False,
                               same_path=False, row_count=None, use_actual_sparse=False,
-                              query="candidate phrase"):
+                              query="candidate phrase", source_ranges=None):
         root = Path(directory)
         db = root / "kb.sqlite3"
         with closing(sqlite3.connect(db)) as conn:
@@ -105,9 +105,9 @@ class McpKnowledgeAccess(unittest.TestCase):
                 path = ("knowledge/repeated.md" if same_path else
                         f"knowledge/candidate-{chunk_id}.md")
                 text = f"candidate content {chunk_id}"
+                start, end = (source_ranges or {}).get(chunk_id, (chunk_id, chunk_id))
                 conn.execute("INSERT INTO chunks VALUES (?, ?, ?, ?, 'doc', '', ?, ?, '{}', ?)",
-                             (chunk_id, path, chunk_id, chunk_id,
-                              text, b"", "a" * 64))
+                             (chunk_id, path, start, end, text, b"", "a" * 64))
                 conn.execute("INSERT INTO fts(rowid, text, heading, path) VALUES (?, ?, '', ?)",
                              (chunk_id, text, path))
             conn.commit()
@@ -141,13 +141,18 @@ class McpKnowledgeAccess(unittest.TestCase):
             self.assertEqual(len(one), 1)
             self.assertEqual(one[0]["start"], 3)
 
-    def test_default_file_deduplication_remains_unchanged(self):
-        with tempfile.TemporaryDirectory(prefix="mlog-kb-dedup-default-") as directory:
+    def test_file_deduplication_never_inflates_independent_chunk_ranges(self):
+        ranges = {1: (1, 2), 2: (10, 12), 3: (30, 34)}
+        with tempfile.TemporaryDirectory(prefix="mlog-kb-chunk-evidence-") as directory:
             results = self._chunk_search_fixture(
-                directory, [1, 2, 3], k=6, dedupe=True, same_path=True)
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["path"], "knowledge/repeated.md")
-        self.assertEqual(results[0]["n_chunks"], 3)
+                directory, [1, 2, 3], k=6, dedupe=True, same_path=True,
+                source_ranges=ranges)
+        self.assertEqual(len(results), 3)
+        self.assertEqual([row["path"] for row in results],
+                         ["knowledge/repeated.md"] * 3)
+        self.assertEqual([(row["start"], row["end"]) for row in results],
+                         list(ranges.values()))
+        self.assertTrue(all("n_chunks" not in row for row in results))
 
     def test_sparse_cli_and_mcp_return_the_same_chunk_hits(self):
         with tempfile.TemporaryDirectory(prefix="mlog-kb-cli-mcp-") as directory:
@@ -695,6 +700,114 @@ class McpKnowledgeAccess(unittest.TestCase):
         self.assertIn("instructionsPerTick", read["text"])
         self.assertEqual(read["response_bytes"], len(json.dumps(read, ensure_ascii=False).encode("utf-8")))
 
+    def test_large_chinese_chunk_search_read_pages_cover_lines_78_89_98(self):
+        with tempfile.TemporaryDirectory(prefix="mlog-kb-large-cjk-read-") as directory:
+            root = Path(directory)
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            source = knowledge / "large.md"
+            source_lines = ["# 大型中文证据"] + [
+                f"第{line_no:03d}行甲乙丙" for line_no in range(2, 142)
+            ]
+            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
+            relative = "knowledge/large.md"
+            chunks = kb._section_chunks(source.read_text(encoding="utf-8"), relative, "doc")
+            self.assertEqual(len(chunks), 1)
+            chunk = chunks[0]
+            self.assertEqual((chunk["start"], chunk["end"]), (1, 141))
+            self.assertEqual(chunk["text"].splitlines(), source_lines)
+            for target_line in (78, 89, 98):
+                self.assertIn(f"第{target_line:03d}行甲乙丙", chunk["text"])
+
+            db = root / "kb.sqlite3"
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("""CREATE TABLE chunks (
+                    id INTEGER PRIMARY KEY, path TEXT, start INTEGER, end INTEGER,
+                    kind TEXT, heading TEXT, text TEXT, vec BLOB, meta_json TEXT,
+                    content_hash TEXT
+                )""")
+                conn.execute("INSERT INTO chunks VALUES (1, ?, ?, ?, 'doc', ?, ?, ?, '{}', ?)",
+                             (relative, chunk["start"], chunk["end"], chunk["heading"],
+                              chunk["text"], b"", hashlib.sha256(
+                                  source.read_bytes()).hexdigest()))
+                conn.commit()
+            snapshot = {
+                "scope": "knowledge", "corpus_sha256": "a" * 64,
+                "source_revision": "b" * 40, "source_worktree_dirty": False,
+                "knowledge_index_sha256": "c" * 64,
+                "index": {"state": "available", "source_revision": "b" * 40},
+            }
+            allowed = {relative: source}
+            page_calls = []
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(kb, "ROOT", root))
+                stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                stack.enter_context(patch.object(kb, "DB_PATH", db))
+                stack.enter_context(patch.object(kb, "ONLY_KNOWLEDGE", True))
+                stack.enter_context(patch.object(kb, "_corpus_metadata", return_value={}))
+                stack.enter_context(patch.object(kb, "_sparse", return_value=[(1, 1.0)]))
+                hit = kb._search_unlocked("第078行甲乙丙", k=3, mode="sparse")[0]
+                compact = queries._compact_hit(
+                    hit, scope="knowledge", snapshot=snapshot, rank=1,
+                    allowed_paths=allowed)
+                self.assertEqual(compact["line_range"], {
+                    "start": 1, "end": 141, "unit": "source_line"})
+                self.assertTrue(compact["evidence_ref"].startswith("ev1_"))
+                stack.enter_context(patch.object(
+                    queries, "_knowledge_snapshot",
+                    side_effect=lambda: {**snapshot, "_allowed_paths": allowed}))
+                expected_start = 1
+                end_line = 141
+                page = queries._read_reference({
+                    "action": "read", "evidence_ref": compact["evidence_ref"],
+                    "max_bytes": 1024,
+                })
+                collected = []
+                while True:
+                    self.assertEqual(page["status"], "ok")
+                    self.assertEqual(page["evidence_ref"], compact["evidence_ref"])
+                    self.assertEqual(page["path"], relative)
+                    self.assertEqual(page["content_sha256"], compact["content_sha256"])
+                    bounds = page["line_range"]
+                    self.assertEqual(bounds["start"], expected_start)
+                    page_lines = page["text"].splitlines()
+                    self.assertEqual(len(page_lines), bounds["end"] - bounds["start"] + 1)
+                    collected.extend(page_lines)
+                    page_calls.append((bounds["start"], bounds["end"]))
+                    next_start = page.get("next_start_line")
+                    if next_start is not None:
+                        self.assertEqual(next_start, bounds["end"] + 1)
+                        self.assertTrue(page["truncated"])
+                        expected_start = next_start
+                        page_end = min(expected_start + queries._READ_LINE_LIMIT - 1,
+                                       end_line)
+                        page = queries._read_reference({
+                            "action": "read", "evidence_ref": compact["evidence_ref"],
+                            "start_line": expected_start, "end_line": page_end,
+                            "max_bytes": 1024,
+                        })
+                        continue
+                    if bounds["end"] < end_line:
+                        self.assertFalse(page["truncated"])
+                        expected_start = bounds["end"] + 1
+                        page_end = min(expected_start + queries._READ_LINE_LIMIT - 1,
+                                       end_line)
+                        page = queries._read_reference({
+                            "action": "read", "evidence_ref": compact["evidence_ref"],
+                            "start_line": expected_start, "end_line": page_end,
+                            "max_bytes": 1024,
+                        })
+                        continue
+                    self.assertFalse(page["truncated"])
+                    break
+
+            self.assertEqual(collected, source_lines)
+            self.assertGreater(len(page_calls), 1)
+            self.assertTrue(all(left[1] + 1 == right[0]
+                                for left, right in zip(page_calls, page_calls[1:])))
+            for target_line in (78, 89, 98):
+                self.assertIn(f"第{target_line:03d}行甲乙丙", collected[target_line - 1])
+
     def test_keyword_fallback_sources_are_bound_to_their_own_manifest(self):
         result = queries.knowledge({"query": "stop 语句执行时对 @counter 做了什么？",
                                     "response_mode": "compact"})
@@ -1081,7 +1194,7 @@ class McpKnowledgeAccess(unittest.TestCase):
                 "SELECT count(*) FROM chunks WHERE kind='data'").fetchone()[0], expected_total)
             metadata = dict(conn.execute("SELECT key,value FROM index_meta"))
         self.assertEqual(metadata["data_record_text_version"], "record-content-v2")
-        self.assertEqual(metadata["chunker_version"], "kb-chunker-v3")
+        self.assertEqual(metadata["chunker_version"], "kb-chunker-v4")
 
         snapshot = {
             "scope": "knowledge", "corpus_sha256": "a" * 64,

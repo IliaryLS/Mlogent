@@ -71,15 +71,22 @@ bearer token cannot be forwarded to another origin.
 
 The runner checks that the remote server advertises the mlog_kb Search/Read
 schema, that legacy and compact calls agree on retrieval mode, that indexed
-retrieval reports an available index, that the source snapshot matches the
-frozen B2 corpus SHA-256 and remains unchanged during the run, that the source
+retrieval reports an available index, that the source snapshot matches its
+selected reviewed corpus pin and remains unchanged during the run, that the source
 worktree is clean, that the complete index metadata stays unchanged, and that
 vector metadata includes a model and positive dimension. It checks that
 expected-evidence rows return a readable match for their adjudicated path and
 range/selector, that expected-no-evidence rows abstain, and that each attempted
-Read preserves Search identity and payload integrity. Before making requests, it validates
-the custom or default slice against the frozen manifest's raw JSONL hash,
-parent B2 corpus hash, 15-row count, and ordered sample-ID hash. Sparse is the
+Read preserves Search identity and payload integrity. The default `--corpus-version`
+is `b2-v1`. A candidate run may select another already reviewed version in
+`tools/knowledge_corpus.py`; it never accepts a user-supplied corpus digest.
+The Calibration slice itself always remains bound to frozen B2. Before making
+requests, the runner validates the custom or default slice against the frozen
+manifest's raw JSONL hash, parent B2 corpus hash, 15-row count, and ordered
+sample-ID hash, then resolves the tested source digest from the local pin registry.
+For candidate versions, the registry checkout must be clean and its Git revision
+must equal the source revision observed from the MCP server.
+Sparse is the
 required expected mode and is the default; structured exact-fact results are
 allowed, but at least one of the 15 rows must exercise sparse retrieval and
 all non-structured results must be sparse. A successful run with fewer than

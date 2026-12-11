@@ -152,7 +152,7 @@ PINS = {
         "152d3f990c1a44fdf740398f044bccf38a2b574153ddfe87042b2f2125a933aa",
         "98b8a63067bf3dccd55d79b3cd55a16ce56ad15d59e87082dcb9099f82f62153",
         (("schema_version", "2"),
-         ("chunker_version", "kb-chunker-v3"),
+         ("chunker_version", "kb-chunker-v4"),
          ("embedding_model", "BAAI/bge-small-zh-v1.5"),
          ("embedding_dimensions", "512"),
          ("data_record_text_version", "record-content-v2"))),

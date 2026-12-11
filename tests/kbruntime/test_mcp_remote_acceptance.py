@@ -12,6 +12,40 @@ import run_mcp_remote_acceptance as remote
 
 
 class RemoteAcceptanceHelpersTest(unittest.TestCase):
+    def test_versioned_corpus_pin_keeps_c2_labels_bound_to_frozen_b2(self):
+        samples, _raw = remote.load_samples(remote.DEFAULT_SLICE, 15)
+        class Pin:
+            def __init__(self, version, sha256):
+                self.version, self.sha256 = version, sha256
+
+        pins = {
+            "b2-v1": Pin("b2-v1", remote.FROZEN_B2_CORPUS_SHA256),
+            "canonical-en-v5": Pin("canonical-en-v5", "5" * 64),
+        }
+
+        class Registry:
+            LEGACY_VERSION = "b2-v1"
+
+            @staticmethod
+            def select(version):
+                if version not in pins:
+                    raise ValueError("unknown corpus version: {}".format(version))
+                return pins[version]
+
+            @staticmethod
+            def clean_revision(_root):
+                return "c" * 40
+
+        with patch.object(remote, "knowledge_corpus", Registry):
+            version, candidate_sha, registry_revision = remote._expected_corpus_pin(
+                samples, "canonical-en-v5")
+            with self.assertRaisesRegex(ValueError, "unknown corpus version"):
+                remote._expected_corpus_pin(samples, "0" * 64)
+        self.assertEqual(version, "canonical-en-v5")
+        self.assertEqual(candidate_sha, "5" * 64)
+        self.assertEqual(registry_revision, "c" * 40)
+        self.assertEqual(samples[0]["b2_corpus_sha256"], remote.FROZEN_B2_CORPUS_SHA256)
+
     def _run_sparse_sample(self, read_result=None, *, evidence=None, snapshot_overrides=None,
                            index_overrides=None, sample=None, compact_overrides=None):
         corpus = "a" * 64
@@ -36,9 +70,10 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                            ("evidence_ref", "path", "content_sha256") if key in evidence}
             read_result["status"] = "ok"
             if evidence.get("selector") is not None:
+                field, value = evidence["selector"].split("=", 1)
                 read_result.update({
                     "selector": evidence["selector"],
-                    "record": {"id": evidence["selector"].split("=", 1)[1], "value": "content"},
+                    "record": {field: value, "value": "content"},
                 })
             else:
                 line_range = evidence.get("line_range")
@@ -72,6 +107,7 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
 
         class Client:
             read_calls = 0
+            read_arguments = []
 
             def initialize(self):
                 return {"serverInfo": {"name": "test", "version": "1"},
@@ -85,6 +121,10 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
             def call_kb(self, arguments):
                 if arguments.get("action") == "read":
                     self.read_calls += 1
+                    self.read_arguments.append(dict(arguments))
+                    if isinstance(read_result, list):
+                        index = min(self.read_calls - 1, len(read_result) - 1)
+                        return read_result[index], 10, 1.0
                     return read_result, 10, 1.0
                 result = {
                     "mode": "sparse", "status": "ok", "degraded": True,
@@ -96,7 +136,9 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                 return result, 10, 1.0
 
         client = Client()
-        report = remote.run(client, [expected], b"slice", "sparse")
+        with patch.object(remote, "_expected_corpus_pin",
+                          return_value=("b2-v1", corpus, None)):
+            report = remote.run(client, [expected], b"slice", "sparse")
         return report, client
 
     def test_normalize_mcp_url_adds_endpoint_path(self):
@@ -276,7 +318,9 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                 self.assertEqual(report["status"], "FAIL")
                 self.assertEqual(report["rows"][0]["read_status"], "invalid_payload")
                 self.assertEqual(report["totals"]["readable_evidence_count"], 0)
-                self.assertTrue(any(failure["check"] == "evidence_payload"
+                expected_check = ("evidence_pagination" if label == "partial without truncation"
+                                  else "evidence_payload")
+                self.assertTrue(any(failure["check"] == expected_check
                                     for failure in report["failures"]))
 
         truncated = {
@@ -286,10 +330,10 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
         }
         report, _ = self._run_sparse_sample(truncated)
         self.assertEqual(report["status"], "FAIL")
-        self.assertEqual(report["rows"][0]["read_status"], "ok")
+        self.assertEqual(report["rows"][0]["read_status"], "invalid_payload")
         self.assertFalse(report["rows"][0]["read_matches_expected_reference"])
-        self.assertEqual(report["read_integrity"]["expected_evidence_valid_read_count"], 1)
-        self.assertEqual(report["read_integrity"]["expected_evidence_without_valid_read_count"], 0)
+        self.assertEqual(report["read_integrity"]["expected_evidence_valid_read_count"], 0)
+        self.assertEqual(report["read_integrity"]["expected_evidence_without_valid_read_count"], 1)
 
     def test_truncated_read_must_cover_the_adjudicated_range(self):
         evidence = {
@@ -310,14 +354,111 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
         }]}
         report, _ = self._run_sparse_sample(read_result, evidence=evidence, sample=sample)
         row = report["rows"][0]
-        self.assertEqual(row["read_status"], "ok")
-        self.assertEqual(row["read_completeness"], "truncated")
+        self.assertEqual(row["read_status"], "invalid_payload")
+        self.assertEqual(row["read_completeness"], "invalid")
         self.assertFalse(row["read_matches_expected_reference"])
-        self.assertEqual(row["expected_evidence_coverage"], "read_did_not_match_expected_reference")
+        self.assertEqual(row["expected_evidence_coverage"], "read_integrity_failed")
         self.assertEqual(report["evidence_coverage"]["covered_sample_count"], 0)
-        self.assertEqual(report["read_integrity"]["expected_evidence_valid_read_count"], 1)
-        self.assertEqual(report["read_integrity"]["expected_evidence_without_valid_read_count"], 0)
+        self.assertEqual(report["read_integrity"]["expected_evidence_valid_read_count"], 0)
+        self.assertEqual(report["read_integrity"]["expected_evidence_without_valid_read_count"], 1)
         self.assertEqual(report["status"], "FAIL")
+
+    def test_paginated_read_uses_next_start_and_validates_every_page(self):
+        evidence = {
+            "evidence_ref": "ev1_abcdefghijklmnopqrstuvwx",
+            "path": "knowledge/a.md", "content_sha256": "c" * 64,
+            "line_range": {"start": 1, "end": 6, "unit": "source_line"},
+        }
+        base = {"status": "ok", "evidence_ref": evidence["evidence_ref"],
+                "path": evidence["path"], "content_sha256": evidence["content_sha256"],
+                "truncated": True}
+        pages = [
+            {**base, "line_range": {"start": 1, "end": 2, "unit": "source_line"},
+             "text": "line 1\nline 2", "next_start_line": 3},
+            {**base, "line_range": {"start": 3, "end": 4, "unit": "source_line"},
+             "text": "line 3\nline 4", "next_start_line": 5},
+            {**base, "truncated": False,
+             "line_range": {"start": 5, "end": 6, "unit": "source_line"},
+             "text": "line 5\nline 6", "next_start_line": None},
+        ]
+        report, client = self._run_sparse_sample(pages, evidence=evidence)
+        row = report["rows"][0]
+        self.assertEqual(row["read_status"], "ok")
+        self.assertEqual(row["read_completeness"], "complete")
+        self.assertEqual(row["read_page_count"], 3)
+        self.assertTrue(row["read_matches_expected_reference"])
+        self.assertEqual(row["expected_evidence_coverage"], "covered")
+        self.assertEqual(report["read_integrity"]["full_read_rate"], 1.0)
+        self.assertEqual(report["totals"]["full_read_rate"], 1.0)
+        self.assertEqual(report["read_integrity"]["page_request_count"], 3)
+        self.assertEqual(client.read_calls, 3)
+        self.assertEqual(client.read_arguments[0], {
+            "action": "read", "evidence_ref": evidence["evidence_ref"]})
+        self.assertEqual(client.read_arguments[1]["start_line"], 3)
+        self.assertEqual(client.read_arguments[2]["start_line"], 5)
+        self.assertEqual(client.read_arguments[1]["end_line"], 6)
+
+        invalid_variants = {
+            "wrong ref": {**pages[1], "evidence_ref": "ev1_zyxwvutsrqponmlkjihgfedc"},
+            "wrong digest": {**pages[1], "content_sha256": "d" * 64},
+            "gap": {**pages[1], "line_range": {"start": 4, "end": 5,
+                                                  "unit": "source_line"}},
+            "wrong next_start_line": {**pages[0], "next_start_line": 4},
+            "missing next_start_line": {**pages[0], "next_start_line": None},
+        }
+        for label, bad_second in invalid_variants.items():
+            with self.subTest(page=label):
+                report, _client = self._run_sparse_sample(
+                    [pages[0], bad_second, pages[2]], evidence=evidence)
+                self.assertEqual(report["status"], "FAIL")
+                expected_status = ("identity_mismatch" if label in ("wrong ref", "wrong digest")
+                                   else "invalid_payload")
+                self.assertEqual(report["rows"][0]["read_status"], expected_status)
+                self.assertEqual(report["rows"][0]["read_completeness"], "invalid")
+                self.assertFalse(report["rows"][0]["read_matches_expected_reference"])
+
+    def test_independent_search_chunks_union_read_to_cover_frozen_range(self):
+        path = "knowledge/large-zh.md"
+        digest = "c" * 64
+        chunks = [
+            {"evidence_ref": "ev1_aaaaaaaaaaaaaaaaaaaaaaaa", "path": path,
+             "content_sha256": digest,
+             "line_range": {"start": 78, "end": 83, "unit": "source_line"}},
+            {"evidence_ref": "ev1_bbbbbbbbbbbbbbbbbbbbbbbb", "path": path,
+             "content_sha256": digest,
+             "line_range": {"start": 84, "end": 91, "unit": "source_line"}},
+            {"evidence_ref": "ev1_cccccccccccccccccccccccc", "path": path,
+             "content_sha256": digest,
+             "line_range": {"start": 92, "end": 98, "unit": "source_line"}},
+        ]
+        pages = []
+        for chunk in chunks:
+            bounds = remote._source_line_bounds(chunk["line_range"])
+            pages.append({
+                "status": "ok", "evidence_ref": chunk["evidence_ref"], "path": path,
+                "content_sha256": digest, "line_range": chunk["line_range"],
+                "text": "\n".join(f"第 {line} 行：冻结证据内容" for line in
+                                  range(bounds[0], bounds[1] + 1)),
+                "truncated": False,
+            })
+        expected = {"path": path, "line_ranges": [[78, 98]],
+                    "evidence_role": "direct_active_kb_support"}
+        report, client = self._run_sparse_sample(
+            pages, evidence=chunks[0], sample={"evidence_refs": [expected]},
+            compact_overrides={"hits": chunks})
+        row = report["rows"][0]
+        self.assertEqual(report["status"], "PARTIAL")
+        self.assertEqual(client.read_calls, 3)
+        self.assertEqual(row["read_reference_count"], 3)
+        self.assertEqual(row["fully_read_reference_count"], 3)
+        self.assertFalse(row["read_matches_expected_reference"])
+        self.assertTrue(row["read_union_matches_expected_reference"])
+        self.assertEqual(row["expected_evidence_coverage"], "covered")
+        self.assertEqual(report["read_integrity"]["full_read_rate"], 1.0)
+        self.assertEqual(report["totals"]["readable_evidence_count"], 3)
+        self.assertEqual(report["totals"]["full_read_rate"], 1.0)
+        self.assertEqual([entry["read_line_range"] for entry in row["read_references"]],
+                         [chunk["line_range"] for chunk in chunks])
 
     def test_retrieval_mismatch_does_not_count_as_invalid_read(self):
         expected = {"path": "knowledge/other.md", "line_ranges": [[1, 2]],
@@ -360,6 +501,33 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                 self.assertEqual(report["totals"]["readable_evidence_count"], 0)
                 self.assertTrue(any(failure["check"] == "evidence_payload"
                                     for failure in report["failures"]))
+
+    def test_structured_name_selector_is_validated_against_the_read_record(self):
+        evidence = {
+            "evidence_ref": "ev1_abcdefghijklmnopqrstuvwx",
+            "path": "knowledge/duo.json", "content_sha256": "c" * 64,
+            "selector": "name=wall", "line_range": None,
+        }
+        valid, _ = self._run_sparse_sample(evidence=evidence)
+        self.assertEqual(valid["failures"], [])
+        self.assertEqual(valid["rows"][0]["expected_evidence_coverage"], "covered")
+
+        invalid_records = (
+            {"name": "other", "value": "content"},
+            {"name": "wall", "value": "  "},
+            {"name": "wall"},
+        )
+        for record in invalid_records:
+            with self.subTest(record=record):
+                read = {"status": "ok", "evidence_ref": evidence["evidence_ref"],
+                        "path": evidence["path"], "content_sha256": evidence["content_sha256"],
+                        "selector": evidence["selector"], "record": record}
+                report, _ = self._run_sparse_sample(read, evidence=evidence)
+                self.assertEqual(report["rows"][0]["read_status"], "invalid_payload")
+                self.assertFalse(remote._read_matches_expected_reference(read, {
+                    "path": evidence["path"], "selector": evidence["selector"],
+                    "evidence_role": "direct_active_kb_support",
+                }))
 
     def test_search_payload_requires_selector_or_source_line_range(self):
         evidence = {
@@ -476,9 +644,11 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                 }
                 return structured, 10, 1.0
 
-        report = remote.run(StructuredOnlyClient(),
-                            [{"sample_id": "S-1", "query": "test",
-                              "b2_corpus_sha256": "a" * 64}], b"slice", None)
+        with patch.object(remote, "_expected_corpus_pin",
+                          return_value=("b2-v1", "a" * 64, None)):
+            report = remote.run(StructuredOnlyClient(),
+                                [{"sample_id": "S-1", "query": "test",
+                                  "b2_corpus_sha256": "a" * 64}], b"slice", None)
         self.assertEqual(report["status"], "FAIL")
         self.assertTrue(any(item["check"] == "expected_mode_exercised"
                             for item in report["failures"]))
@@ -649,10 +819,14 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
 
         samples = [{"sample_id": "S-1", "query": "one", "b2_corpus_sha256": "a" * 64},
                    {"sample_id": "S-2", "query": "two", "b2_corpus_sha256": "a" * 64}]
-        report = remote.run(ChangingIndexClient(), samples, b"slice", "sparse")
+        with patch.object(remote, "_expected_corpus_pin",
+                          return_value=("canonical-en-v5", "a" * 64, "c" * 40)):
+            report = remote.run(ChangingIndexClient(), samples, b"slice", "sparse")
         self.assertEqual(report["observed_source_snapshot"]["corpus_sha256"], "a" * 64)
         self.assertEqual(report["status"], "FAIL")
         self.assertTrue(any(item["check"] == "index_metadata_stability"
+                            for item in report["failures"]))
+        self.assertTrue(any(item["check"] == "pin_registry_revision"
                             for item in report["failures"]))
 
 

@@ -1,0 +1,424 @@
+{
+  "schema": "mlogent-local-search-read-regression/v1",
+  "source_revision": "299ce545d9a7dfecfeeb64f88808b6cc8925d4a8",
+  "corpus_sha256": "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99",
+  "scope": "local in-process MCP Search and Read against a temporary Sparse v4 index; not remote ECS acceptance",
+  "summary": {
+    "sample_count": 6,
+    "covered_sample_count": 6,
+    "evidence_reference_count": 7,
+    "read_page_count": 7,
+    "fully_read_rate": 1.0,
+    "page_identity_and_continuity_pass": true
+  },
+  "samples": [
+    {
+      "sample_id": "BENCH.0002",
+      "mode": "sparse",
+      "mode_source": "explicit",
+      "top3": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M01-执行模型总览.md",
+          "line_range": {
+            "start": 84,
+            "end": 97,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/07-patterns/P01-architecture.md",
+          "line_range": {
+            "start": 61,
+            "end": 68,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/01-execution/E01-执行模型与预算.md",
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          }
+        }
+      ],
+      "matching_read_references": [
+        {
+          "rank": 3,
+          "path": "knowledge/01-execution/E01-执行模型与预算.md",
+          "search_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "read_status": "ok",
+          "fully_read": true,
+          "page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 94,
+                "end": 105,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "complete": true,
+              "line_count": 12
+            }
+          ]
+        }
+      ],
+      "frozen_evidence_covered": true
+    },
+    {
+      "sample_id": "BENCH.0003",
+      "mode": "sparse",
+      "mode_source": "explicit",
+      "top3": [
+        {
+          "rank": 1,
+          "path": "knowledge/07-patterns/P01-architecture.md",
+          "line_range": {
+            "start": 61,
+            "end": 68,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/01-execution/E01-执行模型与预算.md",
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/06-mlog/M01-执行模型总览.md",
+          "line_range": {
+            "start": 84,
+            "end": 97,
+            "unit": "source_line"
+          }
+        }
+      ],
+      "matching_read_references": [
+        {
+          "rank": 2,
+          "path": "knowledge/01-execution/E01-执行模型与预算.md",
+          "search_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "read_status": "ok",
+          "fully_read": true,
+          "page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 94,
+                "end": 105,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "complete": true,
+              "line_count": 12
+            }
+          ]
+        }
+      ],
+      "frozen_evidence_covered": true
+    },
+    {
+      "sample_id": "BENCH.0009",
+      "mode": "sparse",
+      "mode_source": "explicit",
+      "top3": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M03-控制流.md",
+          "line_range": {
+            "start": 84,
+            "end": 91,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/06-mlog/M03-控制流.md",
+          "line_range": {
+            "start": 109,
+            "end": 119,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/06-mlog/M03-控制流.md",
+          "line_range": {
+            "start": 1,
+            "end": 22,
+            "unit": "source_line"
+          }
+        }
+      ],
+      "matching_read_references": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M03-控制流.md",
+          "search_range": {
+            "start": 84,
+            "end": 91,
+            "unit": "source_line"
+          },
+          "read_status": "ok",
+          "fully_read": true,
+          "page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 84,
+                "end": 91,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "complete": true,
+              "line_count": 8
+            }
+          ]
+        }
+      ],
+      "frozen_evidence_covered": true
+    },
+    {
+      "sample_id": "BENCH.0010",
+      "mode": "sparse",
+      "mode_source": "explicit",
+      "top3": [
+        {
+          "rank": 1,
+          "path": "knowledge/01-execution/E04-时间与wait精度.md",
+          "line_range": {
+            "start": 29,
+            "end": 50,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/01-execution/E04-时间与wait精度.md",
+          "line_range": {
+            "start": 95,
+            "end": 104,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/01-execution/E04-时间与wait精度.md",
+          "line_range": {
+            "start": 23,
+            "end": 26,
+            "unit": "source_line"
+          }
+        }
+      ],
+      "matching_read_references": [
+        {
+          "rank": 1,
+          "path": "knowledge/01-execution/E04-时间与wait精度.md",
+          "search_range": {
+            "start": 29,
+            "end": 50,
+            "unit": "source_line"
+          },
+          "read_status": "ok",
+          "fully_read": true,
+          "page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 29,
+                "end": 50,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "complete": true,
+              "line_count": 22
+            }
+          ]
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/01-execution/E04-时间与wait精度.md",
+          "search_range": {
+            "start": 23,
+            "end": 26,
+            "unit": "source_line"
+          },
+          "read_status": "ok",
+          "fully_read": true,
+          "page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 23,
+                "end": 26,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "complete": true,
+              "line_count": 4
+            }
+          ]
+        }
+      ],
+      "frozen_evidence_covered": true
+    },
+    {
+      "sample_id": "BENCH.0100",
+      "mode": "sparse",
+      "mode_source": "explicit",
+      "top3": [
+        {
+          "rank": 1,
+          "path": "knowledge/07-patterns/P02-state-machine.md",
+          "line_range": {
+            "start": 57,
+            "end": 65,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/06-mlog/M06-世界交互.md",
+          "line_range": {
+            "start": 83,
+            "end": 95,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/08-evidence/claims.jsonl",
+          "line_range": {
+            "start": 54,
+            "end": 54,
+            "unit": "source_line"
+          }
+        }
+      ],
+      "matching_read_references": [
+        {
+          "rank": 2,
+          "path": "knowledge/06-mlog/M06-世界交互.md",
+          "search_range": {
+            "start": 83,
+            "end": 95,
+            "unit": "source_line"
+          },
+          "read_status": "ok",
+          "fully_read": true,
+          "page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 83,
+                "end": 95,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "complete": true,
+              "line_count": 13
+            }
+          ]
+        }
+      ],
+      "frozen_evidence_covered": true
+    },
+    {
+      "sample_id": "AMB-V1-002",
+      "mode": "sparse",
+      "mode_source": "explicit",
+      "top3": [
+        {
+          "rank": 1,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "line_range": {
+            "start": 65,
+            "end": 74,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "line_range": {
+            "start": 130,
+            "end": 138,
+            "unit": "source_line"
+          }
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "line_range": {
+            "start": 117,
+            "end": 127,
+            "unit": "source_line"
+          }
+        }
+      ],
+      "matching_read_references": [
+        {
+          "rank": 1,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "search_range": {
+            "start": 65,
+            "end": 74,
+            "unit": "source_line"
+          },
+          "read_status": "ok",
+          "fully_read": true,
+          "page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 65,
+                "end": 74,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "complete": true,
+              "line_count": 10
+            }
+          ]
+        }
+      ],
+      "frozen_evidence_covered": true
+    }
+  ],
+  "limitations": [
+    "No production endpoint, OAuth token, or remote service was used.",
+    "Read page identity values are recorded as booleans; Evidence Reference strings and source contents are omitted."
+  ]
+}
