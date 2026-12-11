@@ -70,16 +70,6 @@ def _rpc_error(payload, code, message):
             "error": {"code": code, "message": message}}
 
 
-def _ops_scope_request(payload):
-    requests = payload if isinstance(payload, list) else [payload]
-    for request in requests:
-        if not isinstance(request, dict):
-            continue
-        if request.get("method") == "tools/list":
-            return request
-    return None
-
-
 def _world_adapter(world_tool_name: str, profile: str):
     def _call(args: dict):
         # Authorization must be checked against the final handler selected by
@@ -126,7 +116,36 @@ def dispatch(payload, profile="runner", principal="static", apps=None, access_to
         entry = OAUTH.resolve(access_token) if access_token else None
         return OAUTH.ops_subject(entry)
 
+    if _method == "tools/call" and _name == OPS.AUTHORIZATION_TOOL:
+        if OAUTH.ops_scope_upgrade_required(access_token):
+            return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+                "content": [{
+                    "type": "text",
+                    "text": "此 GitHub 身份已有运维授权；重新授权后才能调用只读诊断工具。",
+                }],
+                "isError": True,
+                "_meta": {"mcp/www_authenticate": [OAUTH.ops_scope_challenge()]},
+            }}
+        if _ops_subject():
+            return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+                "content": [{"type": "text", "text": "Ops 诊断范围已授权。"}],
+                "isError": False,
+            }}
+        return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+            "content": [{"type": "text", "text": "此 GitHub 身份尚未获授运维权限。"}],
+            "isError": True,
+        }}
+
     if _method == "tools/call" and _name in OPS.TOOLS:
+        if OAUTH.ops_scope_upgrade_required(access_token):
+            return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+                "content": [{
+                    "type": "text",
+                    "text": "此 GitHub 身份已有运维授权；重新授权后才能调用只读诊断工具。",
+                }],
+                "isError": True,
+                "_meta": {"mcp/www_authenticate": [OAUTH.ops_scope_challenge()]},
+            }}
         subject = _ops_subject()
         authorized = lambda: _ops_subject() == subject if subject else False
         ok, value = OPS.call(_name, _params.get("arguments", {}), subject, authorized)
@@ -275,6 +294,9 @@ def dispatch(payload, profile="runner", principal="static", apps=None, access_to
                 _record_ops_decision(
                     "tools/list", ops_subject, bool(ops_tools),
                     None if ops_tools else {"error": "unavailable"})
+            elif OAUTH.ops_scope_upgrade_required(access_token):
+                # Keep the reauthorization path independent of gateway health.
+                _res["tools"].append(OPS.authorization_tool())
     if _method == "initialize" and isinstance(_reply, dict):
         if apps is not None:
             _reply["result"]["capabilities"]["resources"] = {}
@@ -427,15 +449,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, _json_body(raw))
             return
 
-        scope_request = _ops_scope_request(payload)
         access_token = getattr(self, "_access_token", None)
-        if scope_request is not None and OAUTH.ops_scope_upgrade_required(access_token):
-            self._send(401, {
-                "jsonrpc": "2.0", "id": scope_request.get("id"),
-                "error": {"code": -32001, "message": "insufficient_scope"},
-            }, {"WWW-Authenticate": OAUTH.ops_scope_challenge()})
-            return
-
         status, reply = dispatch(payload, getattr(self, "_profile", "runner"),
                                 getattr(self, "_user", "anon"), apps=self.server.apps,
                                 access_token=access_token)

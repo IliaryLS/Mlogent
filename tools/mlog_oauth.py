@@ -314,7 +314,9 @@ def never_challenge():
 def ops_scope_challenge():
     """Challenge an explicitly granted identity for the diagnostic scope."""
     return (never_challenge()
-            + ', scope="mcp %s", error="insufficient_scope"' % OPS_SCOPE)
+            + ', scope="mcp %s", error="insufficient_scope", '
+              'error_description="Reauthorization is required for the granted Ops diagnostics scope."'
+              % OPS_SCOPE)
 
 
 def _pkce_ok(verifier, challenge):
