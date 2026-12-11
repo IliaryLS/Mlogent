@@ -28,6 +28,7 @@ if str(HERE) not in sys.path:
 import mlog_acl as ACL  # noqa: E402
 import mlog_resource_policy as LIMITS  # noqa: E402
 import mlog_oauth as OAUTH  # noqa: E402
+import mlog_ops_gateway as OPS  # noqa: E402
 import mlog_resource_scheduler as RES  # noqa: E402
 from mlogent.mcp.router import (  # noqa: E402
     TOOLS_V2,
@@ -80,7 +81,7 @@ def _world_adapter(world_tool_name: str, profile: str):
     return _call
 
 
-def dispatch(payload, profile="runner", principal="static", apps=None):
+def dispatch(payload, profile="runner", principal="static", apps=None, access_token=None):
     """Run one JSON-RPC object (or a batch) and return (status, reply_or_None)."""
     if isinstance(payload, list):
         if not payload:
@@ -91,7 +92,8 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
                 "code": -32600, "message": "Use a flat batch of at most 16 requests."}}
         replies = []
         for item in payload:
-            status, reply = dispatch(item, profile, principal, apps=apps)
+            status, reply = dispatch(item, profile, principal, apps=apps,
+                                     access_token=access_token)
             if status == 400:
                 return status, reply
             if reply is not None:
@@ -110,6 +112,19 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
     _name = _params.get("name")
     if not isinstance(_name, str):
         _name = ""
+    def _ops_subject():
+        entry = OAUTH.resolve(access_token) if access_token else None
+        return OAUTH.ops_subject(entry)
+
+    if _method == "tools/call" and _name in OPS.TOOLS:
+        subject = _ops_subject()
+        authorized = lambda: _ops_subject() == subject if subject else False
+        ok, value = OPS.call(_name, _params.get("arguments", {}), subject, authorized)
+        _record_ops_decision(_name, subject, ok, value if not ok else None)
+        return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+            "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}],
+            "structuredContent": value, "isError": not ok,
+        }}
     if _method == "tools/call":
         arguments = _params.get("arguments", {})
         if not isinstance(arguments, dict):
@@ -242,6 +257,14 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
                         _res["tools"][index] = {**tool, "inputSchema": {
                             **schema, "properties": fields}}
                         break
+            ops_subject = _ops_subject()
+            if ops_subject:
+                ops_tools = OPS.catalog(
+                    ops_subject, lambda: _ops_subject() == ops_subject)
+                _res["tools"].extend(ops_tools)
+                _record_ops_decision(
+                    "tools/list", ops_subject, bool(ops_tools),
+                    None if ops_tools else {"error": "unavailable"})
     if _method == "initialize" and isinstance(_reply, dict):
         if apps is not None:
             _reply["result"]["capabilities"]["resources"] = {}
@@ -249,6 +272,16 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         if isinstance(_si, dict):
             _si["name"] = "Mlogent世界服务器"
     return 200, _reply
+
+
+def _record_ops_decision(tool, subject, allowed, error):
+    """Audit the MCP boundary without recording outputs, arguments or tokens."""
+    record = {"event": "ops_mcp_authorization", "tool": tool,
+              "subject": subject, "allowed": bool(allowed)}
+    if isinstance(error, dict):
+        record["error"] = error.get("error")
+        record["outcome_unknown"] = bool(error.get("outcome_unknown"))
+    sys.stderr.write(json.dumps(record, separators=(",", ":")) + "\n")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -283,6 +316,7 @@ class Handler(BaseHTTPRequestHandler):
     def _auth_profile(self):
         """The profile this request may use, or None when unauthenticated."""
         self._user = "anon"
+        self._access_token = None
         if not self.server.token:
             self._user = "static"
             return ACL.static_profile()
@@ -297,6 +331,7 @@ class Handler(BaseHTTPRequestHandler):
         entry = OAUTH.resolve(got)
         if not entry:
             return None
+        self._access_token = got
         self._user = entry.get("user") or entry.get("client_id") or "oauth"
         return entry.get("profile") or "runner"
 
@@ -383,7 +418,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         status, reply = dispatch(payload, getattr(self, "_profile", "runner"),
-                                getattr(self, "_user", "anon"), apps=self.server.apps)
+                                getattr(self, "_user", "anon"), apps=self.server.apps,
+                                access_token=getattr(self, "_access_token", None))
         extra = {}
         head = payload[0] if isinstance(payload, list) and payload else payload
         if isinstance(head, dict) and head.get("method") == "initialize":

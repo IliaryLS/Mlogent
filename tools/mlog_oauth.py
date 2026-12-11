@@ -33,12 +33,15 @@ ENABLED = bool(PASSWORD)
 CODE_TTL = 600
 ACCESS_TTL = 3600
 REFRESH_TTL = 30 * 86400
+OPS_SCOPE = "ops:diagnostics"
+OPS_ISSUERS = {"https://github.com", "https://accounts.google.com"}
 
 _LOCK = threading.RLock()
 
 
 def _empty():
-    return {"clients": {}, "codes": {}, "tokens": {}, "refresh": {}, "families": {}}
+    return {"clients": {}, "codes": {}, "tokens": {}, "refresh": {},
+            "families": {}, "ops_grants": {}}
 
 
 @contextmanager
@@ -112,7 +115,7 @@ def _load_unlocked():
         return _empty()
     if not isinstance(data, dict):
         return _empty()
-    for key in ("clients", "codes", "tokens", "refresh", "families"):
+    for key in ("clients", "codes", "tokens", "refresh", "families", "ops_grants"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     return data
@@ -168,7 +171,7 @@ def resource_metadata():
         "resource": BASE,
         "authorization_servers": [BASE],
         "bearer_methods_supported": ["header"],
-        "scopes_supported": ["mcp"],
+        "scopes_supported": ["mcp", OPS_SCOPE],
     }
 
 
@@ -184,7 +187,7 @@ def as_metadata():
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "token_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
-        "scopes_supported": ["mcp"],
+        "scopes_supported": ["mcp", OPS_SCOPE],
         "service_documentation": BASE + "/health",
     }
 
@@ -195,7 +198,8 @@ def resolve(token):
         return None
     data = _load()
     entry = (data.get("tokens") or {}).get(token)
-    if (_is_live(entry) and _client_active(data, entry.get("client_id"))
+    if (_is_live(entry) and entry.get("audience", BASE) == BASE
+            and _client_active(data, entry.get("client_id"))
             and _family_active(data, entry)
             and _profile_available(entry.get("profile"))):
         return entry
@@ -205,6 +209,86 @@ def resolve(token):
 def check_access(token):
     """True when TOKEN is a live OAuth access token."""
     return resolve(token) is not None
+
+
+def _identity_key(issuer, subject):
+    if (not isinstance(issuer, str) or issuer not in OPS_ISSUERS
+            or not isinstance(subject, str) or not subject
+            or len(subject) > 255 or any(char.isspace() for char in subject)):
+        return None
+    raw = json.dumps([issuer, subject], ensure_ascii=True, separators=(",", ":"))
+    return hashlib.sha256(("mlogent-ops-identity-v1\0" + raw).encode("ascii")).hexdigest()
+
+
+def ops_principal_id(issuer, subject):
+    key = _identity_key(issuer, subject)
+    if key is None:
+        return None
+    return "mlogent_ops_" + key
+
+
+def _ops_grant(data, issuer, subject):
+    key = _identity_key(issuer, subject)
+    grant = (data.get("ops_grants") or {}).get(key) if key else None
+    if (not isinstance(grant, dict) or grant.get("enabled") is not True
+            or type(grant.get("version")) is not int or grant["version"] < 1
+            or grant.get("issuer") != issuer or grant.get("subject") != subject):
+        return None
+    return grant
+
+
+def ops_subject(entry):
+    """Return the Ops subject only for a live token and current admin grant."""
+    if (not isinstance(entry, dict) or entry.get("audience") != BASE
+            or OPS_SCOPE not in str(entry.get("scope") or "").split()):
+        return None
+    issuer, subject = entry.get("issuer"), entry.get("subject")
+    key = _identity_key(issuer, subject)
+    if key is None:
+        return None
+    data = _load()
+    grant = _ops_grant(data, issuer, subject)
+    if (grant is None or type(entry.get("ops_grant_version")) is not int
+            or entry.get("ops_grant_version") != grant.get("version")):
+        return None
+    return ops_principal_id(issuer, subject)
+
+
+def grant_ops(issuer, subject):
+    """Explicit administrator grant. Repeated grants are idempotent."""
+    key = _identity_key(issuer, subject)
+    if key is None:
+        return False
+    with _store_lock():
+        data = _load_unlocked()
+        old = data["ops_grants"].get(key)
+        version = old.get("version", 1) if isinstance(old, dict) else 1
+        if type(version) is not int or version < 1:
+            return False
+        data["ops_grants"][key] = {
+            "issuer": issuer, "subject": subject, "version": version, "enabled": True,
+        }
+        _write_unlocked(data)
+    return True
+
+
+def revoke_ops(issuer, subject):
+    """Immediately revoke an administrator grant and invalidate its token epoch."""
+    key = _identity_key(issuer, subject)
+    if key is None:
+        return False
+    with _store_lock():
+        data = _load_unlocked()
+        grant = data["ops_grants"].get(key)
+        if not isinstance(grant, dict) or grant.get("issuer") != issuer or grant.get("subject") != subject:
+            return False
+        version = grant.get("version")
+        if type(version) is not int or version < 1:
+            return False
+        grant["version"] = version + 1
+        grant["enabled"] = False
+        _write_unlocked(data)
+    return True
 
 
 def never_challenge():
@@ -321,13 +405,16 @@ def _authorize_get(query, headers=None):
         return _text(400, "unsupported response_type")
     if query.get("code_challenge_method") != "S256" or not query.get("code_challenge"):
         return _text(400, "PKCE with S256 is required")
+    requested_scope = query.get("scope") or "mcp"
+    if len(requested_scope) > 512 or any(ord(char) < 0x20 for char in requested_scope):
+        return _text(400, "invalid scope")
     fields = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "state": query.get("state") or "",
         "code_challenge": query.get("code_challenge") or "",
         "code_challenge_method": "S256",
-        "scope": query.get("scope") or "mcp",
+        "scope": requested_scope,
         "client_name": client.get("client_name") or "",
         "ui_lang": AUTH_LANG.choose(query.get("lang") or query.get("ui_lang"), headers),
     }
@@ -356,6 +443,11 @@ def _authorize_post(body, headers=None):
         form.pop("login_ticket", None)
         form.pop("login_identity", None)
         return _page("当前账号的权限档未配置，暂时无法授权。", form, status=503)
+    requested_scope = form.get("scope") or "mcp"
+    if len(requested_scope) > 512 or any(ord(char) < 0x20 for char in requested_scope):
+        return _text(400, "invalid scope")
+    issuer, subject = who.get("issuer"), who.get("subject")
+    identity_key = _identity_key(issuer, subject)
     code = secrets.token_urlsafe(32)
     with _store_lock():
         data = _load_unlocked()
@@ -363,13 +455,22 @@ def _authorize_post(body, headers=None):
         if (not client or not _client_active(data, form["client_id"])
                 or form["redirect_uri"] not in client["redirect_uris"]):
             return _text(400, "unknown client_id or redirect_uri")
+        grant = _ops_grant(data, issuer, subject) if identity_key else None
+        granted_scope = requested_scope.split()
+        grant_version = grant["version"] if grant else None
+        if OPS_SCOPE in granted_scope and grant is None:
+            granted_scope.remove(OPS_SCOPE)
         data["codes"][code] = {
             "client_id": form["client_id"],
             "redirect_uri": form["redirect_uri"],
             "code_challenge": form["code_challenge"],
-            "scope": form.get("scope") or "mcp",
+            "scope": " ".join(dict.fromkeys(granted_scope)) or "mcp",
             "profile": who["profile"],
             "user": who["name"],
+            "issuer": issuer if identity_key else None,
+            "subject": subject if identity_key else None,
+            "ops_grant_version": grant_version if OPS_SCOPE in granted_scope else None,
+            "audience": BASE,
             "exp": time.time() + CODE_TTL,
         }
         _write_unlocked(data)
@@ -380,35 +481,55 @@ def _authorize_post(body, headers=None):
     return _text(302, "", extra={"Location": location})
 
 
-def _new_family(data, client_id, scope, profile, user):
+def _new_family(data, client_id, scope, profile, user, issuer=None, subject=None,
+                ops_grant_version=None):
     family_id = secrets.token_urlsafe(24)
     data["families"][family_id] = {
         "client_id": client_id,
         "scope": scope,
         "profile": profile,
         "user": user,
+        "issuer": issuer,
+        "subject": subject,
+        "ops_grant_version": ops_grant_version,
+        "audience": BASE,
         "revoked": False,
         "exp": time.time() + REFRESH_TTL,
     }
     return family_id
 
 
-def _issue(data, client_id, scope, profile="runner", user="", family_id=None):
+def _issue(data, client_id, scope, profile="runner", user="", family_id=None,
+           issuer=None, subject=None, ops_grant_version=None):
     access = "mlog_at_" + secrets.token_urlsafe(32)
     refresh = "mlog_rt_" + secrets.token_urlsafe(32)
+    scopes = list(dict.fromkeys(str(scope or "mcp").split()))
+    has_ops = OPS_SCOPE in scopes
+    grant = _ops_grant(data, issuer, subject) if has_ops else None
+    if (grant is None or type(ops_grant_version) is not int
+            or ops_grant_version != grant["version"]):
+        scopes = [item for item in scopes if item != OPS_SCOPE]
+        ops_grant_version = None
+    scope = " ".join(scopes) or "mcp"
     if family_id is None:
-        family_id = _new_family(data, client_id, scope, profile, user)
+        family_id = _new_family(data, client_id, scope, profile, user, issuer, subject,
+                                ops_grant_version)
     else:
         family = data["families"].get(family_id)
         if not isinstance(family, dict) or family.get("revoked") is True:
             raise ValueError("Cannot issue tokens for an inactive grant family")
         family["exp"] = time.time() + REFRESH_TTL
+        family["ops_grant_version"] = ops_grant_version
     data["tokens"][access] = {"client_id": client_id, "scope": scope, "profile": profile,
                               "user": user, "family_id": family_id,
-                              "exp": time.time() + ACCESS_TTL}
+                              "issuer": issuer, "subject": subject,
+                              "ops_grant_version": ops_grant_version,
+                              "audience": BASE, "exp": time.time() + ACCESS_TTL}
     data["refresh"][refresh] = {"client_id": client_id, "scope": scope, "profile": profile,
                                 "user": user, "family_id": family_id,
-                                "exp": time.time() + REFRESH_TTL}
+                                "issuer": issuer, "subject": subject,
+                                "ops_grant_version": ops_grant_version,
+                                "audience": BASE, "exp": time.time() + REFRESH_TTL}
     return {
         "access_token": access,
         "token_type": "Bearer",
@@ -514,7 +635,9 @@ def _token(body):
                 _write_unlocked(data)
                 return _json(400, {"error": "invalid_grant", "error_description": "PKCE check failed"})
             payload = _issue(data, entry["client_id"], entry.get("scope") or "mcp",
-                             entry.get("profile") or "runner", entry.get("user") or "")
+                             entry.get("profile") or "runner", entry.get("user") or "",
+                             issuer=entry.get("issuer"), subject=entry.get("subject"),
+                             ops_grant_version=entry.get("ops_grant_version"))
             _write_unlocked(data)
             return _json(200, payload)
 
@@ -552,7 +675,9 @@ def _token(body):
         entry["used"] = True
         payload = _issue(data, entry["client_id"], entry.get("scope") or "mcp",
                          entry.get("profile") or "runner", entry.get("user") or "",
-                         family_id=family_id)
+                         family_id=family_id, issuer=entry.get("issuer"),
+                         subject=entry.get("subject"),
+                         ops_grant_version=entry.get("ops_grant_version"))
         _write_unlocked(data)
         return _json(200, payload)
 
