@@ -112,7 +112,7 @@ def _source_rows() -> list[tuple]:
     return rows
 
 
-def build_sparse_index(database: Path, revision: str, corpus_sha256: str) -> int:
+def build_sparse_index(database: Path) -> int:
     """Build the runtime chunk/FTS schema without embedding vectors or side effects."""
     database.parent.mkdir(parents=True, exist_ok=True)
     if database.resolve() == kb.DB_PATH.resolve():
@@ -126,8 +126,7 @@ def build_sparse_index(database: Path, revision: str, corpus_sha256: str) -> int
                    meta_json TEXT NOT NULL DEFAULT '{}', content_hash TEXT NOT NULL);
                CREATE VIRTUAL TABLE fts USING fts5(
                    text, heading, path, content='chunks', content_rowid='id',
-                   tokenize='trigram');
-               CREATE TABLE index_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);""")
+                   tokenize='trigram');""")
         conn.executemany(
             "INSERT INTO chunks(path,start,end,kind,heading,text,vec,meta_json,content_hash) "
             "VALUES (?,?,?,?,?,?,?,?,?)",
@@ -135,20 +134,49 @@ def build_sparse_index(database: Path, revision: str, corpus_sha256: str) -> int
              for row in rows])
         conn.execute("INSERT INTO fts(rowid,text,heading,path) "
                       "SELECT id,text,heading,path FROM chunks")
-        conn.executemany("INSERT INTO index_meta(key,value) VALUES (?,?)", [
-            ("schema_version", "2"),
-            ("chunker_version", "kb-chunker-v3"),
-            ("retrieval_engine", "sparse-only"),
-            ("embedding_model", "not-used"),
-            ("embedding_dimensions", "0"),
-            ("corpus_version", "canonical-en-v1"),
-            ("corpus_manifest_sha256", corpus_sha256),
-            ("source_revision", revision),
-            ("source_worktree_dirty", "0"),
-            ("data_record_text_version", "record-content-v2"),
-        ])
         conn.commit()
         return conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
+
+
+def sparse_path_search(database: Path, query: str) -> list[dict]:
+    """Apply the runtime Sparse kernel and its file/record grouping rules."""
+    with sqlite3.connect(database) as conn:
+        rows = conn.execute(
+            "SELECT id,path,start,end,kind,heading,text,vec,meta_json,content_hash FROM chunks "
+            "WHERE path LIKE 'knowledge/%' OR path LIKE '00-data/%'").fetchall()
+        by_id = {row[0]: row for row in rows}
+        ranked = kb._sparse(conn, query, CANDIDATE_LIMIT, allowed_ids=set(by_id))
+        groups = {}
+        for rank, (chunk_id, weight) in enumerate(ranked):
+            row = by_id.get(chunk_id)
+            if row is None:
+                continue
+            score = weight / (60 + rank) * kb._row_weight(row)
+            path_key = row[1]
+            if row[4] == "evidence":
+                try:
+                    document_id = json.loads(row[8]).get("document_id")
+                except (TypeError, ValueError, AttributeError):
+                    document_id = None
+                if document_id:
+                    path_key += "#" + str(document_id)
+            group_key = (path_key, chunk_id if row[4] == "data" else None)
+            groups.setdefault(group_key, []).append((score, row))
+        ranked_groups = []
+        for path_key, items in groups.items():
+            items.sort(key=lambda item: -item[0])
+            ranked_groups.append((items[0][0], path_key, items))
+        ranked_groups.sort(key=lambda item: -item[0])
+        results = []
+        for score, _path_key, items in ranked_groups[:K]:
+            top = [row for _score, row in items[:3]]
+            results.append({
+                "path": top[0][1],
+                "start": min(row[2] for row in top),
+                "end": max(row[3] for row in top),
+                "score": round(score, 6),
+            })
+        return results
 
 
 def _metric(samples: list[dict], by_id: dict[str, list[dict]]) -> dict:
@@ -184,18 +212,15 @@ def evaluate() -> dict:
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="issue55-sparse-") as temp:
         database = Path(temp) / "candidate-sparse.sqlite3"
-        chunk_count = build_sparse_index(database, revision, corpus_sha256)
+        chunk_count = build_sparse_index(database)
         build_seconds = time.perf_counter() - started
-        kb.DB_PATH = database.resolve()
-        kb.ONLY_KNOWLEDGE = True
         kb.DEDUPE_FILE = True
         kb.ASCII_BOOST = False
-        kb.cjken = None
+        kb.KNOWLEDGE_BOOST = 1.0
         by_id = {}
         search_started = time.perf_counter()
         for row in samples:
-            results = kb._search_unlocked(row["query"], k=K, candidates=CANDIDATE_LIMIT,
-                                          scope="knowledge", mode="sparse")
+            results = sparse_path_search(database, row["query"])
             by_id[row["sample_id"]] = [
                 {"rank": rank, "path": hit.get("path"),
                  "line_range": {"start": hit.get("start"), "end": hit.get("end")},
@@ -221,12 +246,13 @@ def evaluate() -> dict:
             "dataset": DATASET.relative_to(ROOT).as_posix(),
             "dataset_sha256": hashlib.sha256(DATASET.read_bytes()).hexdigest(),
             "retrieval": {"engine": "Sparse", "tokenizer": "SQLite FTS5 trigram",
+                          "kernel": "tools/kb.py:_fts_query + _sparse + _row_weight",
                           "controlled_alias_expansion": "disabled",
                           "ascii_identifier_boost": False, "file_deduplication": True,
                           "reranking": False, "k": K,
                           "candidate_limit": CANDIDATE_LIMIT},
             "isolated_index": {"chunk_count": chunk_count, "vector_blobs_written": False,
-                               "profile": "fts-only; not a release or hybrid index"},
+                               "profile": "fts-only; no index_meta or release admission"},
             "resource_budget": {"processes": 1, "queries": len(samples),
                                 "parallel_queries": False,
                                 "max_candidates_per_query": CANDIDATE_LIMIT,
@@ -241,7 +267,8 @@ def evaluate() -> dict:
             "limitations": [
                 "Path hit is an offline retrieval coverage measure, not a correctness judgment.",
                 "Read-page identity and answer support were not evaluated.",
-                "This index has no vectors and must not be used for Hybrid, Dense, release, or production.",
+                "This FTS-only database bypasses no runtime gate; the evaluator calls the Sparse kernel directly because full canonical index admission requires the pinned dense settings.",
+                "The temporary FTS database has no vectors and is not a runtime, release, or production index.",
                 "Controlled multilingual aliases are disabled; this measures the currently integrated Sparse baseline.",
             ],
         }
