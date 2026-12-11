@@ -295,6 +295,9 @@ ExecStart=
 ExecStart=/opt/uv-python/cpython-3.12-linux-x86_64-gnu/bin/python3.12 /opt/mlogent/tools/world_sleep.py --java /opt/jre21/bin/java --idle-seconds 300
 KillMode=mixed
 TimeoutStopSec=75
+# Optional dedicated control group; omit both lines to keep socket mode 0600.
+# SupplementaryGroups=mlogent-world-control
+# Environment=MLOG_WORLD_CONTROL_GROUP=mlogent-world-control
 ```
 
 Before migration, validate an empty-world save and seed `out/_world/sleep-state.json`
@@ -323,8 +326,17 @@ Exact discovery/kick wording is defined in `world_sleep_protocol.py`:
 - Map: the actual map cached before hibernation (default debug map only if no cached name exists).
 - Waking/timeout: `正在唤醒大肥鱼，这通常需要几十秒，如果链接超时，可以稍等再次尝试链接。`
 
-Private control is `out/_world/sleep.sock` (Unix, mode 0600). `world_client` uses
-it automatically; supplying an explicit handshake bypasses it for the owner.
+Private control is `out/_world/sleep.sock` (Unix, mode 0600 by default).
+`world_client` uses it automatically; supplying an explicit handshake bypasses
+it for the owner. To grant a dedicated local group access, set
+`MLOG_WORLD_CONTROL_GROUP` on the supervisor service. On startup the supervisor
+resolves that group, changes only the socket's group, then sets its mode to
+0660. A missing group or failed ownership change stops startup instead of
+silently leaving the requested access unapplied. The non-root supervisor must
+be a member of that group so it can change the socket group; only the intended
+MCP client should also receive that group. Ensure each parent directory in the
+socket path is searchable by the authorized client. This does not change the
+supervisor's primary identity or grant access to any other service.
 Status/maps/player queries are cached while asleep and never wake the JVM.
 World work wakes it; the existing `world_work` game lease controls ticking and
 empty-only debug-map selection. Players, connecting clients, work leases, and
