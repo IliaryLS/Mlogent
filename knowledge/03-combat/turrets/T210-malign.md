@@ -1,5 +1,5 @@
 ---
-tokens: 600
+tokens: 578
 id: COMBAT.TURRET.210
 title: malign — 2400 power, seventeen rounds per second at random impact points
 domain: combat
@@ -10,7 +10,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:5926"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootSummon.java:20"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/malign"
   - "jar:v160.7#blocks/malign"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

@@ -17,7 +17,7 @@ src:
 data: [00-data/blocks.json, 00-data/units.json]
 depends: [UNIT.MOVE.001]
 tags: [factory, reconstructor, assembler, unit cap, unitCap, buildSpeed, payload]
-tokens: 1193
+tokens: 1084
 ---
 
 ## In one line
@@ -30,7 +30,7 @@ Vanilla builds units through **three pipelines**: factories (items + power → l
 
 ```
 progress += edelta() * Vars.state.rules.unitBuildSpeed(team)      // UnitFactory.java:403
-if(progress >= plan.time) → 生成单位、consume()、progress %= 1
+if(progress >= plan.time) → create the unit, consume(), progress %= 1
 ```
 
 - `UnitPlan.unit` / `.time` / `.requirements` (UnitFactory.java:207-216).
@@ -42,9 +42,9 @@ if(progress >= plan.time) → 生成单位、consume()、progress %= 1
 ### 2. Reconstructors (Reconstructor)
 
 ```
-把低阶单位作为 payload 送入 → progress += edelta() → progress >= constructTime 时替换为高阶单位
+insert a lower-tier unit as a payload → progress += edelta() → replace it with a higher-tier unit when progress >= constructTime
 fraction() = progress / constructTime                       // Reconstructor.java:168
-stats: Stat.productionTime = constructTime / 60f 秒          // Reconstructor.java:90
+stats: Stat.productionTime = constructTime / 60f seconds          // Reconstructor.java:90
 ```
 
 A reconstructor has an `upgrades` table (`Seq<UnitType[]>`), **accepts only the low-tier units declared in it**, and the input unit disappears (it is consumed) — this is not parallel production.
@@ -62,7 +62,7 @@ A reconstructor has an `upgrades` table (`Seq<UnitType[]>`), **accepts only the 
 canCreate(type, team) = !type.useUnitCap
                      || (team.data().countType(type) < getCap(team) && !type.isBanned())    // Units.java:115-117
 getCap(team):
-    if(waveTeam 且 非 pvp) / 战役 waveTeam / rules.disableUnitCap / team.ignoreUnitCap → Integer.MAX_VALUE
+    if(waveTeam and not pvp) / campaign waveTeam / rules.disableUnitCap / team.ignoreUnitCap → Integer.MAX_VALUE
     else max(0, rules.unitCapVariable ? rules.unitCap + team.data().unitCap : rules.unitCap)  // :119-125
 ```
 
@@ -75,7 +75,7 @@ getCap(team):
 
 ```
 Vars.tilePayload = tilesize * tilesize = 64     // Vars.java:137
-UnitType.payloadCapacity 单位是 world units²；显示时 ÷ tilePayload 换算成"格²"
+UnitType.payloadCapacity is measured in world units²; divide by tilePayload for the displayed value in tiles²
 ```
 
 ### 6. Cost scaling

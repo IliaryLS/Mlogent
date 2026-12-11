@@ -1,5 +1,5 @@
 ---
-tokens: 587
+tokens: 568
 id: COMBAT.TURRET.202
 title: diffuse — a 15-shot spread weapon with the highest ammo burn in the library
 domain: combat
@@ -10,7 +10,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:4463"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootSpread.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/diffuse"
   - "jar:v160.7#blocks/diffuse"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

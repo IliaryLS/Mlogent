@@ -1,6 +1,6 @@
 {
  "version": "1",
- "generated": "2026-12-11T23:13:45+08:00",
+ "generated": "2026-12-12T00:31:40+08:00",
  "root": "knowledge",
  "read_order": [
   "index.json",
@@ -120,7 +120,7 @@
      "id": "WORLD.BLOCKS.001",
      "path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
      "title": "The block model and the multiblock anchor",
-     "tokens": 1175,
+     "tokens": 1070,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -150,7 +150,7 @@
      "id": "WORLD.CRAFTING.001",
      "path": "knowledge/02-world/W02-crafting-recipes.md",
      "title": "Recipes and crafting",
-     "tokens": 1454,
+     "tokens": 1368,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -180,7 +180,7 @@
      "id": "WORLD.HEAT.001",
      "path": "knowledge/02-world/W05-heat.md",
      "title": "The heat system",
-     "tokens": 1519,
+     "tokens": 1367,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -195,7 +195,7 @@
      "id": "WORLD.LIQUIDS.001",
      "path": "knowledge/02-world/W04-liquids.md",
      "title": "The liquid system",
-     "tokens": 1929,
+     "tokens": 1732,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -210,7 +210,7 @@
      "id": "WORLD.LOGISTICS.001",
      "path": "knowledge/02-world/W06-logistics.md",
      "title": "Item logistics and transport (conveyors / routers / junctions / bridges / mass drivers)",
-     "tokens": 1837,
+     "tokens": 1768,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -300,7 +300,7 @@
      "id": "WORLD.POWER.001",
      "path": "knowledge/02-world/W03-power.md",
      "title": "The power grid",
-     "tokens": 1450,
+     "tokens": 1305,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -368,7 +368,7 @@
      "id": "COMBAT.ARMOR.001",
      "path": "knowledge/03-combat/C05-armor.md",
      "title": "Armor and resistances: the subtraction formula, 10% floor, armor piercing and immunity",
-     "tokens": 839,
+     "tokens": 781,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -383,7 +383,7 @@
      "id": "COMBAT.BULLET.001",
      "path": "knowledge/03-combat/C03-bullets.md",
      "title": "Bullets and ballistics: lifetime/speed/drag, piercing, splash, lightning and fragments",
-     "tokens": 746,
+     "tokens": 674,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -398,7 +398,7 @@
      "id": "COMBAT.DAMAGE.001",
      "path": "knowledge/03-combat/C01-damage-pipeline.md",
      "title": "Damage pipeline overview: the full order of a hit from BulletType to health",
-     "tokens": 783,
+     "tokens": 703,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -413,7 +413,7 @@
      "id": "COMBAT.DEFENSE.001",
      "path": "knowledge/03-combat/C09-defense.md",
      "title": "Defenses: stats and resolution order of walls, doors, shields and repair turrets",
-     "tokens": 892,
+     "tokens": 843,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -428,7 +428,7 @@
      "id": "COMBAT.NUMBERS.001",
      "path": "knowledge/03-combat/C10-numbers.md",
      "title": "Combat number worked examples: the DPS definition, cross-layer accounting and TTK",
-     "tokens": 1211,
+     "tokens": 1433,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -443,7 +443,7 @@
      "id": "COMBAT.STATUS.001",
      "path": "knowledge/03-combat/C04-status.md",
      "title": "Status effects: multiplier fields, duration, stacking and refresh, reaction damage",
-     "tokens": 747,
+     "tokens": 682,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -458,7 +458,7 @@
      "id": "COMBAT.SUPPORT.001",
      "path": "knowledge/03-combat/C07-support.md",
      "title": "Healing, shields and repair: heal / shield / mend / repairSpeed",
-     "tokens": 705,
+     "tokens": 644,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -473,7 +473,7 @@
      "id": "COMBAT.TURRET.001",
      "path": "knowledge/03-combat/C02-turrets.md",
      "title": "Turret mechanics: range, reload, ammo, coolant, aiming and overheat",
-     "tokens": 1074,
+     "tokens": 1035,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -503,7 +503,7 @@
      "id": "COMBAT.TURRET.101",
      "path": "knowledge/03-combat/turrets/T101-duo.md",
      "title": "duo — the 35-item sustained-fire baseline",
-     "tokens": 661,
+     "tokens": 616,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -518,7 +518,7 @@
      "id": "COMBAT.TURRET.102",
      "path": "knowledge/03-combat/turrets/T102-scatter.md",
      "title": "scatter — the 222 displayed-DPS air sweeper",
-     "tokens": 635,
+     "tokens": 570,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -533,7 +533,7 @@
      "id": "COMBAT.TURRET.103",
      "path": "knowledge/03-combat/turrets/T103-scorch.md",
      "title": "scorch — the 60-world-unit point-blank brazier",
-     "tokens": 558,
+     "tokens": 518,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -548,7 +548,7 @@
      "id": "COMBAT.TURRET.104",
      "path": "knowledge/03-combat/turrets/T104-hail.md",
      "title": "hail — single-shot artillery at 235 world units",
-     "tokens": 520,
+     "tokens": 464,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -563,7 +563,7 @@
      "id": "COMBAT.TURRET.105",
      "path": "knowledge/03-combat/turrets/T105-wave.md",
      "title": "wave — the 20-shot-barrage fire extinguisher",
-     "tokens": 623,
+     "tokens": 575,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -578,7 +578,7 @@
      "id": "COMBAT.TURRET.106",
      "path": "knowledge/03-combat/turrets/T106-lancer.md",
      "title": "lancer — the 140-direct-damage heavy-armor can opener",
-     "tokens": 580,
+     "tokens": 537,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -593,7 +593,7 @@
      "id": "COMBAT.TURRET.107",
      "path": "knowledge/03-combat/turrets/T107-arc.md",
      "title": "arc — 34 DPS from a chain lightning",
-     "tokens": 539,
+     "tokens": 500,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -608,7 +608,7 @@
      "id": "COMBAT.TURRET.108",
      "path": "knowledge/03-combat/turrets/T108-parallax.md",
      "title": "parallax — the air puller with 16 traction",
-     "tokens": 573,
+     "tokens": 614,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -623,7 +623,7 @@
      "id": "COMBAT.TURRET.109",
      "path": "knowledge/03-combat/turrets/T109-swarmer.md",
      "title": "swarmer — a missile rain in 4-shot volleys",
-     "tokens": 563,
+     "tokens": 510,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -638,7 +638,7 @@
      "id": "COMBAT.TURRET.110",
      "path": "knowledge/03-combat/turrets/T110-salvo.md",
      "title": "salvo — the 320-DPS mainstay in 4-shot bursts",
-     "tokens": 554,
+     "tokens": 496,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -653,7 +653,7 @@
      "id": "COMBAT.TURRET.111",
      "path": "knowledge/03-combat/turrets/T111-segment.md",
      "title": "segment — the 225-per-second projectile sweeper",
-     "tokens": 622,
+     "tokens": 556,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -668,7 +668,7 @@
      "id": "COMBAT.TURRET.112",
      "path": "knowledge/03-combat/turrets/T112-tsunami.md",
      "title": "tsunami — the twin-barrel liquid sprinkler",
-     "tokens": 621,
+     "tokens": 567,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -683,7 +683,7 @@
      "id": "COMBAT.TURRET.113",
      "path": "knowledge/03-combat/turrets/T113-fuse.md",
      "title": "fuse — 540 DPS of point-blank buckshot",
-     "tokens": 528,
+     "tokens": 482,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -698,7 +698,7 @@
      "id": "COMBAT.TURRET.114",
      "path": "knowledge/03-combat/turrets/T114-ripple.md",
      "title": "ripple — four-shell artillery beyond 290 world units",
-     "tokens": 532,
+     "tokens": 485,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -713,7 +713,7 @@
      "id": "COMBAT.TURRET.115",
      "path": "knowledge/03-combat/turrets/T115-cyclone.md",
      "title": "cyclone — the 415 displayed-DPS anti-air core",
-     "tokens": 535,
+     "tokens": 501,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -728,7 +728,7 @@
      "id": "COMBAT.TURRET.116",
      "path": "knowledge/03-combat/turrets/T116-foreshadow.md",
      "title": "foreshadow — a 405-damage hammer at 500 world units",
-     "tokens": 527,
+     "tokens": 502,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -743,7 +743,7 @@
      "id": "COMBAT.TURRET.117",
      "path": "knowledge/03-combat/turrets/T117-spectre.md",
      "title": "spectre — the 685-DPS endgame main gun",
-     "tokens": 540,
+     "tokens": 526,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -758,7 +758,7 @@
      "id": "COMBAT.TURRET.118",
      "path": "knowledge/03-combat/turrets/T118-meltdown.md",
      "title": "meltdown — the 936-DPS cutting laser",
-     "tokens": 598,
+     "tokens": 563,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -773,7 +773,7 @@
      "id": "COMBAT.TURRET.201",
      "path": "knowledge/03-combat/turrets/T201-breach.md",
      "title": "breach — 325 per shot, the densest opening gun in the game",
-     "tokens": 610,
+     "tokens": 604,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -788,7 +788,7 @@
      "id": "COMBAT.TURRET.202",
      "path": "knowledge/03-combat/turrets/T202-diffuse.md",
      "title": "diffuse — a 15-shot spread weapon with the highest ammo burn in the library",
-     "tokens": 587,
+     "tokens": 568,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -803,7 +803,7 @@
      "id": "COMBAT.TURRET.203",
      "path": "knowledge/03-combat/turrets/T203-sublimate.md",
      "title": "sublimate — a liquid torch dealing 130 per settlement",
-     "tokens": 670,
+     "tokens": 635,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -818,7 +818,7 @@
      "id": "COMBAT.TURRET.204",
      "path": "knowledge/03-combat/turrets/T204-titan.md",
      "title": "titan — a siege cannon at 390 world units that barely notices armor",
-     "tokens": 566,
+     "tokens": 536,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -833,7 +833,7 @@
      "id": "COMBAT.TURRET.205",
      "path": "knowledge/03-combat/turrets/T205-disperse.md",
      "title": "disperse — an anti-air gun at 310 world units, air only",
-     "tokens": 549,
+     "tokens": 539,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -848,7 +848,7 @@
      "id": "COMBAT.TURRET.206",
      "path": "knowledge/03-combat/turrets/T206-afflict.md",
      "title": "afflict — a 368-world-unit, 216-DPS armor-piercing electric gun",
-     "tokens": 580,
+     "tokens": 552,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -863,7 +863,7 @@
      "id": "COMBAT.TURRET.207",
      "path": "knowledge/03-combat/turrets/T207-lustre.md",
      "title": "lustre — a 360° laser that picks the toughest target",
-     "tokens": 663,
+     "tokens": 626,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -878,7 +878,7 @@
      "id": "COMBAT.TURRET.208",
      "path": "knowledge/03-combat/turrets/T208-scathe.md",
      "title": "scathe — a 1350-world-unit missile rack, one shot every ten seconds",
-     "tokens": 572,
+     "tokens": 555,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -893,7 +893,7 @@
      "id": "COMBAT.TURRET.209",
      "path": "knowledge/03-combat/turrets/T209-smite.md",
      "title": "smite — five barrels of heavy hits, the late-game main gun with the best 22-armor retention",
-     "tokens": 502,
+     "tokens": 494,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -908,7 +908,7 @@
      "id": "COMBAT.TURRET.210",
      "path": "knowledge/03-combat/turrets/T210-malign.md",
      "title": "malign — 2400 power, seventeen rounds per second at random impact points",
-     "tokens": 600,
+     "tokens": 578,
      "tokens_est": false,
      "conf": "I",
      "ver": [
@@ -923,7 +923,7 @@
      "id": "COMBAT.UNITWEAPON.001",
      "path": "knowledge/03-combat/C06-unit-weapons.md",
      "title": "Unit weapons: weapons[], mount coordinates, mirroring and unit DPS",
-     "tokens": 1342,
+     "tokens": 1226,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -938,7 +938,7 @@
      "id": "COMBAT.WAVE.001",
      "path": "knowledge/03-combat/C08-waves.md",
      "title": "Enemies and attack waves: spawn points, wave composition, difficulty scaling and AI targets",
-     "tokens": 752,
+     "tokens": 676,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -961,7 +961,7 @@
      "id": "UNIT.ABILITY.001",
      "path": "knowledge/04-units/U04-abilities.md",
      "title": "Unit abilities — the abilities list, and the parameters and triggers of the 16 Ability classes",
-     "tokens": 843,
+     "tokens": 763,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -976,7 +976,7 @@
      "id": "UNIT.AI.001",
      "path": "knowledge/04-units/U03-ai.md",
      "title": "Unit AI — controllers, target selection, commands and stances, pathing cost",
-     "tokens": 813,
+     "tokens": 735,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -991,7 +991,7 @@
      "id": "UNIT.MOVE.001",
      "path": "knowledge/04-units/U01-movement.md",
      "title": "Unit types and movement — the real unit of speed, hitSize, terrain and boost",
-     "tokens": 809,
+     "tokens": 804,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1021,7 +1021,7 @@
      "id": "UNIT.PRODUCE.001",
      "path": "knowledge/04-units/U02-production.md",
      "title": "The unit production chain — factories, reconstructors, assemblers and the unit cap",
-     "tokens": 1193,
+     "tokens": 1084,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1036,7 +1036,7 @@
      "id": "UNIT.PROGRESSION.001",
      "path": "knowledge/04-units/U05-progression.md",
      "title": "Unit progression — no experience and no levels, only tiers, wave tables and difficulty multipliers",
-     "tokens": 896,
+     "tokens": 872,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1059,7 +1059,7 @@
      "id": "CAMP.DIFFICULTY.001",
      "path": "knowledge/05-campaign/CAMP.DIFFICULTY.001.md",
      "title": "Difficulty conversion card — how the triple becomes health, numbers, cost and wave interval",
-     "tokens": 616,
+     "tokens": 578,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1074,7 +1074,7 @@
      "id": "CAMP.RULES.001",
      "path": "knowledge/05-campaign/CAMP-RULES.md",
      "title": "Every field of the Rules object (118 items)",
-     "tokens": 1216,
+     "tokens": 1079,
      "tokens_est": false,
      "conf": "E",
      "ver": [
@@ -1089,7 +1089,7 @@
      "id": "CAMP.SECTOR.001",
      "path": "knowledge/05-campaign/CAMP-SECTOR.md",
      "title": "Sectors, the planet map and tech unlocks — what one campaign tile actually is",
-     "tokens": 1611,
+     "tokens": 1498,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1104,7 +1104,7 @@
      "id": "CAMP.SPAWN.001",
      "path": "knowledge/05-campaign/CAMP.SPAWN.001.md",
      "title": "The spawn-group data model — how SpawnGroup's 8 fields become each wave's count and shields",
-     "tokens": 733,
+     "tokens": 680,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1119,7 +1119,7 @@
      "id": "CAMP.WAVES.001",
      "path": "knowledge/05-campaign/CAMP.WAVES.001.md",
      "title": "The numeric model of wave rhythm — waveSpacing, the first-wave grace and the countdown",
-     "tokens": 570,
+     "tokens": 562,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1134,7 +1134,7 @@
      "id": "CAMP.WINLOSE.001",
      "path": "knowledge/05-campaign/CAMP-WINLOSE.md",
      "title": "Win, loss and game over — what actually counts as winning in each of the three modes",
-     "tokens": 863,
+     "tokens": 806,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1342,7 +1342,7 @@
      "id": "PATTERN.CODE.001",
      "path": "knowledge/07-patterns/P09-code-examples.md",
      "title": "Production logic code library: multi-control hauling, multi-control mining, row table, landing-pad scheduling",
-     "tokens": 793,
+     "tokens": 790,
      "tokens_est": false,
      "conf": "E",
      "ver": [
@@ -1402,7 +1402,7 @@
      "id": "PATTERN.MULTI.001",
      "path": "knowledge/07-patterns/P07-unit-multicontrol.md",
      "title": "Unit multi-control: @counter dispatch, @controller liveness checks, hauling loop",
-     "tokens": 1400,
+     "tokens": 1419,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1417,7 +1417,7 @@
      "id": "PATTERN.PERF.001",
      "path": "knowledge/07-patterns/P06-performance.md",
      "title": "Performance and robustness: budget allocation, downclocking, self-recovery",
-     "tokens": 636,
+     "tokens": 568,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1432,7 +1432,7 @@
      "id": "PATTERN.STATE.001",
      "path": "knowledge/07-patterns/P02-state-machine.md",
      "title": "State machines: enums, transition tables, @counter dispatch",
-     "tokens": 591,
+     "tokens": 535,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1469,8 +1469,8 @@
     {
      "id": "EV.CHEAT.001",
      "path": "knowledge/08-evidence/CHEAT.md",
-     "title": "AI 速查卡——40 条反直觉陷阱、30 个高频数字、20 条路由",
-     "tokens": 1893,
+     "title": "AI quick reference — 40 counterintuitive pitfalls, 30 key values, 20 lookup routes",
+     "tokens": 1810,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1484,8 +1484,8 @@
     {
      "id": "PATTERN.ANTI.001",
      "path": "knowledge/08-evidence/anti-patterns.md",
-     "title": "反模式清单：20 条真实蓝图里的错误写法",
-     "tokens": 1431,
+     "title": "Anti-pattern checklist — 20 mistakes found in real blueprints",
+     "tokens": 1400,
      "tokens_est": false,
      "conf": "E",
      "ver": [
@@ -1628,7 +1628,7 @@
    "path": "knowledge/00-data/formulas.json",
    "kind": "canonical",
    "records": 19,
-   "bytes": 26285,
+   "bytes": 25910,
    "keys": [
     "conf",
     "example",
@@ -2069,7 +2069,7 @@
   {
    "path": "knowledge/08-evidence/CHEAT.md",
    "kind": "top",
-   "bytes": 17105,
+   "bytes": 19262,
    "desc": "top"
   },
   {
@@ -2081,7 +2081,7 @@
   {
    "path": "knowledge/08-evidence/anti-patterns.md",
    "kind": "top",
-   "bytes": 10621,
+   "bytes": 13736,
    "desc": "top"
   },
   {
@@ -2459,7 +2459,7 @@
    "probes": 42
   },
   "evidence_dirs": 2,
-  "tokens_total": 91746,
+  "tokens_total": 88735,
   "empty": false
  },
  "notes": [

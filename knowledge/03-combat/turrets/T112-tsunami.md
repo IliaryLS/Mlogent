@@ -1,5 +1,5 @@
 ---
-tokens: 621
+tokens: 567
 id: COMBAT.TURRET.112
 title: tsunami — the twin-barrel liquid sprinkler
 domain: combat
@@ -10,7 +10,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:3850"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootAlternate.java:29"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/tsunami"
   - "jar:v160.7#blocks/tsunami"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

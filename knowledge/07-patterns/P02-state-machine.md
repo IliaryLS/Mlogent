@@ -12,7 +12,7 @@ src:
 data: []
 depends: [PATTERN.ARCH.001]
 tags: [state-machine, jump, label, counter, jump-table]
-tokens: 591
+tokens: 535
 ---
 
 ## One line
@@ -32,7 +32,7 @@ jump semantics: condition true → @counter = target; false → @counter += 1. A
 ### Spelling A: enum + transition table (default, about 3N statements)
 
 ```mlog
-# state: 0=待机 1=取货 2=返航
+# states: 0=idle (待机) 1=pickup (取货) 2=return (返航)
 jump 待机 equal state 0
 jump 取货 equal state 1
 jump 返航 equal state 2
@@ -54,11 +54,11 @@ At N=10 that is about 30 statements; even a micro processor at 2 ipt completes a
 ### Spelling B: fixed-offset @counter dispatch (O(1))
 
 ```mlog
-# state 属于 [0,N)，每个分支恰好占 1 条语句
-op add @counter @counter state      # 执行后 @counter 还会自动 +1
-jump 20 always 0 false              # state=0 的落点
-jump 24 always 0 false              # state=1 的落点
-jump 28 always 0 false              # state=2 的落点
+# state is in [0,N); each branch occupies exactly 1 statement
+op add @counter @counter state      # @counter automatically increments by 1 after execution
+jump 20 always 0 false              # landing point for state=0
+jump 24 always 0 false              # landing point for state=1
+jump 28 always 0 false              # landing point for state=2
 ```
 
 Two hard constraints: every branch body must be exactly the same length (otherwise scale with op mul; ILI反病毒.msch uses the variant where each slot occupies 2 statements); inserting or deleting any single instruction invalidates all offsets.

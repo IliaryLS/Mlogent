@@ -1,5 +1,5 @@
 ---
-tokens: 598
+tokens: 563
 id: COMBAT.TURRET.118
 title: meltdown — the 936-DPS cutting laser
 domain: combat
@@ -9,7 +9,7 @@ conf: I
 src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:4315"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/meltdown"
   - "jar:v160.7#blocks/meltdown"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

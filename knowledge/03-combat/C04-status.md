@@ -14,7 +14,7 @@ src:
 data: [00-data/status.json]
 depends: [COMBAT.DAMAGE.001]
 tags: [status-effect, status, multiplier, slow, reaction, disarm, duration]
-tokens: 747
+tokens: 682
 ---
 
 ## In one line
@@ -27,11 +27,11 @@ Status effects **do not stack layers, they only refresh the duration**: re-apply
 
 ```
 apply(effect, duration):
-  if(effect == none || isImmune(effect)) return          // 免疫表直接挡掉
-  遍历现有 statuses:
-     同 effect       → entry.time = max(entry.time, duration)   // 刷新，不叠层
-     互为 opposite   → effect.applyTransition(...)              // 触发反应，返回
-  否则新增一条 entry（reactive 类如 shocked/blasted 不直接入表）
+  if(effect == none || isImmune(effect)) return          // blocked immediately by the immunity check
+  Iterate over existing statuses:
+     Same effect       → entry.time = max(entry.time, duration)   // refresh; does not stack
+     Opposite effects   → effect.applyTransition(...)              // trigger the reaction and return
+  Otherwise add an entry (reactive types such as shocked/blasted are not inserted directly)
 ```
 
 - **Duration is in tick**: `60*8 = 480` is 8 seconds.
@@ -44,7 +44,7 @@ apply(effect, duration):
 armorOverride = -1; speed=damage=health=reload=buildSpeed=drag=1; disarmed=false
 for each entry:
     entry.time -= Time.delta
-    if(entry.time <= 0 && !permanent) 移除
+    if(entry.time <= 0 && !permanent) remove the entry
     else:
         speedMultiplier   *= entry.effect.speedMultiplier
         healthMultiplier  *= entry.effect.healthMultiplier

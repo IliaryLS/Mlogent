@@ -16,7 +16,7 @@ src:
 data: [00-data/blocks.json]
 depends: [COMBAT.ARMOR.001, COMBAT.SUPPORT.001]
 tags: [wall, door, shield, force-field, repair, overdrive, defense-block]
-tokens: 892
+tokens: 843
 ---
 
 ## In one line
@@ -28,11 +28,11 @@ Vanilla defense is **four layers**: walls (pure hp+armor) → shield walls/force
 ### 1. The full order of a bullet against a block
 
 ```
-1. damage = bullet.type.buildingDamage(bullet)                        // 含 buildingDamageMultiplier
+1. damage = bullet.type.buildingDamage(bullet)                        // includes buildingDamageMultiplier
 2. if(!pierceArmor) damage = applyArmor(damage, block.armor * t.armorMultiplier * t.blockArmorMultiplier)
-3. building.damage(bullet, source, damage)                            // ShieldWall 等在此切走护盾
-4. ShieldWall: shieldTaken = broken ? 0 : min(shield, damage); shield -= shieldTaken; 剩余进 hp
-5. hp <= 0 → 方块被摧毁（掉落残骸/爆炸）
+3. building.damage(bullet, source, damage)                            // ShieldWall and similar blocks process shield absorption here
+4. ShieldWall: shieldTaken = broken ? 0 : min(shield, damage); shield -= shieldTaken; remaining damage goes to hp
+5. hp <= 0 → block is destroyed (drops debris/explodes)
 ```
 
 ### 2. Walls
@@ -47,7 +47,7 @@ Walls provide **hp + armor** only and do not stop bullets from piercing (a bulle
 
 ```
 shield = clamp(shield + regenSpeed * edelta(), 0, shieldHealth)       // regenSpeed = 2/s
-breakCooldown = 600 tick = 10 s                                       // 破盾后 10 秒不回复
+breakCooldown = 600 tick = 10 s                                       // does not recover for 10 seconds after breaking
 ```
 
 The shield absorbs the **full** `min(shield, damage)` (no decay), so shielded-wall's effective health is `4160 + 900 = 5060` (against bullets that cannot pierce it in one hit).
@@ -57,12 +57,12 @@ The shield absorbs the **full** `min(shield, damage)` (no decay), so shielded-wa
 It is not health but a **buildup pool**:
 
 ```
-吸收: buildup += bullet.damage（仅当 !broken 且子弹落在六边形半径内）
-破碎: buildup >= shieldHealth + phaseShieldBoost*phaseHeat → broken = true, buildup = shieldHealth
-回复: buildup -= delta() * scale
-      scale = cooldownNormal(1.75)                      // 正常
-            × cooldownLiquid(1.5) × (1 + (heatCapacity-0.4)*0.9)  // 有冷却液
-      broken 时 scale = cooldownBrokenBase(0.35)
+Absorption: buildup += bullet.damage（only when !broken and the bullet lands within the hexagonal radius）
+Break: buildup >= shieldHealth + phaseShieldBoost*phaseHeat → broken = true, buildup = shieldHealth
+Recovery: buildup -= delta() * scale
+      scale = cooldownNormal(1.75)                      // normal
+            × cooldownLiquid(1.5) × (1 + (heatCapacity-0.4)*0.9)  // when coolant is present
+      when broken scale = cooldownBrokenBase(0.35)
 ```
 
 - 750 shield, no coolant: refilling takes `750 / (1.75×60) ≈ 7.1 s`;
@@ -72,7 +72,7 @@ It is not health but a **buildup pool**:
 ### 6. Overdrive projector OverdriveProjector
 
 ```
-applyBoost(realBoost(), reload + 1)     // speedBoost = 1.5, speedBoostPhase = 0.75 → 最高 2.25
+applyBoost(realBoost(), reload + 1)     // speedBoost = 1.5, speedBoostPhase = 0.75 → maximum 2.25
 BuildingComp.delta() = Time.delta * timeScale      // L1929
 ```
 
@@ -81,8 +81,8 @@ What it speeds up is **a building's delta**, which means: turret reload ticks fa
 ### 7. Repairers and repair turrets
 
 ```
-MendProjector: heal = maxHealth * (12 + phaseHeat*12)/100 * efficiency   // 每次 reload 250 tick
-RepairTurret:  heal = repairSpeed * strength * edelta() * multiplier       // 持续
+MendProjector: heal = maxHealth * (12 + phaseHeat*12)/100 * efficiency   // once every 250 reload ticks
+RepairTurret:  heal = repairSpeed * strength * edelta() * multiplier       // continuous
 ```
 
 ## Numbers

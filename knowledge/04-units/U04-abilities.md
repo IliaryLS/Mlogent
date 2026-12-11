@@ -24,7 +24,7 @@ src:
 data: [00-data/units.json]
 depends: [UNIT.MOVE.001]
 tags: [abilities, shield, healing, force field, suppression, spores, ability]
-tokens: 843
+tokens: 763
 ---
 
 ## In one line
@@ -37,9 +37,9 @@ tokens: 843
 
 ```
 public class Ability{
-    public boolean display = true;   // 是否在单位信息面板显示
-    public float data;               // 通用数据槽
-    public void update(Unit unit){}  // 每 tick 调用
+    public boolean display = true;   // whether to show this in the unit info panel
+    public float data;               // generic data slot
+    public void update(Unit unit){}  // called each tick
 }
 ```
 
@@ -60,9 +60,9 @@ Abilities are **not** weapons: they do not occupy `weapons[]`, do not consume `r
 
 ```
 Damage.applySuppression(team, x, y, range, reload, maxDelay, ...)
-  → 对半径 range 内敌方建筑调用 applyHealSuppression(reload + 1f)   // Damage.java:50
+  → call applyHealSuppression(reload + 1f) on enemy buildings within range   // Damage.java:50
   → BuildingComp.healSuppressionTime = max(prev, Time.time + amount)  // :489
-  → isHealSuppressed() 期间 heal() 直接 return、修理投影器跳过该建筑    // BuildingComp.java:1343 / MendProjector.java:112
+  → while isHealSuppressed(), heal() returns immediately and repair projectors skip that building    // BuildingComp.java:1343 / MendProjector.java:112
 ```
 
 ## Numbers

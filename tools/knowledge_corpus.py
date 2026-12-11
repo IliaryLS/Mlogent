@@ -129,6 +129,15 @@ PINS = {
          ("embedding_model", "BAAI/bge-small-zh-v1.5"),
          ("embedding_dimensions", "512"),
          ("data_record_text_version", "record-content-v2"))),
+    "canonical-en-v4": CorpusPin(
+        "canonical-en-v4", 130,
+        "cdcaa759f4c5b49a7b4f399b4b6761e12b4be0152784500f11aaf90396fc7c9f",
+        "a1b46271f12d2139ba22e1fb2a8611a042e435e74f2bc4bae38c718163ab182d",
+        (("schema_version", "2"),
+         ("chunker_version", "kb-chunker-v3"),
+         ("embedding_model", "BAAI/bge-small-zh-v1.5"),
+         ("embedding_dimensions", "512"),
+         ("data_record_text_version", "record-content-v2"))),
 }
 
 

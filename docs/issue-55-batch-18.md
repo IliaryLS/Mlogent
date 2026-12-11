@@ -2,24 +2,26 @@
 
 Status: `canonical-en-v3` is a reviewable candidate on Draft PR #58. No merge, release, deployment, or production-index activation occurred.
 
+The first Ubuntu gate found that the original local v3 hash included CRLF bytes from the unchanged `knowledge/00-data/formulas.json` working copy; the committed Git blob is LF. The release contract hashes raw committed bytes, so the working copy was restored from the Git blob and the v3 pin was corrected to `9d4977ff838ca65edec8d6c4567f9fbbdfb79c88e7f56a35c302f97fcd776e67`. The evaluation artifact was regenerated from clean revision `32dea00ce600ba1d859766438c6a21b8cc999468`. The source content and retrieval results did not change; the v3 source-byte count now reflects the committed LF bytes. The initial Ubuntu Gates and SDK spike failures were caused by the rejected pin; exact-head reruns are pending.
+
 ## Scope and ownership
 
 Translated 76 Han-bearing natural-language values across the 58 records in `knowledge/00-data/constants_rules_difficulty_drill_heat.json`. The 275 Han characters were in `name`, `unit`, `src`, `rt`, and `value` strings. Stable IDs remain the row identity; the table’s fields are generically indexed as descriptive text or citations. No table-specific parser or producer was found.
 
 The 58-row shape, key order, IDs, table names, values, units, formulas, code/API identifiers, source paths and line locators, versions, booleans, and verification fields are preserved. No `tools/kb.py` runtime change was needed. The #25 implementation and #47 held articles were not changed.
 
-The remaining Han in indexed data is limited to localized path keys in `knowledge/00-data/en_titles.json` for E03/M07 held by #47 and E05 held by #25. No other clearly eligible indexed prose or title was found. Official localized names, aliases, citations, historical evidence, examples, and source references remain preserved.
+The Batch 18 file-level audit identified localized path keys in `knowledge/00-data/en_titles.json` for E03/M07 held by #47 and E05 held by #25. Its broader conclusion that no other eligible indexed prose remained was too narrow: the 2026-12-11 residual audit found natural-language annotations inside indexed formula examples and maintained prose in two indexed evidence articles. Those are included in Batch 19; the held path keys, official localized names, aliases, citations, historical evidence ledger, and source references remain protected. See the current [corpus residual inventory](issue-55-corpus-inventory-2026-12-11.tsv).
 
 ## Candidate version
 
 | Property | canonical-en-v2 | canonical-en-v3 |
 |---|---:|---:|
 | Corpus files | 130 | 130 |
-| Corpus SHA-256 | `4adc48d2407a54ece95c2d2de1df0c44915d4ea6ee91791ec6618ee79c1aced3` | `08f58bd416ff1ba6ec3c8b52690df90afad180c3b804be0026946f350436a9c1` |
+| Corpus SHA-256 | `4adc48d2407a54ece95c2d2de1df0c44915d4ea6ee91791ec6618ee79c1aced3` | `9d4977ff838ca65edec8d6c4567f9fbbdfb79c88e7f56a35c302f97fcd776e67` |
 | Retrieval inputs | 11 | 11 |
 | Retrieval-input SHA-256 | `8cb82d7af2dbf840fae1317f80f37e63b50c375489f74c6372e1c135aeb9205c` | `3e0d4134f3db34bb5f7983b6d6ce70d16c7cf254fb8a14568e54f7350e27c3ab` |
 
-Frozen `canonical-en-v1` and `b2-v1` pins and reports remain unchanged. The v3 evaluation was generated from clean source revision `8ee223907806e14016bbe4bcbd81055527ee6f2e` with the same 24-query dataset (`b09ad387c0fc892055e8942f8c2b9bc520dee006474fe54264ea9b5463e4c984`), FTS5 trigram Sparse kernel, K=6, candidate limit 64, no alias expansion, ASCII boost off, deduplication on, and reranking off.
+Frozen `canonical-en-v1`, `canonical-en-v2`, and `b2-v1` pins and historical reports remain unchanged. The corrected v3 evaluation was generated from clean source revision `32dea00ce600ba1d859766438c6a21b8cc999468` with the same 24-query dataset (`b09ad387c0fc892055e8942f8c2b9bc520dee006474fe54264ea9b5463e4c984`), FTS5 trigram Sparse kernel, K=6, candidate limit 64, no alias expansion, ASCII boost off, deduplication on, and reranking off.
 
 ## Paired retrieval result
 
@@ -34,12 +36,12 @@ Paired EN-and-ZH Hit@6 remains 7/12. No target rank changed; one Chinese query h
 
 | Size/timing measure | v2 | v3 |
 |---|---:|---:|
-| Corpus source bytes | 2,473,002 | 2,473,298 |
+| Corpus source bytes | 2,473,002 | 2,472,923 |
 | Query UTF-8 bytes | 1,437 | 1,437 |
 | Serialized Top-6 path/range bytes | 15,779 | 15,755 |
 | Temporary SQLite index bytes | 13,148,160 | 13,156,352 |
-| Total query time | 0.720 s | 0.675 s |
-| Mean / p95 query latency | 29.942 / 36.235 ms | 28.070 / 31.915 ms |
+| Total query time | 0.720 s | 0.761 s |
+| Mean / p95 query latency | 29.942 / 36.235 ms | 31.644 / 35.831 ms |
 
 These single-run timing and size figures are diagnostic. The result-byte count serializes path/range rows, not an MCP response envelope or Read payload.
 

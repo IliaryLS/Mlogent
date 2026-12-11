@@ -127,3 +127,23 @@ The baseline inventory’s `DEFER_FIELD_CONTRACT` row for `knowledge/00-data/con
 Batch 18 therefore translates only the Chinese natural-language fragments in `name`, `unit`, `src`, `rt`, and `value`. The 58-row shape, key order, IDs, table names, values, units, formulas, code/API identifiers, source paths and line locators, versions, and verification fields remain intact. This addendum records the candidate disposition without rewriting the Stage A snapshot.
 
 The resulting corpus is pinned as `canonical-en-v3`; v1, v2, and frozen B2 pins and historical reports remain unchanged. See [Batch 18](issue-55-batch-18.md) for the exact delta, paired evaluation, checks, and limitations.
+
+## Addendum — corpus-only residual audit and Batch 19 plan (2026-12-11)
+
+The owner-approved Issue #55 amendment narrows active work to the Knowledge Runtime corpus and retrieval inputs. The new [selector-derived residual inventory](issue-55-corpus-inventory-2026-12-11.tsv) records all 130 corpus paths, committed-byte SHA-256 values, Han counts inside and outside Markdown fences, field paths, ownership, and a translation/preservation disposition at source revision `32dea00ce600ba1d859766438c6a21b8cc999468` (`canonical-en-v3`, corpus SHA-256 `9d4977ff838ca65edec8d6c4567f9fbbdfb79c88e7f56a35c302f97fcd776e67`). The snapshot has 99 Han-bearing files. This is an inventory signal, not a completion percentage.
+
+The earlier `PRESERVE_REFERENCES_EXAMPLES` disposition was too coarse for indexed prose: Chinese natural-language formula labels and inline comments inside fenced examples remain maintained explanatory text. Batch 19 translates those annotations and selected indexed evidence-article prose while preserving equations, code/API tokens, all numeric values and units, IDs, source paths/ranges, evidence labels, official localized names, and original evidence records.
+
+| Batch 19 area | Files | Disposition |
+|---|---:|---|
+| Combat (`C01`–`C10`, `T101`–`T118`, `T201`–`T210`) | 38 | Translate formula labels, inline explanations, and the repeated runtime-provenance label. |
+| World (`W01`–`W06`) | 6 | Translate indexed natural-language formula annotations; preserve W07's historical source path and W13–W16 name maps. |
+| Units (`U01`–`U05`) | 5 | Translate explanatory formula and mechanics annotations; preserve U06 name map. |
+| Campaign (`CAMP-*`) | 6 | Translate indexed rule, wave, sector, and win/loss annotations. |
+| Patterns (`P02`, `P06`, `P07`, `P09`) | 4 | Translate explanatory prose and formula/code comments; P05/P08 stay held by #47, and P03's localized blueprint name remains unchanged. |
+| Evidence articles (`CHEAT.md`, `anti-patterns.md`) | 2 | Translate maintained article prose, titles, and descriptive tags; preserve technical claims and citations. |
+| **Total selected for Batch 19** | **61** | No non-corpus files or runtime implementation are in scope. |
+
+The remaining five article holds stay unchanged: E05 for #25 and E03/M07/P05/P08 for #47. Open-PR heads were rechecked before editing (#25 `f134a9cc78f18036e9036bed13fb7ab23b5e0e39`; #47 `3ec4c95b55bca68cb232779d6a0f21672294be1a`); their current changed-file sets do not include the Batch 19 candidate paths. Official Chinese entity-name maps and glossary aliases, frozen `claims.jsonl`, historical assertions/validation records, the frozen `tools/README.md` input, sample payloads, and localized README edges remain preserved.
+
+Batch 19 is now represented by the separate `canonical-en-v4` candidate pin (130 files; corpus SHA-256 `cdcaa759f4c5b49a7b4f399b4b6761e12b4be0152784500f11aaf90396fc7c9f`) and 11-input retrieval pin (SHA-256 `a1b46271f12d2139ba22e1fb2a8611a042e435e74f2bc4bae38c718163ab182d`). The navigation index is regenerated. The unchanged 24-query paired Sparse evaluation and release checks are pending; see [Batch 19](issue-55-batch-19.md). v1/v2/v3/B2 history remains intact. Formal C2 Search→Read identity/payload, pagination, path/range adjudication, unsupported/no-evidence controls, and production-model admission remain separate required gates. PR #58 stays Draft; no merge, deployment, or live-index activation is authorized.

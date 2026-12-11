@@ -8,11 +8,11 @@ conf: S
 src:
   - "Mindustry-Source/core/src/mindustry/type/UnitType.java:55-110,116-129,177,203-245,540-541,892-903,924-927"
   - "Mindustry-Source/core/src/mindustry/content/UnitTypes.java:357-916,1042-1550"
-  - "MBO/gamedata/v160.7/units_production.json（70 单位 health/flying/hitSize）"
+  - "MBO/gamedata/v160.7/units_production.json (70 units: health/flying/hitSize)"
 data: [00-data/units.json]
 depends: [COMBAT.ARMOR.001]
 tags: [unit, movement, speed, hitSize, boost, terrain, flying, naval]
-tokens: 809
+tokens: 804
 ---
 
 ## In one line
@@ -24,7 +24,7 @@ tokens: 809
 ### 1. The unit of speed (the easiest one to get wrong)
 
 ```
-UnitType.speed  单位: world units per tick（1 格 = tilesize = 8 px）
+UnitType.speed  unit: world units per tick (1 tile = tilesize = 8 px)
 tiles/s = speed × 60 / 8 = speed × 7.5
 px/s    = speed × 60
 ```
@@ -34,7 +34,7 @@ The source comment says it plainly: `/** movement speed (world units/t) */` (Uni
 Movement then takes three layers of correction:
 
 ```
-实际速度 = speed × boostMultiplier(若 boost) × floorMultiplier(地形) × 转向/加速度影响
+actual speed = speed × boostMultiplier (when boosted) × floorMultiplier (terrain) × turning/acceleration effects
 ```
 
 - `drag = 0.3`: velocity decays proportionally every tick, which produces the "coast after you let go" feel;
@@ -58,7 +58,7 @@ Note the `naval` field comment: `/** if true, this unit is detected as naval - d
 
 ```
 /** size of one side of the hitbox square */   // UnitType.java:69-70
-该值同时决定：碰撞体尺寸、寻路可通行宽度、被子弹命中的难易
+This value also determines collision-body size, pathfinding clearance width, and how easy the unit is to hit with bullets.
 ```
 
 - Small: dagger 8, nova 8, flare 9;
@@ -75,7 +75,7 @@ Note the `naval` field comment: `/** if true, this unit is detected as naval - d
 ### 5. boost
 
 ```
-canBoost = true → 飞行/机甲可按下"加速"，速度 × boostMultiplier
+canBoost = true → flying units/mechs can activate boost; speed × boostMultiplier
 ```
 
 Vanilla `canBoost` units and their multipliers: nova 1.5, pulsar 1.6, quasar 2.0, vela 2.4 (several other boost units also set `canBoost = true`). Boost usually comes with a higher power/liquid draw, or needs the `boost` key.

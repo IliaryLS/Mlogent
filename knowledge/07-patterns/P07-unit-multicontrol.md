@@ -18,7 +18,7 @@ src:
 data: []
 depends: [PATTERN.ARCH.001, PATTERN.STATE.001, PATTERN.PERF.001]
 tags: [unit-multicontrol, single-processor, @counter, dispatch, refill, hauling, liveness, latency-limit]
-tokens: 1400
+tokens: 1419
 ---
 
 ## One line
@@ -30,10 +30,10 @@ When one processor controls N units, response speed is decided not by the total 
 Statements and elapsed time per round (ipt = instructions per tick):
 
 ```text
-一圈条数   = 3 + N x stride + 1        (3 = 热入口，1 = 循环尾门控)
-一圈耗时(s) = 一圈条数 / (60 x ipt)
-单单位周期(s) = stride / (60 x ipt)
-N 的吞吐上限 = 60 x ipt x transferDelay / stride
+statements per round   = 3 + N x stride + 1        (3 = hot entry, 1 = loop-tail gate)
+time per round (s) = statements per round / (60 x ipt)
+cycle per unit (s) = stride / (60 x ipt)
+maximum throughput for N = 60 x ipt x transferDelay / stride
 ```
 
 **Dispatch**: @counter increments **before** the instruction's `run()`, so while instruction i executes @counter is always i+1; writing @counter inside an instruction therefore sets the next one exactly [src: LExecutor.java:119].
@@ -41,9 +41,9 @@ N 的吞吐上限 = 60 x ipt x transferDelay / stride
 Two spellings; **relative dispatch** is recommended (default since v27):
 
 ```mlog
-# ① 相对：槽表末尾只剩一条加法，tmp.hp 在 init 算一次
+# ① Relative: only one addition remains at the end of the slot table; compute tmp.hp once during init
 init:     op mul tmp.hp N -stride
-          op sub tmp.hp tmp.hp 3      # 表尾 3 条：时间闸门 / 物品空守卫 / 本加法
+          op sub tmp.hp tmp.hp 3      # the final 3 statements: time gate / empty-item guard / this addition
 ...
 gate:     jump refill greaterThanEq @time cfg.next
 hot:      jump gate strictEqual cfg.item null
@@ -51,7 +51,7 @@ hot:      jump gate strictEqual cfg.item null
 ```
 
 ```mlog
-# ② 绝对：每圈 2 条 + init 2 条（live 架构用，L 会变）
+# ② Absolute: 2 statements per round + 2 init statements (for the live architecture, where L can change)
 set tmp.base @counter
 op add tmp.off tmp.base (4 + slots*stride)
 op mul tmp.p N -stride
@@ -78,25 +78,25 @@ Slots must be laid out **in descending order** (slot N first, slot 1 last) so th
 
 ```mlog
 u8:  ubind u8
-     sensor tmp.f @unit @firstItem          # 手里有什么就是什么状态
-     jump u8d notEqual tmp.f null           # 有货 -> 投递腿
-     ucontrol approach sx sy 6.5            # 空手 -> 去货源
-     ulocate building storage 0 0 vx vy tmp.g2 vault   # 顺路容器，此刻离本单位最近
-     jump u8k equal vault tmp.lnk           # 容器==投递目标就跳过，防原地倒腾
+     sensor tmp.f @unit @firstItem          # the held item is the current state
+     jump u8d notEqual tmp.f null           # carrying an item -> delivery leg
+     ucontrol approach sx sy 6.5            # empty-handed -> go to the source
+     ulocate building storage 0 0 vx vy tmp.g2 vault   # nearby container, currently closest to this unit
+     jump u8k equal vault tmp.lnk           # if the container is the delivery target, skip it to avoid shuttling in place
      ucontrol itemTake vault cfg.item 999
-u8k: ucontrol itemTake st cfg.item 999      # 6 格内才生效，远了是 no-op
+u8k: ucontrol itemTake st cfg.item 999      # only takes effect within 6 tiles; otherwise it is a no-op
      sensor tmp.f @unit @firstItem
-     jump u8e strictEqual tmp.f null        # 没拿到就别拐弯
-u8d: jump u8j notEqual tmp.f cfg.item       # 手里不是该拿的货 -> 杂物腿
+     jump u8e strictEqual tmp.f null        # if nothing was picked up, do not turn
+u8d: jump u8j notEqual tmp.f cfg.item       # the held item is not the requested one -> miscellaneous-item leg
      ucontrol approach lx ly 6.5
      ucontrol itemDrop tmp.lnk 999
      sensor tmp.f @unit @firstItem
-     jump u8e notEqual tmp.f null           # 没卸掉就留在投递点，别发返回指令
-     set tmp.needloc 1                      # 卸空 = 下一个定位时机
+     jump u8e notEqual tmp.f null           # if it was not unloaded, stay at the delivery point; do not return
+     set tmp.needloc 1                      # empty cargo = next time to locate a destination
      ucontrol approach sx sy 6.5
      jump u8e always
 u8j: ucontrol approach cbx cby 6.5
-     ucontrol itemDrop cbc 999              # 杂物倒回核心
+     ucontrol itemDrop cbc 999              # return miscellaneous items to the core
 u8e:
 ```
 

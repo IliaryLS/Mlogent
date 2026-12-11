@@ -16,7 +16,7 @@ src:
 data: [00-data/blocks.json]
 depends: [WORLD.BLOCKS.001]
 tags: [recipes, craftTime, crafters, ConsumeItems, ConsumeLiquid, schematics, efficiency]
-tokens: 1454
+tokens: 1368
 ---
 
 ## In one sentence
@@ -40,10 +40,10 @@ A recipe is assembled from three things: the **input consumers** (ConsumeItems /
 ### 2. Progress advance
 
 ```
-progress += getProgressIncrease(craftTime)      // 每 tick
+progress += getProgressIncrease(craftTime)      // each tick
 getProgressIncrease(baseTime) = 1f / baseTime * edelta()
-edelta() = efficiency * delta()                 // delta()≈1（60 UPS 归一化）
-progress >= 1f  ->  craft(): consume(); 逐个 offload(outputItems); progress %= 1f
+edelta() = efficiency * delta()                 // delta()≈1 (normalized at 60 UPS)
+progress >= 1f  ->  craft(): consume(); offload each outputItems entry; progress %= 1f
 ```
 
 So **at 100% efficiency one cycle takes exactly craftTime tick**; at 50% efficiency it takes 2×craftTime tick.

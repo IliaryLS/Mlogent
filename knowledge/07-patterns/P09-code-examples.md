@@ -18,7 +18,7 @@ src:
 data: []
 depends: [PATTERN.MULTI.001, PATTERN.COUNTER.001, PATTERN.PERF.001, MLOG.UNIT.001]
 tags: [production, code-example, unit-multicontrol, hauling, mining, landing-pad, fixed-stride-slot]
-tokens: 793
+tokens: 790
 ---
 
 ## One line
@@ -30,9 +30,9 @@ Six pieces of production logic you can paste straight into a processor (two vers
 Skeleton formulas (micro, `ipt` statements/tick):
 
 ```text
-一圈条数 = 3 + N x stride          # 3 = 表尾时间闸门 + 位移加法
-一圈时间 = 一圈条数 / (60 x ipt)    # micro ipt=2 => 120 条/s
-tmp.hp   = -(N x stride + 3)       # init 一次，表尾 op add @counter @counter tmp.hp
+statements per round = 3 + N x stride          # 3 = table-tail time gate + displacement addition
+time per round = statements per round / (60 x ipt)    # micro ipt=2 => 120 statements/s
+tmp.hp   = -(N x stride + 3)       # initialize once; the table ends with op add @counter @counter tmp.hp
 ```
 
 - The dispatch displacement goes at the **table end**: `@counter` has already incremented to i+1 while instruction i executes [src: Mindustry-Source/core/src/mindustry/logic/LExecutor.java:119], so putting it at the head lands on "slot slots−N" instead of slot N.

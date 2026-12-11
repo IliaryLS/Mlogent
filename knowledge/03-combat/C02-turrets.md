@@ -16,7 +16,7 @@ src:
 data: [00-data/turrets.json]
 depends: [COMBAT.BULLET.001, COMBAT.DAMAGE.001]
 tags: [turret, reload, coolant, ammo, shootCone, heat, fire-rate]
-tokens: 1074
+tokens: 1035
 ---
 
 ## In one line
@@ -28,9 +28,9 @@ A turret's whole rhythm is three counters: **reloadCounter (reload) → fires wh
 ### 1. Rate of fire
 
 ```
-基础射速 shots/s = 60 / reload                     // reload 单位是 tick
-每秒发数 = shots/s × shoot.shots                    // 多管/多发
-DPS ≈ 60 / reload × shoot.shots × 单发伤害(ammo)
+Base fire rate shots/s = 60 / reload                     // reload is measured in ticks
+Shots per second = shots/s × shoot.shots                    // multiple barrels/shots
+DPS ≈ 60 / reload × shoot.shots × single-shot damage(ammo)
 ```
 
 duo: reload 20 → 3 shots/s. smite: reload 100, shots=5 → 3 shots/s × 5 = 15 shots/s.
@@ -39,9 +39,9 @@ duo: reload 20 → 3 shots/s. smite: reload 100, shots=5 → 3 shots/s × 5 = 15
 ### 2. Coolant (ReloadTurret.updateCooling)
 
 ```
-每 tick:  reloadCounter += delta() * baseReloadSpeed()          // 基础 = efficiency ≈ 1
-        + coolant.amount * efficiency * heatCapacity * coolantMultiplier   // 有冷却液时额外加
-ready 条件: reloadCounter >= reload
+Each tick:  reloadCounter += delta() * baseReloadSpeed()          // base = efficiency ≈ 1
+        + coolant.amount * efficiency * heatCapacity * coolantMultiplier   // additional gain when coolant is present
+Ready condition: reloadCounter >= reload
 ```
 
 Substituting duo (`coolant.amount = 0.1`, `coolantMultiplier = 10`):
@@ -74,11 +74,11 @@ Accounting note: **no turret out of the 28 has coolantMultiplier = 0** (the mini
 ### 3. Ammo capacity
 
 ```
-totalAmmo 上限 = maxAmmo                       // 单位是"弹药点"，不是物品数
-每种弹药每 1 个物品给 ammoMultiplier 个弹药点     // BulletType.ammoMultiplier 默认 2f
-单发消耗 = ammoPerShot
-可开火次数 = maxAmmo / ammoPerShot
-可接受物品数 = (maxAmmo - totalAmmo) / ammoMultiplier
+totalAmmo cap = maxAmmo                       // measured in "ammo points," not item count
+1 item of a given ammo type yields ammoMultiplier ammo points     // BulletType.ammoMultiplier defaults to 2f
+Ammo consumed per shot = ammoPerShot
+Available shots = maxAmmo / ammoPerShot
+Accepted item count = (maxAmmo - totalAmmo) / ammoMultiplier
 ```
 
 duo: maxAmmo 30, ammoPerShot 1, ammoMultiplier 2 → **15 copper = 15 shots** (not 30 shots).
@@ -103,7 +103,7 @@ ripple: maxAmmo 30, ammoPerShot 2 → 15 shots; each shot burns 2 ammo points.
 ### 5. Heat
 
 ```
-heatReq = calculateHeat(sideHeat)                     // 从相邻热源取热
+heatReq = calculateHeat(sideHeat)                     // draw heat from adjacent heat sources
 efficiency *= clamp(heatReq / heatRequirement, 0, maxHeatEfficiency)
 ```
 

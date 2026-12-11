@@ -15,7 +15,7 @@ src:
 data: [00-data/formulas.json, 00-data/constants_rules_difficulty_drill_heat.json]
 depends: [CAMP.WAVES.001, CAMP.SPAWN.001]
 tags: [difficulty, campaign, triple, enemy health, spawn multiplier, cost]
-tokens: 616
+tokens: 578
 ---
 
 ## In one line
@@ -25,26 +25,26 @@ Difficulty is three floats `(enemyHealthMultiplier, enemySpawnMultiplier, waveTi
 ## Rules / formulas
 
 ```
-Difficulty 枚举 = (enemyHealthMultiplier, enemySpawnMultiplier, waveTimeMultiplier)   [Difficulty.java:5-10]
+Difficulty enum = (enemyHealthMultiplier, enemySpawnMultiplier, waveTimeMultiplier)   [Difficulty.java:5-10]
 
-CampaignRules.apply 时写入 waveTeam：                                                  [CampaignRules.java:39-42]
+CampaignRules.apply writes these values to waveTeam:                                   [CampaignRules.java:39-42]
   team.blockHealthMultiplier    = enemyHealthMultiplier
   team.unitHealthMultiplier     = enemyHealthMultiplier
   team.unitCostMultiplier       = 1 / enemySpawnMultiplier
   team.unitBuildSpeedMultiplier = enemySpawnMultiplier
 
-有效血量 = type.health × max(rules.unitHealthMultiplier × team.unitHealthMultiplier, 1e-6)   [Rules.java:302-304]
-每波数量 = round(getSpawned(w) × enemySpawnMultiplier)   （非 boss 组）                          [WaveSpawner.java:80-81]
-          = (int)(getSpawned(w) × enemySpawnMultiplier) （boss 组，向下取整，1.5×1 不会变 2 个）
-波次间隔 = waveSpacing × waveTimeMultiplier                                                [Logic.java:322]
-压力指数 P = enemyHealthMultiplier × enemySpawnMultiplier / waveTimeMultiplier
+effective health = type.health × max(rules.unitHealthMultiplier × team.unitHealthMultiplier, 1e-6)   [Rules.java:302-304]
+units per wave = round(getSpawned(w) × enemySpawnMultiplier)   (non-boss groups)                          [WaveSpawner.java:80-81]
+                = (int)(getSpawned(w) × enemySpawnMultiplier) (boss groups truncate downward; 1.5×1 does not become 2)
+wave spacing = waveSpacing × waveTimeMultiplier                                                [Logic.java:322]
+pressure index P = enemyHealthMultiplier × enemySpawnMultiplier / waveTimeMultiplier
 ```
 
 Generated (random) maps add two more layers of difficulty curve:
 
 ```
 generate(difficulty) → generate(pow(difficulty, 1.12), ...)     [Waves.java:258-260]
-开局整体前移 shift = max((int)(difficulty*14 - 5), 0) 波          [Waves.java:436-441]
+at game start, shift all waves earlier by shift = max((int)(difficulty*14 - 5), 0) waves          [Waves.java:436-441]
   d=0.4 → shift 0；d=0.6 → shift 3；d=1.0 → shift 9
 ```
 

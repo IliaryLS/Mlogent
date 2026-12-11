@@ -1,5 +1,5 @@
 ---
-tokens: 535
+tokens: 501
 id: COMBAT.TURRET.115
 title: cyclone — the 415 displayed-DPS anti-air core
 domain: combat
@@ -10,7 +10,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:4085"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootBarrel.java:1"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/cyclone"
   - "jar:v160.7#blocks/cyclone"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

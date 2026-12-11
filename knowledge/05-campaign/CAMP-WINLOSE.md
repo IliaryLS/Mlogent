@@ -9,7 +9,7 @@ src: Mindustry-Source/core/src/mindustry/core/Logic.java:327-374,509; game/Team.
 data: [00-data/rules.json#records]
 depends: [CAMP.RULES.001, CAMP.WAVES.001]
 tags: [win/loss, gameOver, sectorCapture, attackMode, winWave, canGameOver]
-tokens: 863
+tokens: 806
 ---
 
 ## In one line
@@ -30,12 +30,12 @@ runStateCheck = !net.client() && !world.isInvalidMap() && !state.isEditor() && r
 ### 2. The campaign branch (`state.isCampaign()`, `Logic.java:329-354`)
 
 ```
-输：playerCores().size == 0 && !gameOver  → gameOver = true; Event(GameOverEvent(waveTeam))   [:331-334]
-自动停波：rules.waves && (spawner.countSpawns() + 敌军核心数 <= 0) → rules.waves = false      [:337-340]
-赢：rules.waves && enemies == 0 && winWave > 0 && wave >= winWave && !spawner.isSpawning()
-    或 rules.attackMode && !waveTeam.isAlive()                                            [:343-344]
-  → 若 sector.preset.attackAfterWaves 且当前不是 attackMode：切成 attackMode、关 waves、重载规则
-  → 否则 Call.sectorCapture()                                                             [:346-353]
+lose: playerCores().size == 0 && !gameOver  → gameOver = true; Event(GameOverEvent(waveTeam))   [:331-334]
+automatic wave stop: rules.waves && (spawner.countSpawns() + enemy core count <= 0) → rules.waves = false      [:337-340]
+win: rules.waves && enemies == 0 && winWave > 0 && wave >= winWave && !spawner.isSpawning()
+     or rules.attackMode && !waveTeam.isAlive()                                            [:343-344]
+  → if sector.preset.attackAfterWaves and the current mode is not attackMode: switch to attackMode, disable waves, and reload the rules
+  → otherwise Call.sectorCapture()                                                        [:346-353]
 ```
 
 - `playerCores()` counts only the cores of the player team (`defaultTeam`); losing an ally's core does not hurt you, but losing all of your own is a loss.

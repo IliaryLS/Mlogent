@@ -1,208 +1,208 @@
 ---
 id: PATTERN.ANTI.001
-title: 反模式清单：20 条真实蓝图里的错误写法
+title: Anti-pattern checklist — 20 mistakes found in real blueprints
 domain: evidence
 status: active
 ver: [v159.3_src, v160.7_rt]
 conf: E
 src:
   - "mindustry-blueprint/PATTERNS.md:1900-2170"
-  - "logic-corpus/_procs/*.mlog（1078 文件实测扫描）"
+  - "logic-corpus/_procs/*.mlog (1078 files scanned)"
   - "Mindustry-Source/core/src/mindustry/logic/LExecutor.java:761-763"
   - "Mindustry-Source/core/src/mindustry/unit/UnitComp.java:296,307,319"
 data: []
 depends: [PATTERN.PERF.001, PATTERN.STATE.001]
-tags: [反模式, bug, 语料统计, 检测方法]
-tokens: 1431
+tags: [anti-patterns, bug, corpus statistics, detection methods]
+tokens: 1400
 ---
 
-## 一句话
+## One line
 
-语料里 83.6% 的语句是绘制、67.7% 的一元运算多写了参数、17.8% 的文件里有自跳死循环 —— 这三条占了真实蓝图 bug 的绝大多数，而且全部可以用一行正则批量检出。
+In the corpus, 83.6% of statements are drawing commands, 67.7% of unary operations have too many operands, and 17.8% of files contain a self-jump infinite loop. These three patterns account for most bugs in real blueprints, and each can be found in bulk with a one-line regex. [src: logic-corpus/_procs/*.mlog]
 
-## 规则 / 公式
+## Rules / formulas
 
-次数口径（两种，不可混用）：
+There are two counting conventions; do not mix them:
 
-- **[实测] 本库扫描**：`logic-corpus/_procs/*.mlog`，1078 个文件、389,341 行、9,195,463 字符，2026-11-08 用正则统计。
-- **[文档] PATTERNS 扫描**：mindustry-blueprint/PATTERNS.md 第 11 章，用 tools/corpus/check_ops.py 扫 1081 个真实逻辑块（剔除像素画）。
+- **[Measured] This corpus scan**: `logic-corpus/_procs/*.mlog`: 1078 files, 389,341 lines, and 9,195,463 characters, counted with regular expressions on 2026-11-08.
+- **[Documented] PATTERNS scan**: Section 11 of `mindustry-blueprint/PATTERNS.md`, using `tools/corpus/check_ops.py` to scan 1081 real logic blocks (pixel art excluded).
 
-两者对同一现象给出不同数字（见 AP-01），说明语料集合不同（.mlog 反编译文本 vs blocks.json 语句数组），引用时必须注明口径。
+The two scans give different counts for the same phenomenon (see AP-01) because their corpus sets differ (`.mlog` decompiled text versus the statement arrays in `blocks.json`). Always state which scope a count uses.
 
-## 数值
+## Numbers
 
-| 指标 | 数量 | 占扫描面 |
-|---|---:|---|
-| draw 语句 | 325,586 | 占 389,341 行的 83.6% |
-| @counter 引用 | 3,207 | 分布在 160/1078 文件（14.8%） |
-| 一元运算多写参数 | 677 | 分布在 142/1078 文件 |
-| 自跳死循环 jump 0 | 192 | 分布在 113/1078 文件 |
-| control 语句 | 9,901 | — |
-| sensor 语句 | 5,685 | 分布在 597 文件 |
-| ucontrol 语句 | 4,007 | 分布在 357 文件 |
-| ubind 语句 | 1,561 | 分布在 376 文件 |
-| read / write | 1,340 / 1,086 | 172 / 115 文件 |
-| radar / uradar | 96 / 65 | 62 / 40 文件 |
-| op len（正确算距） | 20 | 仅 14 文件 |
-| wait | 22 | 仅 13 文件 |
+| Metric | Count | Share of scan | src |
+|---|---:|---|---|
+| `draw` statements | 325,586 | 83.6% of 389,341 lines | logic-corpus/_procs/*.mlog |
+| `@counter` references | 3,207 | In 160/1078 files (14.8%) | logic-corpus/_procs/*.mlog |
+| Unary operations with too many operands | 677 | In 142/1078 files | logic-corpus/_procs/*.mlog |
+| Self-jump infinite loops (`jump 0`) | 192 | In 113/1078 files | logic-corpus/_procs/*.mlog |
+| `control` statements | 9,901 | — | logic-corpus/_procs/*.mlog |
+| `sensor` statements | 5,685 | In 597 files | logic-corpus/_procs/*.mlog |
+| `ucontrol` statements | 4,007 | In 357 files | logic-corpus/_procs/*.mlog |
+| `ubind` statements | 1,561 | In 376 files | logic-corpus/_procs/*.mlog |
+| `read` / `write` | 1,340 / 1,086 | In 172 / 115 files | logic-corpus/_procs/*.mlog |
+| `radar` / `uradar` | 96 / 65 | In 62 / 40 files | logic-corpus/_procs/*.mlog |
+| `op len` (correct distance calculation) | 20 | In 14 files only | logic-corpus/_procs/*.mlog |
+| `wait` | 22 | In 13 files only | logic-corpus/_procs/*.mlog |
 
-## 源码锚点
+## Source anchors
 
-- LExecutor.java:761-763 —— sensor/radar 结果 30 tick 刷新，是「读到旧值」的定量根因。
-- UnitComp.java:296 —— @controlled 恒返回 1（逻辑控制），不能区分处理器。
-- UnitComp.java:307 —— @pingX 相关字段可产生 NaN。
+- `LExecutor.java:761-763` — sensor/radar results refresh every 30 ticks; this is the quantitative root cause of reading stale values. [src: Mindustry-Source/core/src/mindustry/logic/LExecutor.java:761-763]
+- `UnitComp.java:296` — `@controlled` always returns 1 under logic control; it cannot distinguish processors.
+- `UnitComp.java:307` — fields related to `@pingX` can be NaN.
 
-## 实测与反例
+## Measurements and counterexamples
 
-### AP-01 一元运算多写参数（677 处 / 142 文件）
+### AP-01 Unary operations with too many operands (677 occurrences / 142 files)
 
-- 症状：`op rand 1 5 0`、`op floor x 0 0` —— rand/floor/ceil/cos/sin/abs/log10/round/not/atan/sqrt/log/tan 只需要 1 个输入，却按 2 输入格式写，指令仍执行但语义易误解，跨版本兼容性差。
-- 根因：按「所有 op 都是 3 操作数」的模板复制粘贴。
-- 正确做法：一元运算写 `op rand 5 result`（1 输入 + 1 输出）。
-- 检测：`^op\s+(rand|floor|ceil|cos|sin|abs|log10|round|not|atan|sqrt|log|tan)\s+\S+\s+\S+\s+\S+\s*$`。
-- 冲突记录：PATTERNS.md:1931-1945 记的是 567 处（1081 个逻辑块口径，rand 199/floor 88/ceil 65/cos 50/sin 50/abs 35/log10 24/round 24/not 13/atan 7/sqrt 6/log 5/tan 1）；本库实测 .mlog 文本口径是 677 处。两者不矛盾，是语料不同。
+- **Symptom:** `op rand 1 5 0` and `op floor x 0 0` — `rand`, `floor`, `ceil`, `cos`, `sin`, `abs`, `log10`, `round`, `not`, `atan`, `sqrt`, `log`, and `tan` need only one input, but are written in the two-input form. The instruction still runs, but its semantics are easy to misread and cross-version compatibility suffers.
+- **Root cause:** Copy-pasting a template based on the idea that "all `op` instructions have three operands."
+- **Correct form:** Write a unary operation as `op rand 5 result` (one input + one output).
+- **Detection:** `^op\s+(rand|floor|ceil|cos|sin|abs|log10|round|not|atan|sqrt|log|tan)\s+\S+\s+\S+\s+\S+\s*$`.
+- **Conflicting counts:** `PATTERNS.md:1931-1945` records 567 occurrences (the 1081-logic-block scope: `rand` 199 / `floor` 88 / `ceil` 65 / `cos` 50 / `sin` 50 / `abs` 35 / `log10` 24 / `round` 24 / `not` 13 / `atan` 7 / `sqrt` 6 / `log` 5 / `tan` 1). The `.mlog` text scan in this corpus records 677. The counts do not conflict; they cover different corpora.
 
-### AP-02 自跳死循环 `jump 0 ...`（192 处 / 113 文件）
+### AP-02 Self-jump infinite loop `jump 0 ...` (192 occurrences / 113 files)
 
-- 症状：绑定失败时 `jump 0 equal @unit null` 原地打转，一 tick 打满预算并阻塞同处理器其它逻辑。
-- 根因：把「等待」写成自旋，而 mlog 没有让出语义（wait 才是让出）。
-- 正确做法：加计数上限，超限回待机态；或改用 wait 让出。
-- 检测：`^jump\s+0\s`（自跳）+ 检查是否有 try 计数。
+- **Symptom:** If binding fails, `jump 0 equal @unit null` spins in place, exhausts the per-tick budget, and blocks other logic on the same processor.
+- **Root cause:** Implementing "wait" as a spin loop, even though mlog has no yield semantics for a spin (`wait` is what yields).
+- **Correct form:** Add a retry limit and return to an idle state when it is exceeded, or use `wait` to yield.
+- **Detection:** `^jump\s+0\s` (self-jump) + check whether a try counter exists.
 
-### AP-03 `@counter` 魔法分派（3,207 处 / 160 文件）
+### AP-03 `@counter` magic dispatch (3,207 occurrences / 160 files)
 
-- 症状：`op add @counter @counter state` 后跟等长分支，插入一条指令全表错位且无注释。
-- 根因：追求 O(1) 分派，牺牲可维护性。
-- 正确做法：状态数 <= 20 时用 jump 链（PATTERN.STATE.001 写法 A）；必须用时把步长写成常量并加注释。
-- 检测：`@counter` + 随后的 `jump <常数>` 序列；统计分支体长度是否相等。
+- **Symptom:** `op add @counter @counter state` followed by equal-length branches makes every slot misalign when one instruction is inserted; the pattern also has no comments.
+- **Root cause:** Pursuing O(1) dispatch at the cost of maintainability.
+- **Correct form:** For up to 20 states, use a jump chain (form A in `PATTERN.STATE.001`). If magic dispatch is necessary, write the stride as a constant and add a comment.
+- **Detection:** `@counter` followed by a sequence of `jump <constant>` instructions; check that all branch bodies have the same length.
 
-### AP-04 每 tick 全量遍历（次数未统计）
+### AP-04 Full scan every tick (count not measured)
 
-- 症状：2 ipt 的 micro 每 tick 遍历 100 个炮塔，一圈 50 tick，射速被逻辑拖慢。
-- 根因：把「每帧刷新」当成正确性要求。
-- 正确做法：mod 轮转（每 tick 1 个），对照组是语料里 95 个已采用轮转的逻辑块（PATTERNS.md:496-517）。
-- 检测：数 `getlink`/`control` 循环体里是否有 `@links` 取模。
+- **Symptom:** A 2-ipt micro scans 100 turrets every tick, taking 50 ticks per round and slowing their firing rate. [src: Mindustry-Source/core/src/mindustry/content/Blocks.java:6846-6869; 100 turrets is the example input]
+- **Root cause:** Treating "refresh every frame" as a correctness requirement.
+- **Correct form:** Rotate through targets (one per tick). The comparison set has 95 logic blocks in this corpus that already use rotation (`PATTERNS.md:496-517`).
+- **Detection:** Check whether the `getlink`/`control` loop body uses `@links` modulo arithmetic.
 
-### AP-05 dx+dy 假距离（次数未统计）
+### AP-05 False distance from `dx + dy` (count not measured)
 
-- 症状：`op add d dx dy` 当距离，斜角提前开火或漏打。
-- 根因：不知道 `op len`。
-- 正确做法：`op len d dx dy`；证据是本库实测 op len 只有 20 处（14 文件），而 sensor 有 5,685 处 —— 距离计算被严重低估。
-- 检测：`op add` 的两个源变量名含 dx/dy 且结果变量名含 dist/range。
+- **Symptom:** Using `op add d dx dy` as a distance makes firing start too early or miss at an angle.
+- **Root cause:** Not knowing about `op len`.
+- **Correct form:** `op len d dx dy`. The corpus has only 20 `op len` occurrences in 14 files, compared with 5,685 `sensor` occurrences; distance calculation is severely underused.
+- **Detection:** The two source variables of `op add` contain `dx`/`dy` and the result variable contains `dist`/`range`.
 
-### AP-06 `@controlled` 误用（次数未统计）
+### AP-06 Misusing `@controlled` (count not measured)
 
-- 症状：用 `@controlled` 判断控制者身份，结果在逻辑控下恒为 1。
-- 根因：不知道源码 UnitComp.java:296 只有 0/1/2/3 四态。
-- 正确做法：比较 `@controller` 与 `@this`。
-- 检测：`sensor .* @controlled` 后紧跟 `jump equal ... 1`。
+- **Symptom:** Using `@controlled` to identify the controller always returns 1 under logic control.
+- **Root cause:** Not knowing that `UnitComp.java:296` only has four states: 0/1/2/3.
+- **Correct form:** Compare `@controller` with `@this`.
+- **Detection:** `sensor .* @controlled` followed by `jump equal ... 1`.
 
-### AP-07 null 与 0 混比（次数未统计）
+### AP-07 Comparing `null` with 0 (count not measured)
 
-- 症状：`jump equal target 0` 当判空，永远不成立。
-- 根因：equal 对 null 与 0 不相等（PATTERNS.md:2082-2098）。
-- 正确做法：显式 `equal target null`。
-- 检测：判空处出现数字 0。
+- **Symptom:** Using `jump equal target 0` as a null check never succeeds.
+- **Root cause:** `equal` treats `null` and 0 as unequal (`PATTERNS.md:2082-2098`).
+- **Correct form:** Explicitly use `equal target null`.
+- **Detection:** Look for the number 0 in a null check.
 
-### AP-08 画布全量重绘（325,586 条 draw）
+### AP-08 Redrawing the entire display (325,586 `draw` statements)
 
-- 症状：每帧逐像素 draw，64x64 画满需 4,096 条 ≈ hyper 处理器 2.73 s 一帧。
-- 根因：把显示屏当帧缓冲而非色块输出。
-- 正确做法：色块批画（PATTERN.DATA.001）；数据层证据是 18 个像素画蓝图占约 140 万语句（PATTERNS.md:1774），intel corei3.msch 单文件 126,759 条 draw（PATTERNS.md:1786）。
-- 检测：`draw rect .* 1 1` 连续出现。
+- **Symptom:** Drawing every pixel every frame takes about 2.73 s per frame for a full 64×64 image (4,096 statements) on a hyper processor.
+- **Root cause:** Treating a display as a frame buffer instead of outputting color blocks.
+- **Correct form:** Batch-draw color blocks (`PATTERN.DATA.001`). The data layer shows 18 pixel-art blueprints using about 1.4 million statements (`PATTERNS.md:1774`); the single file `intel corei3.msch` has 126,759 `draw` statements (`PATTERNS.md:1786`).
+- **Detection:** Look for repeated `draw rect .* 1 1` statements.
 
-### AP-09 把 radar 缓存当实时（radar 96 + uradar 65）
+### AP-09 Treating the radar cache as live (96 `radar` + 65 `uradar`)
 
-- 症状：目标已死仍持续开火，或 0.5 s 内换了目标发现延迟。
-- 根因：radar 结果 30 tick 才重算（LExecutor.java:761-763），不是每 tick 真实扫描。
-- 正确做法：每次使用前判 null/判死。
-- 检测：`radar` 后没有 `jump .* null` 的代码块。
+- **Symptom:** A turret continues firing at a dead target, or a target change within 0.5 s is detected late.
+- **Root cause:** Radar results are recomputed only every 30 ticks (`LExecutor.java:761-763`); they are not a fresh scan each tick.
+- **Correct form:** Check for `null` and whether the target is dead before each use.
+- **Detection:** The code block has no `jump .* null` after `radar`.
 
-### AP-10 uradar 不刷控制导致掉控（uradar 65 处）
+### AP-10 `uradar` does not refresh control, causing loss of control (`uradar` occurs 65 times)
 
-- 症状：逻辑控 10 s 后单位脱控回 AI。
-- 根因：uradar 不刷新 controlTimer（LogicAI.java:18 = 600 帧）。
-- 正确做法：循环里插入会刷控制的 ucontrol 动作，或周期性重绑。
-- 检测：`uradar` 所在分支之外没有任何 `ucontrol`。
+- **Symptom:** After 10 s of logic control, the unit returns to AI control.
+- **Root cause:** `uradar` does not refresh `controlTimer` (`LogicAI.java:18` = 600 frames).
+- **Correct form:** Add a `ucontrol` action that refreshes control inside the loop, or periodically bind again.
+- **Detection:** There is no `ucontrol` outside the branch containing `uradar`.
 
-### AP-11 内存格传对象引用（read 1,340 / write 1,086）
+### AP-11 Storing object references in memory cells (`read` 1,340 / `write` 1,086)
 
-- 症状：A 处理器 write 单位引用到 cell，B 处理器 read 出来是错的。
-- 根因：内存格只可靠承载数值；引用语义跨核不保证。
-- 正确做法：`write 引用 proc \"变量名\"`（变量空间）。
-- 检测：write 的源变量来自 `ubind`/`sensor @unit` 类结果且目标地址是数字。
+- **Symptom:** Processor A writes a unit reference to a cell, and processor B reads the wrong value.
+- **Root cause:** Memory cells reliably hold numeric values only; reference semantics are not guaranteed across processors.
+- **Correct form:** `write 引用 proc \"变量名\"` (variable space).
+- **Detection:** The source variable for `write` comes from a result such as `ubind`/`sensor @unit` and the target address is numeric.
 
-### AP-12 多写者覆盖（次数未统计）
+### AP-12 Multiple writers overwrite each other (count not measured)
 
-- 症状：黑板某格数值随机跳变、偶发卡死。
-- 根因：两个处理器写同一格，读者无法判断归属。
-- 正确做法：一格一写者 + 写者 ID 列。
-- 检测：统计所有 write 的数字地址，找重复。
+- **Symptom:** A blackboard cell changes unpredictably or occasionally stalls.
+- **Root cause:** Two processors write the same cell, so the reader cannot tell which one owns its value.
+- **Correct form:** One writer per cell + a writer ID column.
+- **Detection:** List every numeric address used by `write` and find duplicates.
 
-### AP-13 order 参数记反（radar 96 处）
+### AP-13 Reversing the `order` parameter (96 `radar` occurrences)
 
-- 症状：索敌总打最远的。
-- 根因：order 1 = 最近，0 = 最远。
-- 正确做法：需要最近写 1。
-- 检测：`radar ... distance <source> 0 <out>` 后紧跟 `op len` 判射程失败率高。
+- **Symptom:** Targeting always selects the farthest target.
+- **Root cause:** `order` 1 means nearest; 0 means farthest.
+- **Correct form:** Use 1 to select the nearest target.
+- **Detection:** If `radar ... distance <source> 0 <out>` is immediately followed by `op len` for a range check, failure rates are likely high.
 
-### AP-14 标签踩空（次数未统计）
+### AP-14 Falling through a label (count not measured)
 
-- 症状：跳转后行为随机，实际跳回开头。
-- 根因：标签在文件末尾、行号 = 语句总数，@counter 越界重置为 0。
-- 正确做法：标签下至少一条指令，分支末尾 end。
-- 检测：文件最后一个非空行是 `名字:`。
+- **Symptom:** After a jump, behavior is random; execution actually jumps back to the start.
+- **Root cause:** The label is on the last line and its line number equals the statement count, so an out-of-range `@counter` resets to 0.
+- **Correct form:** Put at least one instruction after each label; end each branch with `end`.
+- **Detection:** The last nonempty line in the file is `name:`.
 
-### AP-15 相对跳转（次数未统计）
+### AP-15 Relative jump offsets (count not measured)
 
-- 症状：插入一行后整个跳转表错位。
-- 根因：用 jump 相对偏移而非标签。
-- 正确做法：重新导出时保留标签（LParser 两趟解析），改代码走源码而非改数字。
-- 检测：`jump <小数字>` 密集出现且无注释。
+- **Symptom:** Inserting one line misaligns the entire jump table.
+- **Root cause:** Using `jump` with relative offsets instead of labels.
+- **Correct form:** Preserve labels when exporting again (the two-pass `LParser` resolves them); change source code rather than changing numeric offsets.
+- **Detection:** Many `jump <small number>` instructions appear without comments.
 
-### AP-16 无上限重试（次数未统计）
+### AP-16 Unbounded retries (count not measured)
 
-- 症状：没有可绑单位时永远卡在重绑分支。
-- 根因：重试没有退出条件。
-- 正确做法：try <= 3 后回待机（PATTERNS.md:777-804 的正确写法）。
-- 检测：`ubind` 前的 try 自增没有 greaterThan 上限。
+- **Symptom:** If no unit can be bound, execution remains forever in the rebind branch.
+- **Root cause:** Retries have no exit condition.
+- **Correct form:** After `try <= 3`, return to idle (the correct form in `PATTERNS.md:777-804`).
+- **Detection:** The try counter before `ubind` has no `greaterThan` limit.
 
-### AP-17 `wait` 当延时以为预算会补（wait 仅 22 处）
+### AP-17 Treating `wait` as a delay that restores the budget (`wait` occurs only 22 times)
 
-- 症状：以为 wait 只是延后，实际本 tick 剩余预算作废。
-- 根因：wait 走 yield，accumulator 不补偿（LogicBlock.java:560-580）。
-- 正确做法：节流用 @second/@time 闸门（PATTERN.PERF.001）。
-- 检测：`wait` 密集出现说明作者在用延时凑时序。
+- **Symptom:** Expecting `wait` only to delay; in reality, the remaining budget for the current tick is discarded.
+- **Root cause:** `wait` takes the yield branch, so the accumulator is not replenished (`LogicBlock.java:560-580`).
+- **Correct form:** Throttle with an `@second`/`@time` gate (`PATTERN.PERF.001`).
+- **Detection:** Frequent `wait` statements suggest the author is using delays to patch timing.
 
-### AP-18 显示屏坐标越界（次数未统计）
+### AP-18 Display coordinates out of range (count not measured)
 
-- 症状：右侧/下方像素不显示。
-- 根因：displaySize = 64（tileable 32），坐标按 65 或 128 算。
-- 正确做法：按 `sensor w display1 @displayWidth` 取实际尺寸。
-- 检测：draw 坐标常量 >= 64。
+- **Symptom:** Pixels on the right/bottom do not appear.
+- **Root cause:** `displaySize = 64` (tileable 32), while coordinates are calculated as 65 or 128.
+- **Correct form:** Read the actual dimensions with `sensor w display1 @displayWidth`.
+- **Detection:** Look for constant `draw` coordinates greater than or equal to 64.
 
-### AP-19 @pingX 得到 NaN（次数未统计）
+### AP-19 `@pingX` returns NaN (count not measured)
 
-- 症状：网络延迟显示/计算全变 NaN，后续比较全部为假。
-- 根因：UnitComp.java:307 相关字段在非网络环境可为 NaN，NaN 参与比较恒假。
-- 正确做法：先 `op not`/`equal v v` 自比判 NaN（NaN != NaN）。
-- 检测：使用 `@ping` 系列属性但无自比检查。
+- **Symptom:** Network latency display/calculations all become NaN; all later comparisons are false.
+- **Root cause:** Fields related to `UnitComp.java:307` can be NaN outside a network session; comparisons with NaN are always false.
+- **Correct form:** First use `op not` or compare the value with itself using `equal v v` (NaN != NaN).
+- **Detection:** The `@ping` property family is used without a self-comparison check.
 
-### AP-20 冗余参数与死代码（次数未统计）
+### AP-20 Redundant arguments and dead code (count not measured)
 
-- 症状：`draw clear r g b 0 0 0` 后跟永远不执行的分支。
-- 根因：从别的蓝图复制后只改一处。
-- 正确做法：统一参数表 + 单入口；用 `end` 显式关断。
-- 检测：统计某条指令的参数向量在语料里出现的不同形态数（PATTERNS.md:2151-2157 列为高频噪声）。
+- **Symptom:** `draw clear r g b 0 0 0` is followed by a branch that can never execute.
+- **Root cause:** Copying from another blueprint and changing only one part.
+- **Correct form:** Standardize argument tables and use one entry point; use `end` to stop explicitly.
+- **Detection:** Count how many distinct argument-vector forms for the same instruction appear in the corpus (`PATTERNS.md:2151-2157` lists these as frequent noise).
 
-## 常见误解
+## Common misconceptions
 
-1. 「bug 都是偶发的」—— 不。AP-01/02/03 都是静态可检的确定性错误，占语料大多数。
-2. 「语料统计能直接当 bug 总数」—— 不能。两种口径（.mlog 文本 677 vs blocks.json 567）差 110 处，说明计数依赖扫描面，引用必须带口径。
-3. 「draw 多是蓝图复杂」—— 不是，draw 占 83.6% 是像素画蓝图的特性，剔除 is_art 后才是逻辑。
+1. "Bugs are all intermittent." No. AP-01/02/03 are deterministic errors detectable statically, and account for most of the corpus.
+2. "Corpus statistics can be used as the total bug count." No. The two scopes (`.mlog` text 677 vs `blocks.json` 567) differ by 110; every count needs its scan scope.
+3. "Many `draw` statements mean the blueprint is complex." Not necessarily: pixel-art blueprints account for 83.6% of `draw`; exclude `is_art` before counting logic.
 
-## 相关
+## Related
 
-- PATTERN.PERF.001 性能与鲁棒性
-- PATTERN.STATE.001 状态机
-- idioms.json（30 条正确写法对照）
+- `PATTERN.PERF.001` — Performance and robustness
+- `PATTERN.STATE.001` — State machines
+- `idioms.json` — 30 correct-pattern comparisons

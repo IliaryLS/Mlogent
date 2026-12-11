@@ -9,7 +9,7 @@ src: Mindustry-Source/core/src/mindustry/type/PlanetGrid.java:211-221; type/Plan
 data: [00-data/blocks.json]
 depends: [CAMP.WINLOSE.001, CAMP.WAVES.001, CAMP.RULES.001]
 tags: [planet map, sector, sectorPreset, techTree, tech unlocks, launchLoadout, legacyLaunchPads, sectorInvasion, storageCapacity]
-tokens: 1611
+tokens: 1498
 ---
 
 ## In one line
@@ -22,9 +22,9 @@ A sector is one tile on a planet's hexagonal grid, and **every tile has its own 
 
 ```java
 // type/PlanetGrid.java:211-221
-static int tileCount(int size){ return 10 * Mathf.pow(3, size) + 2; }   // 格子总数
-static int cornerCount(int size){ return 20 * Mathf.pow(3, size); }     // 角格数
-static int edgeCount(int size){ return 30 * Mathf.pow(3, size); }       // 边格数
+static int tileCount(int size){ return 10 * Mathf.pow(3, size) + 2; }   // total tiles
+static int cornerCount(int size){ return 20 * Mathf.pow(3, size); }     // corner tiles
+static int edgeCount(int size){ return 30 * Mathf.pow(3, size); }       // edge tiles
 ```
 
 - Every tile is a `Sector`: in the `Planet` constructor, `grid = PlanetGrid.create(sectorSize); sectors.add(new Sector(this, grid.tiles[i]))` [src: type/Planet.java:224-237].
@@ -65,7 +65,7 @@ Two inferences that are easy to get backwards:
 ### 4. Tech unlocks: content lock + research lock + sector-completion lock
 
 ```java
-// content/TechTree.java:45-48 —— 星区节点自动挂一个 SectorComplete 目标
+// content/TechTree.java:45-48 — a sector node automatically adds a SectorComplete objective
 if(context.content instanceof SectorPreset preset && !objectives.contains(o -> o instanceof SectorComplete))
     objectives.add(new SectorComplete(preset));
 ```
@@ -81,10 +81,10 @@ if(context.content instanceof SectorPreset preset && !objectives.contains(o -> o
 **Channel A: sector inventory (not shared by default)** — `SectorInfo.items` is an `ItemSeq` copied back and forth with the core:
 
 ```java
-// game/SectorInfo.java:199-210 prepare()：进图前把核心物品抄进 info
+// game/SectorInfo.java:199-210 prepare(): copy core items into info before entering the map
 items.clear();
 for(int i = 0; i < content.items().size; i++) this.items.set(content.item(i), items.get(i));
-// game/SectorInfo.java:189-195 write()：存档写回时灌回核心，按 entity.storageCapacity clamp
+// game/SectorInfo.java:189-195 write(): restore items to the core when saving, clamped by entity.storageCapacity
 ```
 
 While a sector is not being played, `Sector.addItems()` writes to `info.items`, truncated by `info.storageCapacity`; while it is being played it writes `state.rules.defaultTeam.core().items`, truncated by `core.storageCapacity` [src: type/Sector.java:219-232].
@@ -94,7 +94,7 @@ While a sector is not being played, `Sector.addItems()` writes to `info.items`, 
 ```java
 // ui/dialogs/LaunchLoadoutDialog.java:60
 int cap = lastCapacity = (int)(sector.planet.launchCapacityMultiplier * selected.findCore().itemCapacity);
-// :82 max 模式：还要扣掉蓝图（schematic）占用的份额
+// :82 max mode: also subtract capacity used by the schematic
 resources.set(item, Mathf.clamp(sitems.get(item) - schems.get(item), 0, capacity));
 ```
 
@@ -106,12 +106,12 @@ resources.set(item, Mathf.clamp(sitems.get(item) - schems.get(item), 0, capacity
 **Channel C: legacy launch pads' offline export (Serpulo only)** — when `planet.campaignRules.legacyLaunchPads = true` (on for Serpulo, off for Erekir) [src: content/Planets.java:136]:
 
 ```text
-每 turn（turnDuration = 2 分钟 = 7200 tick = 120 s，Vars.java:127）执行一次 Universe.runTurn()
-  第一趟：清空所有有基地且不在玩的星区的 lastImported
-  第二趟：源星区 hasBase && !isBeingPlayed && !isAttacked && info.destination != null
-          转出量 = info.export.mean × newSecondsPassed（newSecondsPassed = turnDuration/60 = 120）
+once per turn (turnDuration = 2 minutes = 7200 ticks = 120 s, Vars.java:127), run Universe.runTurn()
+  first pass: clear lastImported for every sector with a base that is not being played
+  second pass: source sector hasBase && !isBeingPlayed && !isAttacked && info.destination != null
+          exported amount = info.export.mean × newSecondsPassed (newSecondsPassed = turnDuration/60 = 120)
           to.addItems(items); to.info.lastImported.add(items)
-  第三趟：info.production.mean × newSecondsPassed 累加进 info.items，cap = storageCapacity - 当前量
+  third pass: add info.production.mean × newSecondsPassed to info.items, cap = storageCapacity - current amount
 ```
 
 [src: game/Universe.java:151-229] (:154 `newSecondsPassed`, :183 the transfer, :184 `addItems`, :213 production accumulation, :228 `saveInfo`)
