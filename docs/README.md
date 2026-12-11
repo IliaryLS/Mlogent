@@ -15,7 +15,7 @@ The repository has two documentation layers. The **knowledge/** directory is the
 | [Implementation records](实施记录.md) | Find a tool's rationale, contract, and verification status. The numbered table resolves references such as `实施记录 §N` in the code. |
 | [Observation and differential comparison contract](观察与差分-契约.md) | Review envelope fields, comparison rules, and the shape of `mlog-observation/v1` before changing observation or differential comparison. |
 | [Mindcode integration](Mindcode集成.md) | Review compiler discovery order, returned fields, and the reason for pinning 3.19.3 before integrating or changing the compiler frontend. |
-| [MCP deployment](MCP部署.md) | Run MCP on a server. Covers HTTP transport, authentication, systemd and Docker, reverse proxies, and behavior when the JVM is unavailable. |
+| [MCP server deployment](mcp-server-deployment.md) | Run MCP on a server. Covers HTTP transport, authentication, systemd and Docker, reverse proxies, and behavior when the JVM is unavailable. |
 | [RELEASE-1.4.0](RELEASE-1.4.0.md) | Review blueprint extraction and injection, debugging, version rollback, and upgrade considerations. |
 
 The following documents live in the local workspace: `联机调试世界.md`, `群控接收台-架构-v2.md`, `地图-大肥鱼的调试世界.md`, `Mlog辅助-*.md`, and `N动态-方案-v1.md`. Per `knowledge/CONVENTIONS.md`, private notes and product documentation stay outside the public repository.

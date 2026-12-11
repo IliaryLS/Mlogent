@@ -48,7 +48,7 @@ deploy/modelscope/README.zh-CN.md	LOCALIZE	Existing language edge or its regress
 deploy/modelscope/remote-connection.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
 deploy/modelscope/service-metadata.json	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
 deploy/modelscope/verification.json	PRESERVE	Versioned reference, historical record or evaluation fixture	true
-docs/MCP部署.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/MCP部署.md	TRANSLATE	Translate the maintained deployment guide; preserve machine fields, security boundaries, examples, and the Chinese path compatibility link	true
 docs/Mindcode集成.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
 docs/Mlog Semantic Core 架构审计报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
 docs/Phase 2.2-B0 数据库基础设施交付报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true

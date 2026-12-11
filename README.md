@@ -63,7 +63,7 @@ Generic configuration; use the format supported by your client:
 
 Local stdio needs no remote OAuth or Bearer token. After connecting, call
 `mlog_doctor` to inspect the runtime. For hosting, authentication, permissions and
-rollback, see the [MCP deployment guide](docs/MCP部署.md).
+rollback, see the [MCP deployment guide](docs/mcp-server-deployment.md).
 
 ## Quick start with the CLI
 
