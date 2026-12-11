@@ -64,8 +64,8 @@ return function.get(va.num(), vb.num());                              // :39
 
 ```mlog
 op add x 0.1 0.2
-jump eq equal x 0.3        # 成立（1e-6 容差）
-jump ok strictEqual x 0.3  # 不成立（精确 ==，x = 0.30000000000000004）
+jump eq equal x 0.3        # true (1e-6 tolerance)
+jump ok strictEqual x 0.3  # false (exact ==; x = 0.30000000000000004)
 ok:
 ```
 

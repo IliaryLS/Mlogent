@@ -1,6 +1,6 @@
 {
  "version": "1",
- "generated": "2026-12-03T04:21:02+00:00",
+ "generated": "2026-12-11T11:19:22+08:00",
  "root": "knowledge",
  "read_order": [
   "index.json",
@@ -50,7 +50,7 @@
     },
     {
      "id": "EXEC.MODEL.001",
-     "path": "knowledge/01-execution/E01-执行模型与预算.md",
+     "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
      "title": "Execution model and instruction budget: the full path from tick to accumulator",
      "tokens": 565,
      "tokens_est": false,
@@ -65,7 +65,7 @@
     },
     {
      "id": "EXEC.TIME.001",
-     "path": "knowledge/01-execution/E04-时间与wait精度.md",
+     "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
      "title": "Time and wait precision: tick, seconds, and the frame delta",
      "tokens": 610,
      "tokens_est": false,
@@ -80,7 +80,7 @@
     },
     {
      "id": "EXEC.TRAP.001",
-     "path": "knowledge/01-execution/E02-指令语义陷阱.md",
+     "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
      "title": "30 instruction-semantics traps (vectors / objects / numbers / timing / memory / interaction)",
      "tokens": 960,
      "tokens_est": false,
@@ -95,7 +95,7 @@
     },
     {
      "id": "EXEC.VER.001",
-     "path": "knowledge/01-execution/E06-跨版本差异.md",
+     "path": "knowledge/01-execution/E06-cross-version-differences.md",
      "title": "Cross-version differences: v159.3 source vs v160.7 measurements, and the documentation-conflict list",
      "tokens": 602,
      "tokens_est": false,
@@ -144,7 +144,7 @@
      ],
      "status": "active",
      "domain": "world",
-     "lines": 173
+     "lines": 174
     },
     {
      "id": "WORLD.CRAFTING.001",
@@ -324,7 +324,7 @@
      ],
      "status": "active",
      "domain": "world",
-     "lines": 146
+     "lines": 147
     },
     {
      "id": "WORLD.STORAGE.001",
@@ -1155,7 +1155,7 @@
    "articles": [
     {
      "id": "MLOG.DRAW.001",
-     "path": "knowledge/06-mlog/M05-绘制与文本.md",
+     "path": "knowledge/06-mlog/M05-drawing-and-text.md",
      "title": "Drawing and text: the 16 draw commands, 10-bit packing and the text buffer",
      "tokens": 839,
      "tokens_est": false,
@@ -1170,7 +1170,7 @@
     },
     {
      "id": "MLOG.EXEC.001",
-     "path": "knowledge/06-mlog/M01-执行模型总览.md",
+     "path": "knowledge/06-mlog/M01-execution-model-overview.md",
      "title": "Execution model overview: tick, @counter and the per-tick instruction budget",
      "tokens": 598,
      "tokens_est": false,
@@ -1185,7 +1185,7 @@
     },
     {
      "id": "MLOG.FLOW.001",
-     "path": "knowledge/06-mlog/M03-控制流.md",
+     "path": "knowledge/06-mlog/M03-control-flow.md",
      "title": "Control flow: the 8 jump conditions, how to write loops, and what rewriting @counter costs",
      "tokens": 921,
      "tokens_est": false,
@@ -1200,7 +1200,7 @@
     },
     {
      "id": "MLOG.IO.001",
-     "path": "knowledge/06-mlog/M04-读写与感知.md",
+     "path": "knowledge/06-mlog/M04-reading-writing-and-sensing.md",
      "title": "I/O and sensing: read / write / sensor / radar / ulocate / getlink / lookup",
      "tokens": 636,
      "tokens_est": false,
@@ -1243,7 +1243,7 @@
     },
     {
      "id": "MLOG.PERF.001",
-     "path": "knowledge/06-mlog/M08-性能与限制.md",
+     "path": "knowledge/06-mlog/M08-performance-and-limits.md",
      "title": "Performance and limits: budget, latency, stutter and the hard caps",
      "tokens": 538,
      "tokens_est": false,
@@ -1273,7 +1273,7 @@
     },
     {
      "id": "MLOG.VAR.001",
-     "path": "knowledge/06-mlog/M02-变量与作用域.md",
+     "path": "knowledge/06-mlog/M02-variables-and-scope.md",
      "title": "Variables and scope: number / object / null, the three states",
      "tokens": 713,
      "tokens_est": false,
@@ -1288,7 +1288,7 @@
     },
     {
      "id": "MLOG.WORLD.001",
-     "path": "knowledge/06-mlog/M06-世界交互.md",
+     "path": "knowledge/06-mlog/M06-world-interaction.md",
      "title": "World interaction: control, setrule and the 26 privileged world processor instructions",
      "tokens": 964,
      "tokens_est": false,
@@ -1303,7 +1303,7 @@
     },
     {
      "id": "MLOG.WORLD.002",
-     "path": "knowledge/06-mlog/M11-世界指令实战样例.md",
+     "path": "knowledge/06-mlog/M11-world-instruction-examples.md",
      "title": "World processor examples collected from real blueprints",
      "tokens": 559,
      "tokens_est": false,
@@ -1618,7 +1618,7 @@
    "path": "knowledge/00-data/en_titles.json",
    "kind": "canonical",
    "records": 87,
-   "bytes": 25256,
+   "bytes": 25326,
    "keys": [
     "en_summary",
     "en_title"
@@ -2069,7 +2069,7 @@
   {
    "path": "knowledge/08-evidence/CHEAT.md",
    "kind": "top",
-   "bytes": 17078,
+   "bytes": 17105,
    "desc": "top"
   },
   {

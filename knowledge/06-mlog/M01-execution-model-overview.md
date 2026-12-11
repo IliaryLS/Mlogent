@@ -31,12 +31,12 @@ A processor is not a "script interpreter process" but **an accumulator the game 
 The body of updateTile() at `LogicBlock.java:564-579`:
 
 ```text
-accumulator = min(accumulator, maxInstructionScale * ipt)   // 先削顶
+accumulator = min(accumulator, maxInstructionScale * ipt)   // clamp first
 while(accumulator >= 1):
-    executor.runOnce()          // 执行一条指令，@counter 自增
-    if(executor.yield): break   // 让出：break 写在 accumulator-- 之前
+    executor.runOnce()          // execute one instruction; @counter increments
+    if(executor.yield): break   // yield: break occurs before accumulator--
     accumulator -= 1
-accumulator += edelta() * ipt   // 累加在循环之后，顺序有意义
+accumulator += edelta() * ipt   // accumulate after the loop; the order matters
 ```
 
 | Fact | Evidence |

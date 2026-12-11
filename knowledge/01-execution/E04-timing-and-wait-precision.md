@@ -30,15 +30,15 @@ The game clock has only **tick** (60 tick/s); `wait` takes its argument in **sec
 
 ```java
 // LExecutor.java:1218-1232
-if(value.num() <= 0){          // wait 0 / 负数
-    exec.yield = true;         //   让出本 tick
-    curTime = 0f;              //   不 counter--，下 tick 重试同一条
+if(value.num() <= 0){          // wait 0 / non-positive
+    exec.yield = true;         //   yield this tick
+    curTime = 0f;              //   do not decrement counter; retry this instruction next tick
 }else if(curTime >= value.num()){
-    curTime = 0f;              //   等待结束，继续下一条
+    curTime = 0f;              //   when the wait ends, continue with the next instruction
 }else{
-    exec.counter.numval--;     //   回到自己
+    exec.counter.numval--;     //   return to this instruction
     exec.yield = true;
-    curTime += Time.delta / 60f;  // 每 tick 累加 1/60 秒 [src: knowledge/VERSION.md:1]
+    curTime += Time.delta / 60f;  // add 1/60 s per tick [src: knowledge/VERSION.md:1]
 }
 ```
 

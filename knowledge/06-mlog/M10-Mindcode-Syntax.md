@@ -127,5 +127,5 @@ Counter-examples (all verbatim error text):
 ## Related
 
 - `06-mlog/M09-Mindcode.md` (`MLOG.MIND.001`): entry points, version arbitration, the three diagnostic columns, failure classes.
-- the execution model overview (`06-mlog/M01-执行模型总览.md`, `MLOG.EXEC.001`): which clock and budget the output finally runs on.
+- the execution model overview (`06-mlog/M01-execution-model-overview.md`, `MLOG.EXEC.001`): which clock and budget the output finally runs on.
 - `tools/sourcemap.py`: maps top-level statements only; statements inside blocks and inlined-away calls are marked `inside control flow` / `dead code or folded`.

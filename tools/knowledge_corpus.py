@@ -104,8 +104,8 @@ PINS = {
         "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99"),
     "canonical-en-v1": CorpusPin(
         "canonical-en-v1", 130,
-        "37b7f68b5b671e1b7b67f0efd2ed0c2844e980a7dc9fe052ac4814a36000b8d6",
-        "379cd69f934707d2a6178d899b71ee4308bafd970dcfe0242785237adbd0d88a",
+        "8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2",
+        "2a9f2e4b7a925baa2abff2550fa212860b55a18f54c81d880ab33a153b61eef5",
         (("schema_version", "2"),
          ("chunker_version", "kb-chunker-v3"),
          ("embedding_model", "BAAI/bge-small-zh-v1.5"),

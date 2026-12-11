@@ -38,8 +38,8 @@ The world processor is **the only executor that can change world state**: it can
 `LogicBlock.java:559-562`:
 
 ```java
-if(!privileged) ipt = instructionsPerTick;          // 非特权只能用自己的 ipt
-if(disableWorldProcessors && privileged) return;    // 房主可一键禁用世界处理器
+if(!privileged) ipt = instructionsPerTick;          // without privilege, only the processor’s own ipt applies
+if(disableWorldProcessors && privileged) return;    // the host can disable world processors globally
 ```
 
 | Processor | privileged | ipt | max/tick | range |

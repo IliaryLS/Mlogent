@@ -83,7 +83,7 @@ tokens: 1893
 | 单位生产与上限 | 04-units/U02-production.md | unitCapModifier/plans |
 | 战役规则与难度 | 05-campaign/CAMP-RULES.md、CAMP.DIFFICULTY.001.md | 00-data/rules.json 的 118 个字段名 |
 | 星区、科技解锁、跨局资源 | 05-campaign/CAMP-SECTOR.md | Sector/SectorPreset/TechTree |
-| mlog 指令参数、槽位、预算 | 06-mlog/instructions.json#instructions、06-mlog/M04-读写与感知.md、01-execution/E01-执行模型与预算.md | params/defs/ipt |
+| mlog 指令参数、槽位、预算 | 06-mlog/instructions.json#instructions、06-mlog/M04-reading-writing-and-sensing.md、01-execution/E01-execution-model-and-budget.md | params/defs/ipt |
 | 某结论是否已验证 | 08-evidence/claims.jsonl | id/verdict/evidence/conf |
 
 - **备注（不在上表 20 条内）**：查某方块 / 单位 / 物品 / 液体的**中文名或英文名** → `02-world/W13-name-blocks-terrain.md`、`W14-name-blocks-industry.md`、`W15-name-blocks-combat.md`（合起来 447 个方块全覆盖）、`W16-name-items.md`（22 物品 + 11 液体 + 23 状态）、`04-units/U06-name-units.md`（70 单位）；id 为 `WORLD.NAMES.001-004` / `UNIT.NAMES.001`，界面只显示名字、蓝图与波次只认 id。
@@ -125,7 +125,7 @@ tokens: 1893
 
 - **数值以 v160.7 jar 为主**：00-data/*.json 每条带 src 字段（形如 jar:v160.7#类名），面板 DPS、护甲、容量一律取它。
 - **语义与算法以 v159.3 源码为准**：仓库 Mindustry-Source 是 v159.3（落后一个次版本），公式、判定顺序、槽位从它推导。
-- **两边冲突就并列写**：[v159.3] … [v160.7] …，不得只留一边；已收录的冲突见 01-execution/E06-跨版本差异.md。
+- **两边冲突就并列写**：[v159.3] … [v160.7] …，不得只留一边；已收录的冲突见 01-execution/E06-cross-version-differences.md。
 
 ## 源码锚点
 

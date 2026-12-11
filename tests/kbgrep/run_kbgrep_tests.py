@@ -77,7 +77,7 @@ class Ranking(unittest.TestCase):
         self.assertEqual(scores, sorted(scores, reverse=True))
 
     def test_touch_without_content_change_keeps_cache_stamp(self):
-        target = os.path.join(ROOT, "knowledge", "01-execution", "E01-执行模型与预算.md")
+        target = os.path.join(ROOT, "knowledge", "01-execution", "E01-execution-model-and-budget.md")
         before = kb_grep.search("budget accumulator", k=1)
         stamp_before = kb_grep._stamp(os.path.join(ROOT, "knowledge"), False)
         os.utime(target, None)

@@ -90,6 +90,6 @@ Line counts include the header `print` and the signature slot; "one round at N=8
 
 - Architecture and liveness checks: [PATTERN.MULTI.001](P07-unit-multicontrol.md)
 - Dispatch and tables: [PATTERN.COUNTER.001](P08-counter-architectures.md)
-- Budget and frame slicing: [PATTERN.PERF.001](P06-performance.md), [MLOG.PERF.001](../06-mlog/M08-性能与限制.md)
+- Budget and frame slicing: [PATTERN.PERF.001](P06-performance.md), [MLOG.PERF.001](../06-mlog/M08-performance-and-limits.md)
 - Unit control semantics: [MLOG.UNIT.001](../06-mlog/M07-单位与逻辑控制.md)
 - Code directory: [code/](code/)

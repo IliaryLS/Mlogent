@@ -38,8 +38,8 @@ Sources: `maxInstructionScale=5` (LogicBlock.java:45), `maxInstructionsPerTick=4
 ### 2. What a stutter really does
 
 ```text
-accumulator = min(accumulator, 5*ipt)   // 卡顿后先把池子削到上限
-while(accumulator >= 1) { 执行; if(yield) break; accumulator--; }
+accumulator = min(accumulator, 5*ipt)   // clamp the pool to its cap after a stall
+while(accumulator >= 1) { execute; if(yield) break; accumulator--; }
 accumulator += edelta() * ipt
 ```
 

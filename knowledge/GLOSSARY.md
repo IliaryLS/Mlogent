@@ -20,11 +20,11 @@ Three sources, each with its own job:
 
 | Chinese term | English | What it is | Where |
 |---|---|---|---|
-| 微处 / 微处理器 | micro-processor | Standard processor, `ipt=2`, pool of 10 | `knowledge/06-mlog/M01-执行模型总览.md` |
+| 微处 / 微处理器 | micro-processor | Standard processor, `ipt=2`, pool of 10 | `knowledge/06-mlog/M01-execution-model-overview.md` |
 | 逻辑处 | logic-processor | The 3x3 processor, `ipt=8`, pool of 40 | same |
 | 超处 | hyper-processor | The large processor, `ipt=25`, pool of 125 | same |
 | 世处 | world-processor | World processor, privileged, `setrate` reaches 1000 | same |
-| 累积池 | instruction accumulator | Per-frame budget reset to `maxInstructionScale x ipt`, spent as time accrues | `knowledge/01-execution/E01-执行模型与预算.md` |
+| 累积池 | instruction accumulator | Per-frame budget reset to `maxInstructionScale x ipt`, spent as time accrues | `knowledge/01-execution/E01-execution-model-and-budget.md` |
 | 指令预算 / 单 tick 上限 | per-tick budget | The same accumulator; `maxInstructionsPerTick` does **not** cap it | `knowledge/VERSION.md` |
 | 内联 | inlined | A Mindcode `def` emits no function, it expands in place | `knowledge/06-mlog/M10-Mindcode-Syntax.md` |
 | 前缀编译 | prefix compilation | Compile each statement's prefix, diff the outputs to attribute mlog lines | `knowledge/06-mlog/M09-Mindcode.md` |
