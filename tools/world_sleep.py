@@ -2,7 +2,8 @@
 """On-demand world owner: save only when empty, retain a small ArcNet proxy.
 
 Linux service entry point. The private backend port MUST be firewalled from
-remote hosts. MCP access uses a mode-0600 Unix socket; no public admin API.
+remote hosts. MCP access uses a mode-0600 Unix socket by default; an optional
+dedicated local group can be granted access. No public admin API.
 """
 import argparse
 import asyncio
@@ -68,6 +69,61 @@ def atomic_json(path, value):
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(temporary, path)
+
+
+def _lookup_control_group_gid(group_name):
+    """Resolve a configured local group without shelling out to system tools."""
+    try:
+        import grp
+    except ImportError as exc:
+        raise RuntimeError('MLOG_WORLD_CONTROL_GROUP requires Unix group support') from exc
+    try:
+        return grp.getgrnam(group_name).gr_gid
+    except KeyError as exc:
+        raise ValueError('MLOG_WORLD_CONTROL_GROUP names an unknown local group') from exc
+
+
+def configure_control_socket_permissions(path):
+    """Keep control private by default, or grant one configured group access.
+
+    The world supervisor must itself belong to the configured group for an
+    unprivileged chown to succeed. A failure is fatal so configuration cannot
+    appear enabled while the socket retains unintended permissions.
+    """
+    configured_group = os.environ.get('MLOG_WORLD_CONTROL_GROUP')
+    if configured_group is None:
+        os.chmod(path, 0o600)
+        return
+    group_name = configured_group.strip()
+    if not group_name:
+        raise ValueError('MLOG_WORLD_CONTROL_GROUP must name a local group')
+    gid = _lookup_control_group_gid(group_name)
+    # chown may clear permission bits, so always chmod after changing the group.
+    os.chown(path, -1, gid)
+    os.chmod(path, 0o660)
+
+
+async def start_control_server(handler, path):
+    """Bind and secure the control socket before allowing it to listen."""
+    path = Path(path)
+    path.unlink(missing_ok=True)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        previous_umask = os.umask(0o177)
+        try:
+            listener.bind(str(path))
+        finally:
+            os.umask(previous_umask)
+        configure_control_socket_permissions(path)
+        return await asyncio.start_unix_server(
+            handler,
+            sock=listener,
+            limit=8 * 1024 * 1024,
+        )
+    except BaseException:
+        listener.close()
+        path.unlink(missing_ok=True)
+        raise
 
 
 class Supervisor:
@@ -438,9 +494,7 @@ if(!found){throw new Error('Proxy peer connection not found');}sb.append('ready'
     async def run(self):
         WORLD.mkdir(parents=True, exist_ok=True)
         control = WORLD / 'sleep.sock'
-        control.unlink(missing_ok=True)
-        server = await asyncio.start_unix_server(self.control, str(control), limit=8 * 1024 * 1024)
-        os.chmod(control, 0o600)
+        server = await start_control_server(self.control, control)
         await self.proxy.start()
         notify = os.environ.get('NOTIFY_SOCKET')
         if notify:
