@@ -55,6 +55,10 @@ class OpsGatewayTests(unittest.TestCase):
         with patch.object(gateway, "_exchange", return_value={
                 "ok": True, "result": capabilities(degraded=True)}):
             tools = gateway.catalog("trusted-subject", allowed)
+        for tool in tools:
+            self.assertEqual(tool["_meta"]["securitySchemes"], [{
+                "type": "oauth2", "scopes": ["mcp", "ops:diagnostics"],
+            }])
         names = {tool["name"] for tool in tools}
         self.assertNotIn(transport.EXEC, names)
         self.assertNotIn(transport.START, names)

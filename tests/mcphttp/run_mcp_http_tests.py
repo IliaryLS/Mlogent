@@ -1172,7 +1172,7 @@ class ProfileOAuth(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertTrue(denied["result"]["isError"])
 
-    def test_ops_grantee_without_scope_receives_scope_upgrade_challenge(self):
+    def test_ops_grantee_gets_safe_scope_upgrade_tool_then_tool_level_challenge(self):
         client = self._register()
         issuer, subject = "https://github.com", "123456789"
         self.assertTrue(mlog_oauth.grant_ops(issuer, subject))
@@ -1209,32 +1209,69 @@ class ProfileOAuth(unittest.TestCase):
             connection.close()
             return status, body, challenge
 
-        with patch.object(mlog_mcp_http_profiles.M, "handle") as handle:
+        def fake_core(payload, emit):
+            emit({"jsonrpc": "2.0", "id": payload.get("id"), "result": {"tools": []}})
+
+        with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=fake_core) as handle, \
+                patch.object(mlog_mcp_http_profiles.OPS, "_exchange") as exchange:
             status, body, challenge = post(granted_identity["access_token"])
-            self.assertEqual(status, 401)
-            self.assertEqual(body["error"]["message"], "insufficient_scope")
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            names = {tool["name"] for tool in body["result"]["tools"]}
+            self.assertEqual(names, {mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL})
+            protected_tool = next(tool for tool in body["result"]["tools"]
+                                  if tool["name"] == mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL)
+            self.assertEqual(protected_tool["_meta"]["securitySchemes"], [{
+                "type": "oauth2", "scopes": ["mcp", "ops:diagnostics"],
+            }])
+            self.assertEqual(handle.call_count, 1)
+            exchange.assert_not_called()
+
+            authorize_call = {
+                "jsonrpc": "2.0", "id": 72, "method": "tools/call",
+                "params": {"name": mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL,
+                           "arguments": {}},
+            }
+            status, body, challenge = post(granted_identity["access_token"], authorize_call)
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertTrue(body["result"]["isError"])
+            challenge = body["result"]["_meta"]["mcp/www_authenticate"][0]
             self.assertIn('scope="mcp ops:diagnostics"', challenge)
             self.assertIn('error="insufficient_scope"', challenge)
-            handle.assert_not_called()
+            self.assertIn("error_description=", challenge)
+            handle.assert_called_once()
+            exchange.assert_not_called()
 
             protected_call = {
-                "jsonrpc": "2.0", "id": 72, "method": "tools/call",
+                "jsonrpc": "2.0", "id": 73, "method": "tools/call",
                 "params": {"name": mlog_mcp_http_profiles.OPS.TOOLS[0], "arguments": {}},
             }
             status, body, challenge = post(granted_identity["access_token"], protected_call)
             self.assertEqual(status, 200)
-            self.assertIsNone(challenge)
             self.assertTrue(body["result"]["isError"])
-            handle.assert_not_called()
+            self.assertIn("mcp/www_authenticate", body["result"]["_meta"])
+            exchange.assert_not_called()
 
-        def fake_core(payload, emit):
-            emit({"jsonrpc": "2.0", "id": payload.get("id"), "result": {"tools": []}})
-
-        with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=fake_core):
+        with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=fake_core), \
+                patch.object(mlog_mcp_http_profiles.OPS, "_exchange") as exchange:
             status, body, challenge = post(ordinary["access_token"])
             self.assertEqual(status, 200)
             self.assertIsNone(challenge)
             self.assertEqual(body["result"]["tools"], [])
+            exchange.assert_not_called()
+
+            denied = {
+                "jsonrpc": "2.0", "id": 74, "method": "tools/call",
+                "params": {"name": mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL,
+                           "arguments": {}},
+            }
+            status, body, challenge = post(ordinary["access_token"], denied)
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertTrue(body["result"]["isError"])
+            self.assertNotIn("_meta", body["result"])
+            exchange.assert_not_called()
 
     def test_registration_rejects_untrusted_or_malformed_redirect_uris(self):
         for uris in (
