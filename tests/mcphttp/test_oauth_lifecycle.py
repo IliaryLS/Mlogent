@@ -1,4 +1,6 @@
 """OAuth lifecycle and profile-mapping regressions; all state is temporary."""
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -7,7 +9,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,6 +68,74 @@ class OAuthLifecycle(unittest.TestCase):
         pair = self.issue(client["client_id"])
         with patch.object(mlog_oauth, "ENABLED", False):
             self.assertIsNotNone(mlog_oauth.resolve(pair["access_token"]))
+
+    def test_ops_scope_requires_admin_grant_and_revoke_invalidates_token_epoch(self):
+        client = self.register()
+        who = {"name": "github:123456789", "profile": "reader",
+               "issuer": "https://github.com", "subject": "123456789"}
+        self.assertTrue(mlog_oauth.grant_ops(who["issuer"], who["subject"]))
+        verifier = "ops-entitlement-pkce-verifier"
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode("ascii")).digest()
+        ).decode("ascii").rstrip("=")
+        fields = {
+            "client_id": client["client_id"],
+            "redirect_uri": client["redirect_uris"][0],
+            "response_type": "code", "code_challenge_method": "S256",
+            "code_challenge": challenge, "scope": "mcp ops:diagnostics",
+            "login_ticket": "one-time-ticket",
+        }
+        with patch.object(mlog_oauth.GITHUB, "consume_ticket", return_value=who):
+            consent = mlog_oauth.route("POST", "/authorize", {}, {},
+                                       urlencode(fields).encode())
+        self.assertEqual(consent[0], 302)
+        code = parse_qs(urlsplit(consent[3]["Location"]).query)["code"][0]
+        token_response = mlog_oauth.route("POST", "/token", {}, {}, urlencode({
+            "grant_type": "authorization_code", "client_id": client["client_id"],
+            "redirect_uri": client["redirect_uris"][0], "code": code,
+            "code_verifier": verifier,
+        }).encode())
+        pair = json.loads(token_response[2])
+        self.assertIn("ops:diagnostics", pair["scope"].split())
+        entry = mlog_oauth.resolve(pair["access_token"])
+        expected_subject = mlog_oauth.ops_principal_id(who["issuer"], who["subject"])
+        self.assertEqual(mlog_oauth.ops_subject(entry), expected_subject)
+
+        self.assertTrue(mlog_oauth.revoke_ops(who["issuer"], who["subject"]))
+        self.assertIsNone(mlog_oauth.ops_subject(mlog_oauth.resolve(pair["access_token"])))
+        refresh = mlog_oauth.route("POST", "/token", {}, {}, urlencode({
+            "grant_type": "refresh_token", "client_id": client["client_id"],
+            "refresh_token": pair["refresh_token"],
+        }).encode())
+        refreshed = json.loads(refresh[2])
+        self.assertNotIn("ops:diagnostics", refreshed["scope"].split())
+        self.assertTrue(mlog_oauth.grant_ops(who["issuer"], who["subject"]))
+        self.assertIsNone(mlog_oauth.ops_subject(mlog_oauth.resolve(pair["access_token"])))
+        self.assertIsNone(mlog_oauth.ops_subject(mlog_oauth.resolve(refreshed["access_token"])))
+
+    def test_requested_ops_scope_and_legacy_or_static_identity_never_grant_ops(self):
+        client = self.register()
+        who = {"name": "ordinary", "profile": "runner"}
+        fields = {"client_id": client["client_id"],
+                  "redirect_uri": client["redirect_uris"][0],
+                  "code_challenge_method": "S256", "code_challenge": "x",
+                  "scope": "mcp ops:diagnostics", "login_ticket": "ticket"}
+        with patch.object(mlog_oauth.GITHUB, "consume_ticket", return_value=who):
+            response = mlog_oauth.route("POST", "/authorize", {}, {}, urlencode(fields).encode())
+        self.assertEqual(response[0], 302)
+        code = parse_qs(urlsplit(response[3]["Location"]).query)["code"][0]
+        self.assertNotIn("ops:diagnostics",
+                         mlog_oauth._load()["codes"][code]["scope"].split())
+        legacy = self.issue(client["client_id"])
+        self.assertIsNone(mlog_oauth.ops_subject(mlog_oauth.resolve(legacy["access_token"])))
+
+    def test_wrong_audience_is_rejected(self):
+        client = self.register()
+        pair = self.issue(client["client_id"])
+        data = mlog_oauth._load()
+        data["tokens"][pair["access_token"]]["audience"] = "https://other.example.test"
+        mlog_oauth._save(data)
+        self.assertIsNone(mlog_oauth.resolve(pair["access_token"]))
 
     def test_access_or_refresh_revocation_revokes_the_whole_grant_family(self):
         client = self.register()

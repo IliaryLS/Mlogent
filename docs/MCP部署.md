@@ -130,6 +130,146 @@ MLOG_OAUTH_STORE=/var/lib/mlogent/oauth_state.json \
 请以 MCP 服务账号运行，并将 `MLOG_OAUTH_STORE` 指向服务实际使用的状态文件。该操作没有
 对应的匿名 HTTP 管理接口。
 
+### Server Runtime 运维诊断
+
+Ops 工具只对同时满足以下条件的 OAuth access token 开放：token 明确包含
+`ops:diagnostics` scope，服务端 OAuth 状态中存在管理员授予的身份映射，授权代次仍然有效，
+并且当前服务实例加载了启用的本地 Gateway 配置。scope 请求本身、Reader 或 Runner ACL、
+游戏玩家身份、静态 MCP 密码及旧 token 都不会授予此权限。动态 OAuth access token 的 audience
+必须匹配当前 `MLOG_OAUTH_BASE`。
+
+仓库内的 Linux HTTP MCP → UDS 集成验收固定使用 Mlogent-Ops PR #2 已审查的 V1 Runtime
+提交 `2b69ab9b64ac31678ae73a681fd3192d308aea51`。该契约要求 capabilities 包含
+`degraded` 与 `accepting_tasks`，并保留 `cleanup_failed` 终态；不要用旧 Runtime 版本绕开这些字段校验。
+
+管理员先从已验证的 GitHub 数字用户 ID 或 Google OpenID subject 派生 Ops Runtime 使用的主体 ID，
+并把该 ID 加入 Runtime 的 root 所有策略配置。主体 ID 以 issuer 和 subject 的有界 JSON 编码计算
+SHA-256，前缀为 `mlogent_ops_`，不会把邮箱或显示名称传给 Runtime：
+
+```bash
+python tools/mlog_oauth_admin.py ops-subject https://github.com GITHUB_NUMERIC_USER_ID
+python tools/mlog_oauth_admin.py ops-subject https://accounts.google.com GOOGLE_OPENID_SUBJECT
+```
+
+在 OAuth 状态文件中显式授予或撤销诊断 scope。撤销会递增授权代次，旧 access token 和 refresh
+token 即使在授权再次授予后也不会恢复运维权限。生产 OAuth 状态文件应由 MCP 服务账号安全读写：
+
+```bash
+sudo -u mlog env MLOG_OAUTH_STORE=/opt/mlogent/out/oauth_state.json \
+  python tools/mlog_oauth_admin.py grant-ops https://github.com GITHUB_NUMERIC_USER_ID
+sudo -u mlog env MLOG_OAUTH_STORE=/opt/mlogent/out/oauth_state.json \
+  python tools/mlog_oauth_admin.py revoke-ops https://github.com GITHUB_NUMERIC_USER_ID
+```
+
+### 正式 HTTP 部署入口
+
+本仓库的 systemd 模板 `deploy/mlogent-mcp.service` 使用 `tools/mlog_mcp_http_profiles.py`，
+它同时提供 OAuth/profile dispatcher 和 Ops gateway。`tools/mlog_mcp_http.py` 仍是旧的单
+Bearer 入口；Dockerfile 和直接运行示例仍使用该入口，默认不提供 OAuth Profiles 或 Ops。
+不要只替换其中一个二进制而保留旧的 systemd `ExecStart`。
+
+首次安装或升级到 Profiles/Ops 入口时，先按 `deploy/README.md` 安装或切换已校验的代码到
+`/opt/mlogent`，再安装与该版本配套的 unit 并重启。基准 unit 保持 Ops 关闭：
+
+```bash
+sudo install -D -o root -g root -m 0644 /opt/mlogent/deploy/mlogent-mcp.service \
+  /etc/systemd/system/mlogent-mcp.service
+sudo systemctl daemon-reload
+sudo systemctl restart mlogent-mcp
+```
+
+升级前记录 `systemctl cat mlogent-mcp` 和当前发布目录；回滚时恢复上一份已验证代码及对应
+unit，再执行 `daemon-reload` 和 `restart`。不要回滚或覆盖 OAuth 状态文件。
+
+基准 unit 默认设置保留字 `MLOG_OPS_SERVICE_INSTANCE=disabled`，Gateway 会拒绝此实例名，且不读取工作目录里的 Ops 配置。
+Ops 只通过单独的 systemd drop-in 选择加入。公开服务和 DP 服务应分别设置不同的
+`MLOG_OPS_SERVICE_INSTANCE`（例如 `public`、`dp`），不安装 Ops drop-in，也不传入
+`MLOG_OPS_GATEWAY_CONFIG`。即使它们共用仓库目录中的旧 `out/ops_gateway.json`，Gateway 也不会
+读取该默认路径。若服务继承了 Ops 配置路径，配置中的 `service_instance` 还必须与进程环境中的
+实例名完全一致。
+
+仅为获准运行 Ops 的服务安装下面的只读示例配置。Gateway 要求配置路径是绝对规范路径；文件和
+直接父目录必须由 root 或服务 UID 所有，且不能被组或其他用户写入。文件通过 `O_NOFOLLOW`
+打开并限制为 4 KiB。配置不是 OAuth 凭据：
+
+```json
+{
+  "enabled": true,
+  "socket_path": "/run/mlogent-server-runtime/ops.sock",
+  "service_instance": "main"
+}
+```
+
+在 Ops-enabled instance 上安装配置和可选 drop-in：
+
+```bash
+install -o root -g mlog -m 0640 deploy/ops-gateway.example.json /etc/mlogent/ops-gateway.json
+install -o root -g root -m 0644 deploy/ops-gateway.env.example /etc/mlogent/ops-gateway.env
+install -D -o root -g root -m 0644 deploy/ops-enabled-instance.conf \
+  /etc/systemd/system/mlogent-mcp.service.d/ops.conf
+systemctl daemon-reload
+systemctl restart mlogent-mcp
+```
+
+MCP 服务身份为 `mlog:mlog`。经审查的 Ops unit 使用 `mlogent-ops-runtime` 用户、
+`mlogent-ops-gateway` 组、0750 RuntimeDirectory 和 0660 socket；只有可选 drop-in 把
+MCP 进程加入该连接组。Ops Runtime 的 `gateway_uid` 必须设置为 `id -u mlog` 的实际值；
+它通过 peer credentials 再次校验 UID。部署后对照活动配置检查 `ExecStart`、有效 UID/组、
+drop-in、OAuth 状态文件和 UDS：
+
+```bash
+systemctl show mlogent-mcp -p ExecStart -p User -p Group -p SupplementaryGroups -p EnvironmentFiles
+id -u mlog
+stat -c '%U:%G %a %n' /etc/mlogent/ops-gateway.json \
+  /run/mlogent-server-runtime /run/mlogent-server-runtime/ops.sock
+```
+
+`/etc/mlogent/mcp.env` 持有 OAuth issuer、provider 与静态 MCP 凭据；保持 root 所有、权限
+`0600`，由 systemd 在降权前读取。`MLOG_OAUTH_STORE` 应指向 unit 允许写入的
+`/opt/mlogent/out/oauth_state.json`。
+不要把真实 client secret、密码或 Token 放入仓库示例。修改外部 ECS unit、Compose 或其他实际
+启动配置前，应先从运行主机读取其生效的 `ExecStart`、用户、组、环境文件和 UDS ACL；本仓库
+模板本身不能证明某个生产实例已经采用了这个入口。
+
+缺少 `MLOG_OPS_GATEWAY_CONFIG`、实例名不匹配、文件不可信或 Runtime 不可用时，已授权用户的
+Ops 工具不会出现在 `tools/list`，直接调用安全失败。在 Runtime 的 `subjects` 映射中仅启用经
+审查的只读动作。Gateway 当前允许 uptime、cpu、memory、disk、processes、network 和经 Runtime
+策略限定的 service_status。service_logs 不会通过 Gateway 暴露。
+
+MCP 每次工具发现和调用都会重新检查 live OAuth token 与管理员授权。调用开始后发生撤销时，
+Gateway 隐去调用结果；已提交的同步命令无法回滚，结果按未知处理且不会自动重试。异步启动在
+撤销后会尝试取消已创建的任务。授权撤销不影响 Runtime 已完成的任务清理。
+
+Ops 诊断内容通过 `structuredContent` 返回。stdout 和 stderr 仍是不可信数据，分页响应保留
+`untrusted`、`truncated`、`eof` 和 cursor 标记。Runtime 非零退出作为任务状态返回，不作为
+MCP 协议故障。request_id 的去重承诺为 15 分钟，终态结果保留 5 分钟，Runtime 重启会清空内存
+中的任务和去重记录。遇到请求结果未知、`result_expired` 或 `cleanup_failed` 时不要重放命令。
+
+停用 Ops 时先移除 `/etc/systemd/system/mlogent-mcp.service.d/ops.conf`，再 `daemon-reload`
+并重启 MCP 服务；保留 OAuth 状态文件以免丢失动态客户端和管理员授权记录。需要回滚整个
+MCP 版本时，恢复上一份已验证的发布目录和对应 unit；旧 `tools/mlog_mcp_http.py` 入口只提供
+原有单 Bearer 路径，必须确认客户端兼容后再切回。回滚不应修改 Reader/Runner ACL 或 Ops
+Runtime 命令策略。
+
+### 架构与授权边界
+
+OAuth 基线支持动态客户端注册、Authorization Code + PKCE、refresh token 轮换、`/revoke` 令牌族
+撤销和管理员停用动态客户端（Issue #17）。Ops entitlement 是单独存储的 issuer/subject 授权代次，
+不复用 profile 字段或 ACL 通配符。授权码签发时记录当前代次，access token 签发和每次 MCP 请求
+都重新核对当前授权；撤销会推进代次，所以已有 access token、refresh token、会话复用以及撤销后
+再次授予，都不会让旧令牌恢复 Ops 权限。OAuth `/revoke` 仍按原有机制立即撤销整个 token family。
+
+HTTP Handler 先解析 bearer token，再把 OAuth access token 传入 dispatcher。静态 MCP 密码不会作为
+OAuth token 传递。`tools/list` 对 Ops catalog 单独检查授权并向 Runtime 查询 capabilities；`tools/call`
+在 profile ACL 和游戏世界分发之前独立拦截七个 Ops 名称，且从已验证 issuer/subject 派生主体 ID，
+不接受工具参数中的主体或 scope。Reader ACL、Runner 的 `*`、Player 身份和 Issue #16 的
+Knowledge Runtime 授权仍由原路径管理，对 Ops entitlement 没有继承关系。
+
+HTTP 服务使用 `ThreadingHTTPServer`，每个连接在线程内处理。Ops UDS 客户端对执行请求最多并发 4 个，
+控制请求另留 2 个受限槽位；不排队、不自动重试，并分别限制连接、响应读取及整体截止时间。
+Ops 分支在调度游戏世界任务之前返回，因此 Runtime 离线或异常时不会唤醒游戏服务，其他 MCP 请求
+仍走原来的 ACL、资源调度和处理路径。
+
 `MLOG_USERS_FILE`、`MLOG_GITHUB_PROFILE`、`MLOG_OAUTH_BASE`、`MLOG_OAUTH_STORE` 和 `MLOG_OAUTH_PASSWORD` 都应配置在
 服务环境文件中，不要写入仓库。`/health` 的 `tools` 数量只统计 `mlog_mcp` 工具，完整权限过滤
 结果以 MCP `tools/list` 为准。
