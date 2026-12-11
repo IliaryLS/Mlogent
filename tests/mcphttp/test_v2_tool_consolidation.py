@@ -68,6 +68,28 @@ class V2ToolConsolidationTests(unittest.TestCase):
             self.assertIn("world_logic_vars", v2_names)
             self.assertNotIn("world_status", v2_names)
 
+    def test_numeric_jump_check_guides_existing_decode_without_changing_severity(self):
+        path = str(ROOT / "tests" / "cases" / "numeric-jump.mlog")
+        for mode in ("check", "full"):
+            handled, result = dispatch_v2_tool(
+                "mlog_analyze", {"mode": mode, "path": path}, mlog_module=mlog_mcp)
+            self.assertTrue(handled)
+            rec = (result["check"] if mode == "full" else result)[0]
+            self.assertGreater(rec["counts"]["INFO"], 0)
+            self.assertNotIn("findings", rec)
+            self.assertIn("mlog_schem(mode='decode'", rec["next_steps"][0])
+            self.assertIn("safe_to_recompile", rec["next_steps"][0])
+        _, result = dispatch_v2_tool(
+            "mlog_analyze", {"mode": "check", "path": path, "level": "diagnostics"},
+            mlog_module=mlog_mcp)
+        finding = next(f for f in result[0]["findings"] if f["code"] == "numeric-jump")
+        self.assertEqual(finding["sev"], "INFO")
+        self.assertIn("mlog_schem(mode='decode')", finding["msg"])
+        _, labeled = dispatch_v2_tool(
+            "mlog_analyze", {"mode": "check", "path": str(ROOT / "tests" / "cases" / "numeric-jump-ok.mlog")},
+            mlog_module=mlog_mcp)
+        self.assertNotIn("next_steps", labeled[0])
+
     def test_stdio_v1_v2_catalogs_and_real_world_dispatch(self):
         def stdio_reply(request, version):
             output = io.StringIO()
