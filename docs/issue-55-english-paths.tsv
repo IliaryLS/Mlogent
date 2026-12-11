@@ -16,3 +16,4 @@ MLOG.WORLD.001	knowledge/06-mlog/M06-世界交互.md	knowledge/06-mlog/M06-world
 MLOG.WORLD.002	knowledge/06-mlog/M11-世界指令实战样例.md	knowledge/06-mlog/M11-world-instruction-examples.md	migrated: Batch 06
 DOC.REPO.STRUCTURE.001	docs/项目结构与数据流.md	docs/repository-structure-and-data-flow.md	migrated: Batch 05
 DOC.TOOLS.LAYOUT.001	docs/Tools分包.md	docs/tool-package-layout.md	migrated: Batch 08
+DOC.SIMULATION.VM.SPIKE.001	docs/Simulation VM Spike 设计与验证计划.md	docs/simulation-vm-spike-design-and-validation-plan.md	migrated: Batch 09

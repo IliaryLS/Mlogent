@@ -28,44 +28,32 @@ def load_writer():
     return module
 
 
-def coverage_from_readme(text: str) -> dict[str, dict[str, tuple[int, int]]]:
-    coverage = {name: {} for name in TABLES}
-    row_pattern = re.compile(r"\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*/\s*(\d+)\s*\|")
-    type_row_pattern = re.compile(r"\|\s*([^|]+?)\s*\|\s*\d+\s*\|\s*(.*?)\s*\|")
-    reading: str | None = None
-    for line in text.splitlines():
-        if line.strip() == "| Table | Field | Present / total |":
-            reading = "tables"
-            continue
-        if line.strip() == "| Type | Records | Fields: present / total |":
-            reading = "types"
-            continue
-        if reading and not line.startswith("|"):
-            reading = None
-            continue
-        if not reading or set(line.strip()) <= {"|", "-", " "}:
-            continue
-        if reading == "tables":
-            match = row_pattern.fullmatch(line.strip())
-            if match:
-                table, field, present, total = match.groups()
-                if table in coverage:
-                    coverage[table][field] = (int(present), int(total))
-        else:
-            match = type_row_pattern.fullmatch(line.strip())
-            if not match:
-                continue
-            table_type, fields = match.groups()
-            values: dict[str, tuple[int, int]] = {}
-            for item in fields.split("; "):
-                field_match = re.fullmatch(r"(.+?)\s+(\d+)\s*/\s*(\d+)", item.strip())
-                if field_match:
-                    field, present, total = field_match.groups()
-                    values[field] = (int(present), int(total))
-            coverage["blocks_" + table_type] = values
-    if any(not rows for rows in coverage.values()):
-        raise AssertionError("README fixture is missing one or more table coverage sections")
-    return coverage
+def load_table_fixtures():
+    tables = {}
+    sizes = {}
+    counts = {}
+    for name in TABLES:
+        path = DATA / f"{name}.json"
+        rows = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(rows, list):
+            raise AssertionError(f"{path.name} must contain a record list")
+        tables[name] = rows
+        sizes[path.name] = path.stat().st_size
+        counts[name] = len(rows)
+    return tables, sizes, counts
+
+
+def render_readme(writer, tables, sizes, counts):
+    with tempfile.TemporaryDirectory(prefix="extract-rt-readme-") as tmp:
+        writer.write_readme(
+            tmp,
+            sizes,
+            writer.compute_coverage(tables),
+            counts,
+            "2000-01-01 00:00:00",
+            12.5,
+        )
+        return (Path(tmp) / "README.md").read_text(encoding="utf-8").rstrip("\n")
 
 
 def normalized_dynamic_fields(text: str) -> str:
@@ -85,25 +73,8 @@ class ExtractRtReadmeTests(unittest.TestCase):
     def test_writer_matches_checked_in_tables_without_jvm(self) -> None:
         writer = load_writer()
         checked_in = README.read_text(encoding="utf-8-sig").rstrip("\n")
-        sizes: dict[str, int] = {}
-        counts: dict[str, int] = {}
-        for name in TABLES:
-            path = DATA / f"{name}.json"
-            rows = json.loads(path.read_text(encoding="utf-8-sig"))
-            self.assertIsInstance(rows, list, f"{path.name} must contain a record list")
-            sizes[path.name] = path.stat().st_size
-            counts[name] = len(rows)
-
-        with tempfile.TemporaryDirectory(prefix="extract-rt-readme-") as tmp:
-            writer.write_readme(
-                tmp,
-                sizes,
-                coverage_from_readme(checked_in),
-                counts,
-                "2000-01-01 00:00:00",
-                12.5,
-            )
-            generated = (Path(tmp) / "README.md").read_text(encoding="utf-8").rstrip("\n")
+        tables, sizes, counts = load_table_fixtures()
+        generated = render_readme(writer, tables, sizes, counts)
 
         self.assertEqual(normalized_dynamic_fields(generated), normalized_dynamic_fields(checked_in))
         self.assertIn("through `knowledge/tools/extract_rt.py`", generated)
@@ -115,6 +86,32 @@ class ExtractRtReadmeTests(unittest.TestCase):
         for label in ("Item consumption/output", "Liquid consumption/output", "Pump output"):
             self.assertIn(f"| **{label}** |", generated)
         self.assertIn("regenerate the JAR-reflected tables and this README", generated)
+
+    def test_changed_source_record_makes_checked_in_coverage_stale(self) -> None:
+        writer = load_writer()
+        checked_in = README.read_text(encoding="utf-8-sig").rstrip("\n")
+        tables, sizes, counts = load_table_fixtures()
+        changed_tables = {
+            name: [dict(record) for record in records]
+            for name, records in tables.items()
+        }
+        original_coverage = writer.compute_coverage(tables)["blocks"]["health"]
+        changed_record = next(record for record in changed_tables["blocks"] if record.get("health") is not None)
+        changed_record["health"] = None
+
+        changed_coverage = writer.compute_coverage(changed_tables)["blocks"]["health"]
+        self.assertEqual((original_coverage[0] - 1, original_coverage[1]), changed_coverage)
+        generated = render_readme(writer, changed_tables, sizes, counts)
+
+        self.assertIn(
+            f"| blocks | health | {changed_coverage[0]}/{changed_coverage[1]} |",
+            generated,
+        )
+        self.assertNotEqual(
+            normalized_dynamic_fields(generated),
+            normalized_dynamic_fields(checked_in),
+            "a changed JSON record must invalidate the checked-in coverage README",
+        )
 
 
 if __name__ == "__main__":

@@ -75,3 +75,12 @@ Batch 08 moves the maintained internal-tools architecture guide from `docs/Tools
 Following the 245 Stage A `TRANSLATE` paths through the registry, 231 are present at their original paths and 14 resolve to registered English destinations. The scan finds 229 Han-bearing files, 7,221 Han lines outside fences, 493 inside fences, and 146,090 Han characters. Raw Han totals remain an audit upper bound: they include localization, identifiers, citations, and protected examples, and are not a migration completion measure.
 
 The canonical corpus remains 130 files at SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2`; the retrieval-input pin remains 11 files at `2a9f2e4b7a925baa2abff2550fa212860b55a18f54c81d880ab33a153b61eef5`, and the frozen B2 pin remains unchanged. The Batch 06 evaluation remains frozen and exploratory. The Knowledge Schema warning count remains 333 with no warning-code delta from Batch 07. The seven unpinned historical refs remain stale; #25 owns runtime acceptance, and the E03/M07 holds remain under #47.
+
+
+## Post-Batch 09 reconciliation
+
+Batch 09 translates and moves `docs/Simulation VM Spike 设计与验证计划.md` to `docs/simulation-vm-spike-design-and-validation-plan.md`, registers the path, and adds it to the documentation index. Its 72 ordered inline-code spans, heading hierarchy, and fenced architecture diagram match the source; the translated file has no Han or fullwidth characters. The design plan remains explicitly a proposal: no benchmark, VM/container prototype, or default execution change is claimed.
+
+Batch 09 also extracts README coverage calculation into `compute_coverage(tables)` and updates the offline writer test to derive coverage from the eight JSON fixtures. The mutation case demonstrates that changing one populated `blocks.health` value changes the rendered coverage and makes the checked-in README stale. No JSON fact table, generated README, runtime corpus input, retrieval-input pin, frozen B2 data, or v1 evaluation was changed.
+
+Following all 245 Stage A `TRANSLATE` paths through the registry, 230 remain at their baseline paths and 15 resolve to registered English destinations. The scan finds 228 Han-bearing files, 7,082 Han lines outside fences, 493 inside fences, and 141,339 Han characters. The current Knowledge Schema warning baseline remains 333; no warnings were suppressed. See [Batch 09](issue-55-batch-09.md) for exact changes and local validation.

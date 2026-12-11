@@ -691,6 +691,47 @@ def coverage(recs, keys):
     return {k: (sum(1 for r in recs if r.get(k) is not None), n) for k in keys}
 
 
+def compute_coverage(tables):
+    """Compute README coverage directly from the extracted table records."""
+    blocks = tables["blocks"]
+    cov = {
+        "blocks": coverage(blocks, ["category", "size", "health", "armor", "requirements", "consumers",
+                                    "hasPower", "hasItems", "hasLiquids", "rotate", "solid", "underBullets",
+                                    "itemCapacity", "liquidCapacity", "buildVisibility", "group", "privileged",
+                                    "inEditor", "placeablePlayer", "alwaysReplace", "rebuildable",
+                                    "unitCapModifier", "buildTime", "power"]),
+        "turrets": coverage(tables["turrets"], ["range", "reload", "maxAmmo", "ammo", "targetAir", "targetGround",
+                                                "shootCone", "inaccuracy", "rotateSpeed", "coolantMultiplier",
+                                                "ammoEjectBack", "minRange", "ammoPerShot", "clipSize", "recoil",
+                                                "shootWarmupSpeed", "power"]),
+        "bullets": coverage(tables["bullets"], ["damage", "speed", "lifetime", "drag", "pierce", "pierceCap",
+                                                "splashDamage", "splashDamageRadius", "lightning", "lightningDamage",
+                                                "fragBullets", "width", "height", "hitSize", "ammoMultiplier",
+                                                "reloadMultiplier", "status", "statusDuration", "collidesAir",
+                                                "collidesGround", "absorbable", "hittable", "keepVelocity", "range",
+                                                "owner", "alias"]),
+        "units": coverage(tables["units"], ["health", "armor", "speed", "flying", "naval", "legCount", "legs", "hitSize",
+                                            "range", "maxRange", "itemCapacity", "buildSpeed", "mineSpeed", "mineTier",
+                                            "buildRange", "canBoost", "boostMultiplier", "useUnitCap", "targetPriority",
+                                            "abilities", "immunities", "weapons"]),
+        "liquids": coverage(tables["liquids"], ["viscosity", "heatCapacity", "temperature", "flammability", "explosiveness",
+                                                "coolant", "effect", "gas", "boilPoint", "incinerable", "blockReactive"]),
+        "items": coverage(tables["items"], ["hardness", "cost", "flammability", "explosiveness", "radioactivity", "charge",
+                                            "lowPriority", "color"]),
+        "status": coverage(tables["status"], ["damageMultiplier", "healthMultiplier", "speedMultiplier", "reloadMultiplier",
+                                              "buildSpeedMultiplier", "dragMultiplier", "disarm", "transitionDamage",
+                                              "intervalDamage", "intervalDamageTime", "reactive", "effect", "opposites",
+                                              "affinities"]),
+        "rules": coverage(tables["rules"], ["value", "default"]),
+    }
+    for table_type, keys in BLOCK_TYPED.items():
+        cov["blocks_" + table_type] = coverage(
+            [record for record in blocks if table_type in (record.get("types") or [])],
+            keys,
+        )
+    return cov
+
+
 def write_json(path, obj):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
@@ -749,38 +790,16 @@ def main():
     if sizes["blocks.json"] > 900 * 1024:
         log("[!] blocks.json %.0fKB exceeds the 900KB target" % (sizes["blocks.json"] / 1024))
 
-    cov = {
-        "blocks": coverage(blocks, ["category", "size", "health", "armor", "requirements", "consumers",
-                                    "hasPower", "hasItems", "hasLiquids", "rotate", "solid", "underBullets",
-                                    "itemCapacity", "liquidCapacity", "buildVisibility", "group", "privileged",
-                                    "inEditor", "placeablePlayer", "alwaysReplace", "rebuildable",
-                                    "unitCapModifier", "buildTime", "power"]),
-        "turrets": coverage(turrets, ["range", "reload", "maxAmmo", "ammo", "targetAir", "targetGround",
-                                      "shootCone", "inaccuracy", "rotateSpeed", "coolantMultiplier",
-                                      "ammoEjectBack", "minRange", "ammoPerShot", "clipSize", "recoil",
-                                      "shootWarmupSpeed", "power"]),
-        "bullets": coverage(bullets, ["damage", "speed", "lifetime", "drag", "pierce", "pierceCap",
-                                      "splashDamage", "splashDamageRadius", "lightning", "lightningDamage",
-                                      "fragBullets", "width", "height", "hitSize", "ammoMultiplier",
-                                      "reloadMultiplier", "status", "statusDuration", "collidesAir",
-                                      "collidesGround", "absorbable", "hittable", "keepVelocity", "range",
-                                      "owner", "alias"]),
-        "units": coverage(units, ["health", "armor", "speed", "flying", "naval", "legCount", "legs", "hitSize",
-                                  "range", "maxRange", "itemCapacity", "buildSpeed", "mineSpeed", "mineTier",
-                                  "buildRange", "canBoost", "boostMultiplier", "useUnitCap", "targetPriority",
-                                  "abilities", "immunities", "weapons"]),
-        "liquids": coverage(liquids, ["viscosity", "heatCapacity", "temperature", "flammability", "explosiveness",
-                                      "coolant", "effect", "gas", "boilPoint", "incinerable", "blockReactive"]),
-        "items": coverage(items, ["hardness", "cost", "flammability", "explosiveness", "radioactivity", "charge",
-                                  "lowPriority", "color"]),
-        "status": coverage(status, ["damageMultiplier", "healthMultiplier", "speedMultiplier", "reloadMultiplier",
-                                    "buildSpeedMultiplier", "dragMultiplier", "disarm", "transitionDamage",
-                                    "intervalDamage", "intervalDamageTime", "reactive", "effect", "opposites",
-                                    "affinities"]),
-        "rules": coverage(rules, ["value", "default"]),
-    }
-    for t, keys in BLOCK_TYPED.items():
-        cov["blocks_" + t] = coverage([r for r in blocks if t in (r.get("types") or [])], keys)
+    cov = compute_coverage({
+        "blocks": blocks,
+        "turrets": turrets,
+        "bullets": bullets,
+        "units": units,
+        "liquids": liquids,
+        "items": items,
+        "status": status,
+        "rules": rules,
+    })
 
     gen_time = time.strftime("%Y-%m-%d %H:%M:%S")
     total = sum(sizes.values())

@@ -6,6 +6,7 @@ The repository has two documentation layers. The **knowledge/** directory is the
 | --- | --- |
 | [Repository structure and data flow](repository-structure-and-data-flow.md) | Start here for the repository layout, data flow, and commands. |
 | [Internal tool package layout](tool-package-layout.md) | Review the internal Python module boundaries, preserved CLI/MCP entry points, and focused validation coverage. |
+| [Simulation VM Spike design and validation plan](simulation-vm-spike-design-and-validation-plan.md) | Review execution boundaries, isolation options, benchmark scenarios, and security gates before simulation-worker sandbox work. |
 | [Backend refactor acceptance](后端重构验收.md) | Review the Sidecar module boundaries, release wrap-up, acceptance results, and environment limitations (2026-11-19). |
 | [World backend refactor plan](World后端重构计划.md) | Review the persistent World backend dependencies, transport separation, and remaining validation scope. |
 | [Quick reference](速查卡.md) | Find the right document from a one-page guide. |
