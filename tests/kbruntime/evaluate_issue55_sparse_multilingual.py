@@ -10,6 +10,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from contextlib import closing
 from collections import defaultdict
 from pathlib import Path
 
@@ -118,7 +119,7 @@ def build_sparse_index(database: Path) -> int:
     if database.resolve() == kb.DB_PATH.resolve():
         raise ValueError("refusing to build over the configured runtime index")
     rows = _source_rows()
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         conn.executescript(
             """CREATE TABLE chunks(
                    id INTEGER PRIMARY KEY, path TEXT, start INTEGER, end INTEGER,
@@ -140,7 +141,7 @@ def build_sparse_index(database: Path) -> int:
 
 def sparse_path_search(database: Path, query: str) -> list[dict]:
     """Apply the runtime Sparse kernel and its file/record grouping rules."""
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         rows = conn.execute(
             "SELECT id,path,start,end,kind,heading,text,vec,meta_json,content_hash FROM chunks "
             "WHERE path LIKE 'knowledge/%' OR path LIKE '00-data/%'").fetchall()
