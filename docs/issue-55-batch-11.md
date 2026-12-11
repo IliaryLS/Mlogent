@@ -22,7 +22,7 @@
 
 Following the 245 Stage A `TRANSLATE` entries through the current path registry yields 228 baseline paths and 17 migrated destinations; the three E03, E05, and M07 destinations remain held. The current scan finds 227 Han-bearing files, 6,867 Han lines outside fences, 489 inside fences, and 137,455 Han characters. These raw counts include protected/localized material and are diagnostics, not a completion percentage.
 
-No KB article, runtime corpus input, or retrieval input changed. `canonical-en-v1` remains 130 files at SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a`; the 11-file retrieval-input pin remains `2a9f2e4b7a925baa2abff2550fa212860b55a18f54c81d880ab33a153b61eef5`; frozen `b2-v1` remains 130 files at SHA-256 `6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99`. The exploratory v1 evaluation was not changed. Schema validation remains 0 errors and 333 warnings; no warning was suppressed.
+No KB article, runtime corpus input, or retrieval input changed. `canonical-en-v1` remains 130 files at SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2`; the 11-file retrieval-input pin remains `2a9f2e4b7a925baa2abff2550fa212860b55a18f54c81d880ab33a153b61eef5`; frozen `b2-v1` remains 130 files at SHA-256 `6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99`. The exploratory v1 evaluation was not changed. Schema validation remains 0 errors and 333 warnings; no warning was suppressed.
 
 ## Local validation
 

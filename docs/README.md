@@ -7,6 +7,9 @@ The repository has two documentation layers. The **knowledge/** directory is the
 | [Repository structure and data flow](repository-structure-and-data-flow.md) | Start here for the repository layout, data flow, and commands. |
 | [Internal tool package layout](tool-package-layout.md) | Review the internal Python module boundaries, preserved CLI/MCP entry points, and focused validation coverage. |
 | [Simulation VM Spike design and validation plan](simulation-vm-spike-design-and-validation-plan.md) | Review execution boundaries, isolation options, benchmark scenarios, and security gates before simulation-worker sandbox work. |
+| [Phase 2.0 concurrency stress baseline](phase2.0-concurrency-stress-baseline.md) | Reproduce the original concurrency measurement and review its scope, metrics, and limitations. |
+| [Phase 2.1 resource boundaries and scheduling design](phase2.1-resource-boundaries-and-scheduling-design.md) | Review resource classification, scheduling guarantees, constraints, and the recorded acceptance results. |
+| [Phase 2.2 persistence implementation plan](phase2.2-persistence-implementation-plan.md) | Review the staged Workflow DB, Job/Task/Chat, Artifact, experiment, and retrieval migration plan. |
 | [Backend refactor acceptance](后端重构验收.md) | Review the Sidecar module boundaries, release wrap-up, acceptance results, and environment limitations (2026-11-19). |
 | [World backend refactor plan](World后端重构计划.md) | Review the persistent World backend dependencies, transport separation, and remaining validation scope. |
 | [Quick reference](速查卡.md) | Find the right document from a one-page guide. |

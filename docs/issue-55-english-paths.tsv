@@ -19,3 +19,6 @@ DOC.TOOLS.LAYOUT.001	docs/Tools分包.md	docs/tool-package-layout.md	migrated: B
 DOC.SIMULATION.VM.SPIKE.001	docs/Simulation VM Spike 设计与验证计划.md	docs/simulation-vm-spike-design-and-validation-plan.md	migrated: Batch 09
 DOC.MCP.DEPLOY.001	docs/MCP部署.md	docs/mcp-server-deployment.md	migrated: Batch 10
 DOC.MINDCODE.INTEGRATION.001	docs/Mindcode集成.md	docs/mindcode-integration.md	migrated: Batch 11
+DOC.PHASE2.0.CONCURRENCY.001	docs/Phase2.0并发压力基线.md	docs/phase2.0-concurrency-stress-baseline.md	migrated: Batch 12
+DOC.PHASE2.1.RESOURCES.001	docs/Phase2.1资源边界与调度设计.md	docs/phase2.1-resource-boundaries-and-scheduling-design.md	migrated: Batch 12
+DOC.PHASE2.2.PERSISTENCE.001	docs/Phase2.2数据持久化实施计划.md	docs/phase2.2-persistence-implementation-plan.md	migrated: Batch 12
