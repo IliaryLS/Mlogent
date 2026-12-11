@@ -186,7 +186,9 @@ class IndexBuildTests(unittest.TestCase):
         conn.execute("INSERT INTO fts(rowid,text,heading,path) VALUES(1,?,?,?)",
                      (text, "test", "knowledge/test.md"))
         conn.executemany("INSERT INTO index_meta(key,value) VALUES(?,?)", [
-                ("schema_version", "2"), ("chunker_version", "kb-chunker-v3"),
+                ("schema_version", "2"),
+                ("chunker_version", dict(pin.index_settings).get(
+                    "chunker_version", "kb-chunker-v3")),
                 ("embedding_model", kb.EMB_MODEL), ("embedding_dimensions", "512"),
                 ("corpus_manifest_sha256", pin.sha256), ("corpus_version", version),
                 ("source_revision", "a" * 40), ("source_worktree_dirty", "0"),

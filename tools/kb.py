@@ -192,7 +192,8 @@ def _reranker():
 
 
 # ---------------------------------------------------------------- chunking
-def _section_chunks(text: str, path: str, kind: str) -> list[dict]:
+def _section_chunks(text: str, path: str, kind: str,
+                    *, chunker_version: str = "kb-chunker-v4") -> list[dict]:
     """Split markdown, source blocks, or generated data summaries into chunks."""
     out: list[dict] = []
     if kind == "data":
@@ -233,14 +234,29 @@ def _section_chunks(text: str, path: str, kind: str) -> list[dict]:
 
     def flush(end_line: int):
         nonlocal cur, cur_start
-        # Keep the original physical lines, including headings and blank lines.
-        # Rebuilding a heading prefix after strip() shifts source positions and
-        # makes an Evidence Reference point at different lines than its text.
-        body = "\n".join(cur)
-        if body.strip():
-            for piece, ps, pe in _split_long(body, cur_start, 1400):
-                out.append({"path": path, "start": ps, "end": pe, "kind": kind,
-                            "heading": heading, "text": piece})
+        if chunker_version == "kb-chunker-v3":
+            # Keep v1-v5 chunk bytes reproducible. Their historical heading
+            # normalization is intentionally isolated to their pinned v3.
+            body = "\n".join(cur).strip()
+            if body:
+                lines = body.splitlines()
+                if lines and re.match(r"^#{1,4} ", lines[0]):
+                    body = "\n".join(lines[1:]).strip()
+                prefix = f"# {heading}\n" if heading else ""
+                if body:
+                    for piece, ps, pe in _split_long(prefix + body, cur_start, 1400):
+                        out.append({"path": path, "start": ps, "end": pe, "kind": kind,
+                                    "heading": heading, "text": piece})
+        elif chunker_version == "kb-chunker-v4":
+            # Keep original physical lines so Search evidence remains addressable
+            # by Read at the same source lines.
+            body = "\n".join(cur)
+            if body.strip():
+                for piece, ps, pe in _split_long(body, cur_start, 1400):
+                    out.append({"path": path, "start": ps, "end": pe, "kind": kind,
+                                "heading": heading, "text": piece})
+        else:
+            raise ValueError(f"unsupported chunker version: {chunker_version}")
         cur = []
 
     for i, line in enumerate(lines, 1):
@@ -652,6 +668,14 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None,
     pin = knowledge_corpus.select(version) if version is not None else None
     if pin:
         revision = validate_corpus_source(pin)
+        if pin.version == knowledge_corpus.LEGACY_VERSION:
+            # B2 pins corpus bytes only; it is evaluated with the current runtime
+            # chunker, while canonical v1-v5 retain their explicit v3 settings.
+            chunker_version = "kb-chunker-v4"
+        else:
+            chunker_version = dict(pin.index_settings).get("chunker_version", "kb-chunker-v4")
+    else:
+        chunker_version = "kb-chunker-v4"
     KB_DIR.mkdir(parents=True, exist_ok=True)
     output = Path(output) if output is not None else KB_DIR / "staging" / "kb.sqlite3"
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -662,7 +686,7 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None,
         stale.unlink(missing_ok=True)
     conn = sqlite3.connect(building)
     try:
-        stats = _build_index(conn, output, quiet)
+        stats = _build_index(conn, output, quiet, chunker_version=chunker_version)
         if pin:
             if validate_corpus_source(pin) != revision:
                 raise ValueError("source revision changed during index build")
@@ -691,7 +715,8 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None,
     return stats
 
 
-def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) -> dict:
+def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False,
+                 *, chunker_version: str = "kb-chunker-v4") -> dict:
     conn.executescript(
         """CREATE TABLE chunks(
                id INTEGER PRIMARY KEY, path TEXT, start INTEGER, end INTEGER,
@@ -738,7 +763,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
                 rows.append((rel, line_no, line_no, "evidence", record.get("id", ""),
                              claim_text, json.dumps(row_meta, ensure_ascii=False), source_hash))
             continue
-        for ch in _section_chunks(text, rel, kind):
+        for ch in _section_chunks(text, rel, kind, chunker_version=chunker_version):
             norm = re.sub(r"\s+", "", ch["text"])
             if len(norm) < 24 or norm in seen:
                 continue  # 同一段文字在 SKILL/README 等文档里重复出现时只留第一份
@@ -746,7 +771,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
             rows.append((ch["path"], ch["start"], ch["end"], ch["kind"],
                          ch["heading"], ch["text"], json.dumps(doc_meta, ensure_ascii=False), source_hash))
     for rel, text in data_summaries:  # 00-data 摘要按 data 类型入库，便于精确查数值
-        for ch in _section_chunks(text, rel, "data"):
+        for ch in _section_chunks(text, rel, "data", chunker_version=chunker_version):
             norm = re.sub(r"\s+", "", ch["text"])
             if len(norm) < 24 or norm in seen:
                 continue
@@ -793,7 +818,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
         revision = "unknown"
         dirty = True
     conn.executemany("INSERT INTO index_meta(key,value) VALUES (?,?)", [
-        ("schema_version", "2"), ("chunker_version", "kb-chunker-v4"),
+        ("schema_version", "2"), ("chunker_version", chunker_version),
         ("embedding_model", EMB_MODEL), ("embedding_dimensions", str(len(vecs[0]))),
         ("corpus_manifest_sha256", corpus_manifest), ("source_revision", revision),
         ("source_worktree_dirty", "1" if dirty else "0"),

@@ -65,7 +65,7 @@ class CorpusVersions(unittest.TestCase):
             ])
             self.pin = knowledge_corpus.CorpusPin(self.version, 1, snapshot, retrieval,
                 (("embedding_model", kb.EMB_MODEL), ("embedding_dimensions", "2"),
-                 ("chunker_version", "kb-chunker-v3")))
+                 ("chunker_version", "kb-chunker-v4")))
             stack.enter_context(patch.dict(knowledge_corpus.PINS, {self.version: self.pin}))
             stack.enter_context(patch.object(build_release, "ROOT", str(self.root)))
             stack.enter_context(patch.multiple(

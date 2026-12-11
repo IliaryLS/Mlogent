@@ -43,7 +43,31 @@ def _validate_fts_index(path: Path) -> None:
             raise ValueError(f"FTS5 integrity_check failed: {exc}") from exc
 
 
-def validate(path: Path, *, require_runtime_schema: bool = True) -> dict:
+def _expected_chunker_version(corpus_version: str | None) -> str:
+    """Return the chunker pinned for a reviewed corpus generation."""
+    if corpus_version is None:
+        # Older runtime indexes predate corpus_version metadata and used v3.
+        return "kb-chunker-v3"
+    tools = str(Path(__file__).resolve().parents[2] / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import knowledge_corpus
+
+    pin = knowledge_corpus.select(corpus_version)
+    settings = dict(pin.index_settings)
+    if pin.version == knowledge_corpus.LEGACY_VERSION:
+        # B2 freezes corpus inputs; the reviewed #25 runtime re-review uses v4.
+        return "kb-chunker-v4"
+    try:
+        return settings["chunker_version"]
+    except KeyError as exc:
+        raise ValueError(
+            f"reviewed corpus {corpus_version!r} has no pinned chunker_version"
+        ) from exc
+
+
+def validate(path: Path, *, require_runtime_schema: bool = True,
+             expected_corpus_version: str | None = None) -> dict:
     if not path.is_file():
         raise ValueError(f"database does not exist: {path}")
     with closing(_connect(path, readonly=True)) as cx:
@@ -70,8 +94,14 @@ def validate(path: Path, *, require_runtime_schema: bool = True) -> dict:
                         "source_worktree_dirty", "data_record_text_version"):
                 if not meta.get(key):
                     raise ValueError(f"index provenance is missing {key}")
-            if meta["chunker_version"] != "kb-chunker-v3":
-                raise ValueError("staged database chunker_version must be 'kb-chunker-v3'")
+            corpus_version = expected_corpus_version or meta.get("corpus_version")
+            expected_chunker = _expected_chunker_version(corpus_version)
+            if meta["chunker_version"] != expected_chunker:
+                corpus = corpus_version or "legacy"
+                raise ValueError(
+                    f"staged database chunker_version must be '{expected_chunker}' "
+                    f"for corpus '{corpus}'"
+                )
             if meta["data_record_text_version"] != "record-content-v2":
                 raise ValueError(
                     "staged database data_record_text_version must be 'record-content-v2'"
@@ -131,7 +161,7 @@ def publish(src: Path, dst: Path, *, corpus_version: str | None = None) -> dict:
         if src.resolve() == dst.resolve() or not src.is_file():
             raise ValueError("source must be an existing staging database distinct from active")
         _backup(src.resolve(), prepared)
-        staged = validate(prepared)
+        staged = validate(prepared, expected_corpus_version=version)
         pin.validate_index(staged["provenance"], revision)
         if kb.validate_corpus_source(pin) != revision:
             raise ValueError("source generation changed during publication preparation")
