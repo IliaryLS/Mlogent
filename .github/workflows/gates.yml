@@ -1,6 +1,6 @@
 name: gates
 
-# Linux 静态门禁。Windows 对应检查由 ci.yml 的仓库门禁和完整性步骤负责。
+# Linux static gates. Corresponding Windows checks are handled by the repository-gate and integrity steps in ci.yml.
 on:
   push:
     branches: [main]

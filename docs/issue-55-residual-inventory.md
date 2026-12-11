@@ -131,3 +131,12 @@ Batch 15 normally merged current main b812b21 before migrating two retained Worl
 The World document retains its historical references in CHANGELOG, the v1.3.0 release record, and the pinned tools/README input. Those old-path references continue to resolve through the compatibility pointer; none was redirected to translated bytes. The database design retains its existing Chinese audit-report filename and the Chinese Mermaid node labels in its byte-identical code fence.
 
 Following the 245 Stage A TRANSLATE entries through the registry, 220 remain at baseline paths and 25 resolve to English destinations. The same lexical fence scan finds 222 Han-bearing files, 6,364 Han lines outside fences, 489 inside fences, and 120,850 Han characters. Compatibility pointers are excluded by following migrated registry entries to their English destinations. These are raw inventory diagnostics, not a completion percentage. No KB article, runtime corpus input, Retrieval Input Pin, frozen B2 input, v1 evaluation, active index, or production infrastructure changed. The Knowledge Schema baseline remains 0 errors and 333 warnings, with no warning suppression. See [Batch 15](issue-55-batch-15.md) for scope and validation evidence.
+
+
+## Post-Batch 16 reconciliation
+
+Batch 16 translated comments and human-readable CI labels in .env.example, .gitignore, .github/workflows/ci.yml, and .github/workflows/gates.yml. Environment-variable names and values, ignore patterns, workflow behavior, and all protected path literals remain unchanged. The path registry remains at 28 IDs (25 migrated, 3 ownership holds); KB paths remain 12 of 15.
+
+The branch integrates current main 7da06ea6f02d68d74ed48b8a4d065c6519da33c3. Its six-file update was limited to the repository manifest and OAuth/Ops implementation and tests. The current #25 and #47 changed-file lists do not overlap these four Batch 16 files. No corpus or retrieval pin changed; canonical-en-v1 remains 130 files with corpus SHA-256 8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2 and retrieval-input SHA-256 2a9f2e4b7a925baa2abff2550fa212860b55a18f54c81d880ab33a153b61eef5. Frozen b2-v1 remains unchanged.
+
+Following all 245 Stage A TRANSLATE entries through the registry leaves 220 at baseline paths and 25 at English destinations. The scan found 6,309 Han lines outside fences, 489 inside fences, and 120,122 Han characters across all 245 resolved files, with zero missing paths. These raw diagnostics are not a completion percentage. See [Batch 16](issue-55-batch-16.md) for scope and validation.

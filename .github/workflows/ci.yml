@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 env:
-  # Windows runner 的默认编码是 cp1252：工具打印中文（如签名作者）会 UnicodeEncodeError，
-  # 强制 UTF-8 后与本地一致。
+  # Windows runners default to cp1252: tools that print Chinese text (such as a signature author) may raise UnicodeEncodeError;
+  # Force UTF-8 to match local behavior.
   PYTHONUTF8: "1"
   PYTHONIOENCODING: utf-8
 
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   tests:
-    name: 测试（windows）
+    name: Tests (Windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,13 +33,13 @@ jobs:
         with:
           node-version: '20'
 
-      - name: 仓库门禁
+      - name: Repository gates
         run: python tools/run_repository_gate_ci.py
 
-      - name: 完整性清单
+      - name: Integrity manifest
         run: python tools/check_manifest.py
 
-      - name: 知识库结构
+      - name: Knowledge structure
         run: python knowledge/tools/check_kb.py --root knowledge --all
 
       - name: Offline data README writer regression
@@ -69,5 +69,5 @@ jobs:
       - name: Sparse cross-language retrieval regression
         run: python tests/kbruntime/test_sparse_cross_language_recall.py
 
-      - name: DSH 技能文档同步
+      - name: DSH skill documentation sync
         run: python dsh-preset-mlog/sync_blueprint_docs.py --check
