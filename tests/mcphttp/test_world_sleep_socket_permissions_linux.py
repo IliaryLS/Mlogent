@@ -126,6 +126,16 @@ class LinuxWorldControlSocketPermissions(unittest.IsolatedAsyncioTestCase):
         self.trusted_root = Path(self.temporary.name)
         # The trusted parent is searchable but not writable by the socket group.
         os.chmod(self.trusted_root, 0o711)
+        # GitHub's workspace parent is not guaranteed to be searchable by the
+        # unprivileged service account. Stage only the import modules beneath
+        # this root-owned, readable test directory so the test exercises socket
+        # permissions rather than checkout-path access.
+        self.module_dir = self.trusted_root / 'python'
+        self.module_dir.mkdir(mode=0o755)
+        for name in ('world_sleep.py', 'world_client.py', 'world_sleep_protocol.py', 'world_ops_bridge.py'):
+            staged_module = self.module_dir / name
+            shutil.copyfile(TOOLS / name, staged_module)
+            os.chmod(staged_module, 0o644)
         self.directory = self.trusted_root / 'world-runtime'
         self.directory.mkdir(mode=0o700)
         os.chown(self.directory, self.server_account.pw_uid, self.group_gid)
@@ -155,7 +165,7 @@ class LinuxWorldControlSocketPermissions(unittest.IsolatedAsyncioTestCase):
         if configured_group:
             env['MLOG_WORLD_CONTROL_GROUP'] = configured_group
         process = await asyncio.create_subprocess_exec(
-            sys.executable, '-c', SERVER_CODE, str(self.path), str(TOOLS),
+            sys.executable, '-c', SERVER_CODE, str(self.path), str(self.module_dir),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -237,7 +247,7 @@ class LinuxWorldControlSocketPermissions(unittest.IsolatedAsyncioTestCase):
         # The owner can bind in its own directory, but cannot chown the socket
         # to a group it does not belong to. start_control_server must fail closed.
         process = await asyncio.create_subprocess_exec(
-            sys.executable, '-c', SERVER_CODE, str(self.path), str(TOOLS),
+            sys.executable, '-c', SERVER_CODE, str(self.path), str(self.module_dir),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
