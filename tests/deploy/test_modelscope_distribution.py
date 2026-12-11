@@ -22,52 +22,67 @@ class ModelScopeDistributionMaterialsTest(unittest.TestCase):
 
     def test_bilingual_metadata_has_existing_project_assets_and_endpoint(self):
         service = self.service
-        self.assertEqual(service["schema"], "mlogent-modelscope-draft/v1")
-        self.assertEqual(service["platform_field_mapping"], "unverified")
-        self.assertIn("en", service["display_name"])
-        self.assertIn("zh-CN", service["display_name"])
-        self.assertEqual(service["category_candidate"], {
-            "en": "Developer Tools", "zh-CN": "开发者工具",
-        })
-        self.assertTrue({"Mindustry", "MCP", "Logic", "Blueprints", "Knowledge Base"}
-                        .issubset(set(service["tags_candidate"])))
-        self.assertEqual(service["license"]["spdx_id"], "MIT")
-        self.assertTrue((ROOT / service["license"]["file"]).is_file())
-        self.assertIn("en", service["description"])
-        self.assertIn("zh-CN", service["description"])
-        capabilities = service["tool_capabilities"]
-        self.assertEqual([item["name"] for item in capabilities],
-                         service["reader_tool_catalog_snapshot"])
-        for item in capabilities:
-            self.assertIn("en", item["summary"])
-            self.assertIn("zh-CN", item["summary"])
-        self.assertEqual(service["repository"], "https://github.com/IliaryLS/Mlogent")
-        self.assertEqual(service["homepage"], "https://mcp.iliary.life/")
-        self.assertIn("/docs/assets/mlogent-icon.png", service["icon"])
-        self.assertEqual(service["remote_candidate"]["endpoint"],
-                         "https://mcp.iliary.life/mcp")
+        self.assertEqual(service["schema_status"],
+                         "candidate_pending_platform_form_verification")
+        repository = service["repository"]
+        self.assertEqual(repository["full_name"], "IliaryLS/Mlogent")
+        self.assertEqual(repository["url"], "https://github.com/IliaryLS/Mlogent")
+        self.assertEqual(repository["license"], "MIT")
+        listing = service["listing"]
+        self.assertEqual(listing["name_en"], "Mlogent")
+        self.assertTrue(listing["name_zh"])
+        self.assertTrue(listing["summary_en"])
+        self.assertTrue(listing["summary_zh"])
+        self.assertTrue({"mindustry", "mlog", "mindcode", "knowledge-base"}
+                        .issubset(set(listing["tags"])))
+        self.assertEqual(listing["visibility"], "public_after_maintainer_approval")
+        self.assertEqual(listing["hosting_type"], "remote_streamable_http")
+        transport = service["transport"]
+        self.assertEqual(transport["protocol"], "mcp")
+        self.assertEqual(transport["mode"], "streamable-http")
+        self.assertEqual(transport["endpoint"], "https://mcp.iliary.life/mcp")
+        tools_surface = service["tools_surface"]
+        self.assertEqual(tools_surface["surface_version"], "v2_consolidated")
+        self.assertEqual(tools_surface["total_public_tools"], 8)
+        self.assertEqual(len(tools_surface["tools"]), 8)
+        self.assertEqual(tools_surface["default_reader_visible_tools"],
+                         ["mlog_kb", "mlog_analyze"])
+        self.assertTrue((ROOT / "LICENSE").is_file())
 
-    def test_remote_material_never_embeds_a_static_token(self):
+    def test_remote_material_uses_oauth_without_embedded_credentials(self):
         service = self.service
-        remote = service["remote_candidate"]
-        self.assertFalse(remote["static_bearer_token"])
-        self.assertFalse(remote["platform_support_verified"])
-        self.assertEqual(remote["client_registration"], "dynamic")
-        self.assertEqual(remote["pkce_method"], "S256")
+        auth = service["auth"]
+        self.assertEqual(auth["type"], "oauth2.1")
+        self.assertEqual(auth["grant_types"], ["authorization_code", "refresh_token"])
+        self.assertTrue(auth["pkce_required"])
+        self.assertEqual(auth["pkce_methods"], ["S256"])
+        self.assertTrue(auth["dynamic_client_registration"])
+        self.assertTrue(auth["token_revocation_rfc7009"])
+        self.assertTrue(auth["refresh_token_rotation"])
+        self.assertEqual(auth["default_public_profile"], "reader")
+        self.assertFalse(auth["default_repo_code_enabled"])
         self.assertEqual(self.connection, {"mcpServers": {"mlogent": {
-            "type": "http", "url": remote["endpoint"],
+            "type": "http", "url": service["transport"]["endpoint"],
         }}})
-        self.assertEqual(service["hosted"]["status"], "BLOCKED")
+
+        def object_keys(value):
+            if isinstance(value, dict):
+                return set(value).union(*(object_keys(item) for item in value.values()))
+            if isinstance(value, list):
+                return set().union(*(object_keys(item) for item in value))
+            return set()
+
+        credential_fields = {"static_bearer_token", "access_token", "refresh_token"}
+        self.assertTrue(credential_fields.isdisjoint(object_keys(service)))
+        self.assertTrue(credential_fields.isdisjoint(object_keys(self.connection)))
 
     def test_remote_oauth_metadata_matches_the_existing_issuer(self):
         server = oauth.as_metadata()
         resource = oauth.resource_metadata()
-        remote = self.service["remote_candidate"]
-        self.assertEqual(remote["oauth_issuer"], server["issuer"])
-        self.assertEqual(remote["oauth_issuer"], resource["resource"])
-        self.assertEqual(remote["oauth_authorization_server_metadata"],
+        discovery = self.service["transport"]["discovery"]
+        self.assertEqual(discovery["oauth_authorization_server"],
                          server["issuer"] + "/.well-known/oauth-authorization-server")
-        self.assertEqual(remote["oauth_resource_metadata"],
+        self.assertEqual(discovery["oauth_protected_resource"],
                          resource["resource"] + "/.well-known/oauth-protected-resource")
         self.assertIn("S256", server["code_challenge_methods_supported"])
         self.assertIn("none", server["token_endpoint_auth_methods_supported"])
@@ -78,7 +93,15 @@ class ModelScopeDistributionMaterialsTest(unittest.TestCase):
             profile="reader", principal="distribution-materials-test",
         )
         actual = [tool["name"] for tool in reply["result"]["tools"]]
-        self.assertEqual(actual, self.service["reader_tool_catalog_snapshot"])
+        self.assertEqual(actual, self.service["tools_surface"]["default_reader_visible_tools"])
+        analyze = next(tool for tool in reply["result"]["tools"]
+                       if tool["name"] == "mlog_analyze")
+        analyze_modes = analyze["inputSchema"]["properties"]["mode"]["enum"]
+        analyze_metadata = next(tool for tool in self.service["tools_surface"]["tools"]
+                                if tool["name"] == "mlog_analyze")
+        self.assertEqual(analyze_modes, ["check", "ir", "values", "doctor"])
+        self.assertEqual(analyze_metadata["min_profile"], "reader")
+        self.assertEqual(analyze_metadata["sub_actions"], analyze_modes)
 
         _, denied = mcp_http.dispatch(
             {"jsonrpc": "2.0", "id": 2, "method": "tools/call",

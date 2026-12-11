@@ -108,7 +108,8 @@ def _identity(user):
         raise ValueError("Configured Google profile is invalid")
     if not ACL.profile_exists(profile):
         raise ValueError("Configured Google profile is unavailable")
-    return {"name": "google:" + str(subject), "profile": profile}
+    return {"name": "google:" + str(subject), "profile": profile,
+            "issuer": "https://accounts.google.com", "subject": subject}
 
 
 def login_markup(fields):

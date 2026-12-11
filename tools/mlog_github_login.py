@@ -102,7 +102,8 @@ def _identity(user):
         raise ValueError("Configured GitHub profile is invalid")
     if not ACL.profile_exists(profile):
         raise ValueError("Configured GitHub profile is unavailable")
-    return {"name": "github:" + str(subject), "profile": profile}
+    return {"name": "github:" + str(subject), "profile": profile,
+            "issuer": "https://github.com", "subject": str(subject)}
 
 
 def login_markup(fields):

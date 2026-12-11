@@ -20,6 +20,10 @@ def check(args, *, programs, stash):
         counts = {s: sum(1 for f in fs if f.sev == s)
                   for s in ("ERR", "SUSPECT", "WARN", "INFO")}
         rec = {"program": label, "counts": counts}
+        if any(f.code == "numeric-jump" for f in fs):
+            rec["next_steps"] = [
+                "Before inserting or deleting statements, use mlog_schem(mode='decode', mlog=<raw processor code>) to symbolize static jumps, or pass path for a workspace .mlog file. Inspect conversion and @counter/address-sensitivity diagnostics, including safe_to_recompile; do not assume address-sensitive code can be safely rewritten."
+            ]
         if level != "summary":
             findings = [{"sev": f.sev, "line": f.line, "code": f.code, "msg": f.msg}
                         for f in fs]

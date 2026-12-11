@@ -13,9 +13,16 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import threading
 import time
 import uuid
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from mlogent.mcp.router import normalize_tool_call  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -150,9 +157,6 @@ class ResourceScheduler:
     def _connect(self):
         cx = sqlite3.connect(str(self.path), timeout=5.0, isolation_level=None)
         cx.execute("PRAGMA busy_timeout=5000")
-        # Lease rows are recoverable coordination state, not user data. WAL
-        # NORMAL keeps SQLite crash consistency while avoiding a full fsync
-        # for every enqueue/heartbeat/release transaction.
         cx.execute("PRAGMA synchronous=NORMAL")
         return cx
 
@@ -220,8 +224,6 @@ class ResourceScheduler:
             last_granted = {(principal): granted for principal, granted in cx.execute(
                 "SELECT principal,last_granted FROM resource_principals WHERE resource_type=? AND resource_id=?",
                 scope).fetchall()}
-            # Choose each principal's oldest request first, then grant to the
-            # principal with the fewest active leases (round-robin under load).
             heads = {}
             for row in rows:
                 rid, principal, operation, priority, created = row
@@ -392,7 +394,7 @@ def static_capacity():
 STATIC_TOOLS = frozenset({
     "mlog_doctor", "mlog_check", "mlog_ir", "mlog_values", "mlog_extract",
     "marker_from_svg", "mindcode_compile", "mlog_fidelity", "mlog_gen", "mlog_inject",
-    "mlog_kb",
+    "mlog_kb", "mlog_analyze", "mlog_code", "mlog_schem",
 })
 SIMULATION_TOOLS = frozenset({
     "mlog_sim", "mlog_trace", "mlog_explore", "scenario_run",
@@ -413,6 +415,10 @@ def requests_for_tool(name: str, arguments: dict, *, task_id: str, principal: st
         resource_id=str(rid), operation=op, priority=0, timeout=timeout,
         cancellation_token=cancellation, capacity=cap, queue_limit=queue)
 
+    call = normalize_tool_call(name, arguments if isinstance(arguments, dict) else {})
+    norm_args = call.arguments
+    canonical = call.canonical_tool
+
     def artifact(value, operation):
         path = Path(str(value)).expanduser()
         if not path.is_absolute():
@@ -421,32 +427,59 @@ def requests_for_tool(name: str, arguments: dict, *, task_id: str, principal: st
                        cap=4 if operation == "read" else 1,
                        queue=32, timeout=30)
 
+    # mlog_diff always runs the offline executor and the live game world, even
+    # when called through the legacy V1 alias. Hold both resource domains for
+    # the whole comparison so it cannot race another simulation or world write.
+    if canonical == "mlog_analyze" and call.sub_action == "diff":
+        resources = [
+            request("simulation_pool", "host", "exclusive", cap=1, queue=8, timeout=90),
+            request("world", root_id, "write", cap=1, queue=16),
+        ]
+        if isinstance(norm_args.get("path"), str) and norm_args["path"].strip():
+            resources.append(artifact(norm_args["path"], "read"))
+        return resources
+
+    if canonical == "mlog_world_read":
+        return [request("world", root_id, "read", cap=4, queue=16)]
+    if canonical == "mlog_world_write":
+        return [request("world", root_id, "write", cap=1, queue=16)]
+
     if name in world_tools or (name in {"mlog_diff", "mlog_explore", "scenario_run"}
-                               and arguments.get("via") == "world"):
+                               and norm_args.get("via") == "world"):
         read = name in world_reads
         return [request("world", root_id, "read" if read else "write",
                         cap=4 if read else 1, queue=16)]
-    if name in SIMULATION_TOOLS or (name == "mlog_validate" and arguments.get("ticks")):
+
+    if canonical == "mlog_kb" and call.sub_action == "artifact":
+        return [request("artifact", norm_args.get("ref") or "unknown", "read", cap=4, queue=32, timeout=10)]
+
+    is_validate_only = (
+        (name == "mlog_validate" and not norm_args.get("ticks"))
+        or (canonical == "mlog_sim" and call.sub_action == "validate" and not norm_args.get("ticks"))
+    )
+    if (name in SIMULATION_TOOLS or canonical == "mlog_sim") and not is_validate_only:
+        if norm_args.get("via") == "world":
+            return [request("world", root_id, "write", cap=1, queue=16)]
         resources = [request("simulation_pool", "host", "exclusive", cap=1, queue=8, timeout=90)]
-        if name == "mlog_sim":
+        if canonical == "mlog_sim":
             for key in ("path", "save", "scene"):
-                if isinstance(arguments.get(key), str) and arguments[key].strip():
-                    resources.append(artifact(arguments[key], "read"))
-            if isinstance(arguments.get("project"), str) and arguments["project"].strip():
-                resources.append(artifact(arguments["project"], "write"))
+                if isinstance(norm_args.get(key), str) and norm_args[key].strip():
+                    resources.append(artifact(norm_args[key], "read"))
+            if isinstance(norm_args.get("project"), str) and norm_args["project"].strip():
+                resources.append(artifact(norm_args["project"], "write"))
         return resources
-    if name in STATIC_TOOLS or (name == "mlog_validate" and not arguments.get("ticks")):
+
+    if name in STATIC_TOOLS or canonical in ("mlog_kb", "mlog_analyze", "mlog_code", "mlog_schem") or is_validate_only:
         resources = [request("static_pool", "host", "read", cap=static_capacity(), queue=32)]
         for key in ("path", "mnd_path"):
-            if isinstance(arguments.get(key), str) and arguments[key].strip():
-                resources.append(artifact(arguments[key], "read"))
-        if name == "mlog_gen" and isinstance(arguments.get("source"), str) and arguments["source"].strip():
-            resources.append(artifact(arguments["source"], "read"))
-        if name in ("mlog_gen", "mindcode_compile") and isinstance(arguments.get("out"), str) and arguments["out"].strip():
-            resources.append(artifact(arguments["out"], "write"))
+            if isinstance(norm_args.get(key), str) and norm_args[key].strip():
+                resources.append(artifact(norm_args[key], "read"))
+        if canonical == "mlog_code" and call.sub_action == "generate" and isinstance(norm_args.get("source"), str) and norm_args["source"].strip():
+            resources.append(artifact(norm_args["source"], "read"))
+        if canonical == "mlog_code" and call.sub_action in ("generate", "compile") and isinstance(norm_args.get("out"), str) and norm_args["out"].strip():
+            resources.append(artifact(norm_args["out"], "write"))
         return resources
-    if name == "mlog_fetch":
-        return [request("artifact", arguments.get("ref") or "unknown", "read", cap=4, queue=32, timeout=10)]
+
     if name == "world_dashboard":
         return [request("world", root_id, "read", cap=4, queue=16)]
     if name in ("mlog_signature_request", "mlog_signature_submit"):
@@ -455,8 +488,6 @@ def requests_for_tool(name: str, arguments: dict, *, task_id: str, principal: st
             resources.append(request("static_pool", "host", "read",
                                      cap=static_capacity(), queue=32))
         return resources
-    if name == "mlog_task":
-        # taskstate guards each write itself so the lease does not span the
-        # complete MCP handler or nest on the same resource.
+    if name == "mlog_task" or (canonical == "mlog_ops" and call.sub_action == "task"):
         return []
     return [request("legacy", "host", "exclusive", cap=1, queue=32)]

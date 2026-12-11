@@ -11,7 +11,8 @@ Group=mlog
 WorkingDirectory=/opt/mlogent
 # The token lives outside the unit file: `install -m 600 -o mlog` it once.
 EnvironmentFile=/etc/mlogent/mcp.env
-ExecStart=/usr/bin/python3 /opt/mlogent/tools/mlog_mcp_http.py \
+Environment=MLOG_OPS_SERVICE_INSTANCE=disabled
+ExecStart=/usr/bin/python3 /opt/mlogent/tools/mlog_mcp_http_profiles.py \
           --bind 127.0.0.1 --port 8765 --token ${MLOG_MCP_TOKEN}
 Restart=always
 RestartSec=2

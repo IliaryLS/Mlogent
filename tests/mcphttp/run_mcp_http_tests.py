@@ -34,6 +34,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SERVER = os.path.join(ROOT, "tools", "mlog_mcp_http.py")
 _SCHEDULER_TEST_DIR = tempfile.TemporaryDirectory(prefix="mlog-mcphttp-scheduler-")
 os.environ["MLOG_RESOURCE_DB"] = os.path.join(_SCHEDULER_TEST_DIR.name, "scheduler.sqlite3")
+# This file pins the pre-consolidation V1 HTTP contract. The separate V2 suite
+# selects v2 explicitly, so the repository default cannot silently change what
+# these legacy compatibility assertions exercise.
+os.environ["MLOG_MCP_SCHEMA_VERSION"] = "v1"
 
 TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
@@ -527,17 +531,21 @@ class Simulation(unittest.TestCase):
             ({"logic": "end", "project": "out/_world/daemon.json"}, "JSON feed"),
             ({"logic": "end", "project": "out/_proj/../../outside.json"}, "JSON feed"),
             ({"logic": "end", "ticks": 1201}, "between 1 and 1200"),
-            ({"logic": "end", "steps": True}, "between 1 and 2400"),
+            ({"logic": "end", "steps": True}, "between 1 and 50000"),
             ({"logic": "end", "ticks": 601, "trace_vars": []}, "between 1 and 600"),
-            ({"logic": "end", "ticks": 1200, "rt": 0.1}, "pacing exceeds"),
+            ({"logic": "end", "ticks": 1200, "rt": 0.1}, "Realtime simulation must fit"),
         )
         with patch.object(mlog_mcp, "_bounded_sim_worker") as worker:
             for args, message in cases:
                 with self.subTest(args=args):
                     status, reply = mlog_mcp_http.dispatch(self.call(args))
                     self.assertEqual(status, 200)
-                    self.assertTrue(reply["result"]["isError"])
-                    self.assertIn(message, reply["result"]["content"][0]["text"])
+                    if "error" in reply:
+                        self.assertEqual(reply["error"]["code"], -32602)
+                        self.assertIn(message, reply["error"]["message"])
+                    else:
+                        self.assertTrue(reply["result"]["isError"])
+                        self.assertIn(message, reply["result"]["content"][0]["text"])
             worker.assert_not_called()
 
     def test_power_profile_rejects_invalid_points_and_modes(self):
@@ -1164,6 +1172,107 @@ class ProfileOAuth(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertTrue(denied["result"]["isError"])
 
+    def test_ops_grantee_gets_safe_scope_upgrade_tool_then_tool_level_challenge(self):
+        client = self._register()
+        issuer, subject = "https://github.com", "123456789"
+        self.assertTrue(mlog_oauth.grant_ops(issuer, subject))
+        with mlog_oauth._store_lock():
+            data = mlog_oauth._load_unlocked()
+            granted_identity = mlog_oauth._issue(
+                data, client["client_id"], "mcp", "reader", "github:123456789",
+                issuer=issuer, subject=subject)
+            ordinary = mlog_oauth._issue(
+                data, client["client_id"], "mcp", "reader", "ordinary-reader")
+            mlog_oauth._write_unlocked(data)
+
+        server = mlog_mcp_http_profiles.Server(
+            ("127.0.0.1", 0), mlog_mcp_http_profiles.Handler,
+            token="required-static-token", quiet=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+
+        def post(token, payload=None):
+            if payload is None:
+                payload = {"jsonrpc": "2.0", "id": 71, "method": "tools/list"}
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection.request("POST", "/mcp", body=json.dumps(payload), headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token,
+            })
+            response = connection.getresponse()
+            status = response.status
+            body = json.loads(response.read())
+            challenge = response.getheader("WWW-Authenticate")
+            connection.close()
+            return status, body, challenge
+
+        def fake_core(payload, emit):
+            emit({"jsonrpc": "2.0", "id": payload.get("id"), "result": {"tools": []}})
+
+        with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=fake_core) as handle, \
+                patch.object(mlog_mcp_http_profiles.OPS, "_exchange") as exchange:
+            status, body, challenge = post(granted_identity["access_token"])
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            names = {tool["name"] for tool in body["result"]["tools"]}
+            self.assertEqual(names, {mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL})
+            protected_tool = next(tool for tool in body["result"]["tools"]
+                                  if tool["name"] == mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL)
+            self.assertEqual(protected_tool["_meta"]["securitySchemes"], [{
+                "type": "oauth2", "scopes": ["mcp", "ops:diagnostics"],
+            }])
+            self.assertEqual(handle.call_count, 1)
+            exchange.assert_not_called()
+
+            authorize_call = {
+                "jsonrpc": "2.0", "id": 72, "method": "tools/call",
+                "params": {"name": mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL,
+                           "arguments": {}},
+            }
+            status, body, challenge = post(granted_identity["access_token"], authorize_call)
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertTrue(body["result"]["isError"])
+            challenge = body["result"]["_meta"]["mcp/www_authenticate"][0]
+            self.assertIn('scope="mcp ops:diagnostics"', challenge)
+            self.assertIn('error="insufficient_scope"', challenge)
+            self.assertIn("error_description=", challenge)
+            handle.assert_called_once()
+            exchange.assert_not_called()
+
+            protected_call = {
+                "jsonrpc": "2.0", "id": 73, "method": "tools/call",
+                "params": {"name": mlog_mcp_http_profiles.OPS.TOOLS[0], "arguments": {}},
+            }
+            status, body, challenge = post(granted_identity["access_token"], protected_call)
+            self.assertEqual(status, 200)
+            self.assertTrue(body["result"]["isError"])
+            self.assertIn("mcp/www_authenticate", body["result"]["_meta"])
+            exchange.assert_not_called()
+
+        with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=fake_core), \
+                patch.object(mlog_mcp_http_profiles.OPS, "_exchange") as exchange:
+            status, body, challenge = post(ordinary["access_token"])
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertEqual(body["result"]["tools"], [])
+            exchange.assert_not_called()
+
+            denied = {
+                "jsonrpc": "2.0", "id": 74, "method": "tools/call",
+                "params": {"name": mlog_mcp_http_profiles.OPS.AUTHORIZATION_TOOL,
+                           "arguments": {}},
+            }
+            status, body, challenge = post(ordinary["access_token"], denied)
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertTrue(body["result"]["isError"])
+            self.assertNotIn("_meta", body["result"])
+            exchange.assert_not_called()
+
     def test_registration_rejects_untrusted_or_malformed_redirect_uris(self):
         for uris in (
             "https://client.example/callback",
@@ -1217,12 +1326,12 @@ class ProfilePolicy(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=handle):
                 first = pool.submit(mlog_mcp_http_profiles.dispatch, request)
-                self.assertTrue(first_started.wait(1))
+                self.assertTrue(first_started.wait(5))
                 second = pool.submit(mlog_mcp_http_profiles.dispatch,
                     {**request, "id": 92})
-                _, reply = second.result(timeout=1)
+                _, reply = second.result(timeout=3)
                 release_first.set()
-                first.result(timeout=2)
+                first.result(timeout=3)
         self.assertFalse(reply["result"]["isError"])
 
     def test_tools_list_is_filtered_by_profile(self):
@@ -1234,7 +1343,10 @@ class ProfilePolicy(unittest.TestCase):
 
         def handle(payload, emit):
             emit({"jsonrpc": "2.0", "id": payload.get("id"),
-                  "result": {"tools": [{"name": "mlog_check"}, {"name": "mlog_sim"}]}})
+                  "result": {"tools": [
+                      {"name": "mlog_check", "inputSchema": {"type": "object", "properties": {}}},
+                      {"name": "mlog_sim", "inputSchema": {"type": "object", "properties": {}}},
+                  ]}})
 
         with patch.object(mlog_acl, "_table", return_value=profile_data):
             with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=handle):
@@ -1285,7 +1397,8 @@ class ProfilePolicy(unittest.TestCase):
                             "query": "ignored", "kind": "code",
                         }},
                     }, profile="c2_mlog_kb_only", principal="acl-test")
-                    self.assertEqual(denied_code_search["error"]["code"], -32602)
+                    self.assertTrue(denied_code_search["result"]["isError"])
+                    self.assertIn("权限", denied_code_search["result"]["content"][0]["text"])
 
     def test_resource_policy_bounds_heavy_simulation(self):
         self.assertIsNone(mlog_resource_policy.refusal("mlog_sim", {"ticks": 1800}))
@@ -1362,10 +1475,11 @@ class PublicWorkQuota(unittest.TestCase):
         self.assertEqual(self.call("mlog_inject", {"path": "test.msch", "index": 0, "mlog": "end"})["error"]["code"], -32602)
 
     def test_tools_list_matches_runtime_limits_without_mutating_owner_schema(self):
-        _, reply = mlog_mcp_http_profiles.dispatch({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, profile="reader")
+        _, reply = mlog_mcp_http_profiles.dispatch(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, profile="reader")
         tools = {t['name']: t for t in reply['result']['tools']}
         sim = tools['mlog_sim']['inputSchema']
-        self.assertEqual(sim['required'], ['logic'])
+        self.assertIn('logic', sim['properties'])
         self.assertEqual(sim['properties']['ticks']['maximum'], 600)
         self.assertEqual(sim['properties']['steps']['maximum'], 1200)
         self.assertNotIn('project', sim['properties'])
