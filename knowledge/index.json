@@ -1,6 +1,6 @@
 {
  "version": "1",
- "generated": "2026-12-03T04:21:02+00:00",
+ "generated": "2026-12-12T04:03:29+08:00",
  "root": "knowledge",
  "read_order": [
   "index.json",
@@ -37,7 +37,7 @@
      "id": "EXEC.MEM.001",
      "path": "knowledge/01-execution/E03-变量与内存边界.md",
      "title": "Variables and memory boundaries: the four LVar states, memory cells, and the text buffer",
-     "tokens": 598,
+     "tokens": 609,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -46,7 +46,7 @@
      ],
      "status": "active",
      "domain": "exec",
-     "lines": 126
+     "lines": 127
     },
     {
      "id": "EXEC.MODEL.001",
@@ -1260,7 +1260,7 @@
      "id": "MLOG.UNIT.001",
      "path": "knowledge/06-mlog/M07-单位与逻辑控制.md",
      "title": "Units and logic control: ubind, the 21 ucontrol subcommands and the @unit lifecycle",
-     "tokens": 1147,
+     "tokens": 1124,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1269,7 +1269,7 @@
      ],
      "status": "active",
      "domain": "mlog",
-     "lines": 183
+     "lines": 185
     },
     {
      "id": "MLOG.VAR.001",
@@ -1372,7 +1372,7 @@
      "id": "PATTERN.COUNTER.001",
      "path": "knowledge/07-patterns/P08-counter-architectures.md",
      "title": "@counter advanced architectures and name tables: dispatch, shrink, building variable table",
-     "tokens": 1609,
+     "tokens": 1617,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1381,7 +1381,7 @@
      ],
      "status": "active",
      "domain": "pattern",
-     "lines": 210
+     "lines": 215
     },
     {
      "id": "PATTERN.DATA.001",
@@ -1447,7 +1447,7 @@
      "id": "PATTERN.TARGET.001",
      "path": "knowledge/07-patterns/P05-radar-targeting.md",
      "title": "Radar and targeting: filter/sort/order combinations and range checks",
-     "tokens": 532,
+     "tokens": 579,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -1456,7 +1456,7 @@
      ],
      "status": "active",
      "domain": "pattern",
-     "lines": 94
+     "lines": 100
     }
    ]
   },
@@ -2459,7 +2459,7 @@
    "probes": 42
   },
   "evidence_dirs": 2,
-  "tokens_total": 91746,
+  "tokens_total": 91789,
   "empty": false
  },
  "notes": [

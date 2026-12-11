@@ -160,6 +160,38 @@ def estimate_tokens(text: str) -> int:
     return max(1, int(round(han * 0.62 + words * 0.75)))
 
 
+def _counterexample_prose(text: str) -> str:
+    """Remove code and link destinations so examples must be supported by prose."""
+    tick = chr(96)
+    fence = re.escape(tick * 3)
+    text = re.sub(r"(?s)" + fence + r".*?" + fence, " ", text)
+    inline = re.escape(tick) + r"[^" + re.escape(tick) + r"]*" + re.escape(tick)
+    text = re.sub(inline, " ", text)
+    return re.sub(r"\[([^]]*)\]\([^)]+\)", r"\1", text)
+
+
+def _has_substantive_counterexample(measurements: str, misconceptions: str) -> bool:
+    """Accept substantial Chinese evidence or explicit, substantial English examples."""
+    raw = measurements + "\n" + misconceptions
+    prose = _counterexample_prose(raw)
+    if len(re.findall(r"[\u4e00-\u9fff]", prose)) >= 20:
+        return True
+
+    measured = _counterexample_prose(measurements)
+    english_words = re.findall(r"\b[A-Za-z][A-Za-z0-9’'-]*\b", measured)
+    explicit_counterexample = re.search(
+        r"\bcounter[\s-]?example\b|\b(?:false|does not|doesn['’]t|cannot|can['’]t|must not|never|instead)\b",
+        measured, re.I)
+    if len(english_words) >= 12 and explicit_counterexample:
+        return True
+
+    misconception_text = _counterexample_prose(misconceptions)
+    misconception_words = re.findall(
+        r"\b[A-Za-z][A-Za-z0-9’'-]*\b", misconception_text)
+    has_list_item = re.search(r"(?m)^\s*(?:[-*]|\d+[.)])\s+\S", misconception_text)
+    return len(misconception_words) >= 12 and has_list_item
+
+
 # ---------------------------------------------------------------- 报告容器
 class Report:
     """收集 error/warning 与统计。记录同时保留给 --json 输出。"""
@@ -547,7 +579,7 @@ def check_article(path: Path, root: Path, rep: Report, pending_refs: list, write
             rep.err(path, lineno, "E_LINK_DEAD", "相对链接不可达: " + tgt)
 
     # 相关 小节内的 ID 引用（第二遍统一校验）
-    sm = re.search(r"^##\s*相关\s*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)
+    sm = re.search(r"^##\s*(?:相关|Related|See also)\s*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)
     if sm:
         seg = sm.group(1)
         base = first_line + body[:sm.start()].count("\n")
@@ -556,9 +588,10 @@ def check_article(path: Path, root: Path, rep: Report, pending_refs: list, write
 
     # 反例存在性（骨架检查）
     ce = re.search(r"^##\s*(?:实测与反例|Measurements? and counter-?examples?|Tests? and counter-?examples?|Measured facts and counter-?examples?)\s*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)
-    mi = re.search(r"^##\s*常见误解\s*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)
-    ce_txt = (ce.group(1) if ce else "") + (mi.group(1) if mi else "")
-    if len(re.findall(r"[\u4e00-\u9fff]", ce_txt)) < 20:
+    mi = re.search(r"^##\s*(?:常见误解|Common misconceptions?|Misconceptions?)\s*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)
+    ce_txt = ce.group(1) if ce else ""
+    mi_txt = mi.group(1) if mi else ""
+    if not _has_substantive_counterexample(ce_txt, mi_txt):
         rep.warn(path, 1, "W_NO_COUNTEREXAMPLE", "实测与反例 / 常见误解 两节实质内容过少（契约要求每篇至少一个反例）")
 
     # 长度上限

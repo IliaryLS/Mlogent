@@ -46,6 +46,11 @@ def _rel(root: Path, p: Path) -> str:
         return p.as_posix()
 
 
+def _path_key(path: Path) -> str:
+    """Keep generated ordering identical across case-sensitive and case-folding filesystems."""
+    return path.as_posix()
+
+
 def _records_of(obj):
     if isinstance(obj, list):
         return obj
@@ -63,7 +68,7 @@ def scan_articles(root: Path):
         dd = root / dom
         if not dd.is_dir():
             continue
-        for p in sorted(dd.rglob("*.md")):
+        for p in sorted(dd.rglob("*.md"), key=_path_key):
             rel_parts = p.relative_to(root).parts
             if (not p.is_file() or p.name.lower() == "readme.md"
                     or any(part.startswith("_") or part == "__pycache__" for part in rel_parts)):
@@ -97,7 +102,7 @@ def scan_data(root: Path):
     dd = root / "00-data"
     if not dd.is_dir():
         return out
-    for p in sorted(dd.glob("*.json")):
+    for p in sorted(dd.glob("*.json"), key=_path_key):
         raw = p.name.startswith("rt_") or p.name.endswith("_raw.json")
         entry = {"path": "knowledge/00-data/" + p.name, "kind": "raw" if raw else "canonical",
                  "records": 0, "bytes": p.stat().st_size, "keys": []}
@@ -121,7 +126,7 @@ def scan_evidence(root: Path):
     ed = root / "08-evidence"
     if not ed.is_dir():
         return out
-    for p in sorted(ed.rglob("*")):
+    for p in sorted(ed.rglob("*"), key=_path_key):
         rel_parts = p.relative_to(ed).parts
         if (not p.is_file()
                 or any(part.startswith("_") or part == "__pycache__" for part in rel_parts)):
@@ -175,7 +180,7 @@ def build(root: Path) -> dict:
     ev_dirs = []
     ed = root / "08-evidence"
     if ed.is_dir():
-        for sub in sorted(x for x in ed.iterdir() if x.is_dir() and not x.name.startswith("_")):
+        for sub in sorted((x for x in ed.iterdir() if x.is_dir() and not x.name.startswith("_")), key=_path_key):
             files = [x for x in sub.rglob("*") if x.is_file() and not x.name.startswith("_")]
             ev_dirs.append({"path": "knowledge/08-evidence/" + sub.name + "/",
                             "kind": sub.name, "desc": EVIDENCE_KINDS.get(sub.name, sub.name),

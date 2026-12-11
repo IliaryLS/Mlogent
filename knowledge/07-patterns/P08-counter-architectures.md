@@ -7,16 +7,16 @@ ver: [v159.3_src, v160.7_rt]
 conf: S
 src:
   - "Mindustry-Source/core/src/mindustry/logic/LExecutor.java:41,119,143-156,604-609,910-921,1247-1263"
-  - "Mindustry-Source/core/src/mindustry/logic/GlobalVars.java:228-236"
+  - "Mindustry-Source/core/src/mindustry/logic/GlobalVars.java:162-167,228-235"
   - "Mindustry-Source/core/src/mindustry/logic/LAssembler.java:139-149"
   - "Mindustry-Source/core/src/mindustry/world/blocks/logic/LogicBlock.java:45,48,607-636,644-650"
-  - "Mindustry-Source/core/src/mindustry/entities/comp/UnitComp.java:316-328"
+  - "Mindustry-Source/core/src/mindustry/entities/comp/UnitComp.java:264-328"
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:6872-6881"
   - "Mindustry-Source/core/src/mindustry/ai/types/LogicAI.java:16"
 data: []
 depends: [PATTERN.MULTI.001, PATTERN.ARCH.001, PATTERN.PERF.001, EXEC.MEM.001]
 tags: [@counter, dispatch, fixed-stride-slot, building-variable, name-table, unit-multicontrol, architecture]
-tokens: 1609
+tokens: 1617
 ---
 
 ## One line
@@ -145,7 +145,7 @@ The fallback order of `read @this <name>`: look in program variables first, and 
 | live architecture capacity | 29 slots in 999 statements; 30 slots exceeds 1000 | [measured: generator statistics] |
 | memory-cell / memory-bank capacity | 64 / 512 slots | [src: Blocks.java:6875,6881] |
 | What one slot can hold | any object (v160 has the objectMemory array) or a number; out of range returns null | [measured: write @unit cell1 0 reads back a Unit] |
-| Unit type registry | @unitCount 56, 49 non-empty names | [measured: probe_names full-table scan] |
+| Logic unit-type lookup table (v159.3) | 56 entries, 49 non-empty names; exposed as `@unitCount` | [measured: probe_names full-table scan; src: GlobalVars.java:162-167] |
 | Row table empty / full row | 6 statements (3 tick) / 17 statements (8.5 tick) | [measured: itrace of both the 16-row and 51-row versions] |
 | 50 rows + 5 units full scan | static 6x50+11x5+3 = 358 statements ≈ 179 tick; measured median 173 tick = 2.88 s | [measured: out/r50.itrace 800 tick] |
 | 16 rows + 5 units | static 6x16+11x5+3 = 154 statements ≈ 77 tick; measured median 71 tick = 1.18 s | [measured: out/r16.itrace 300 tick] |
@@ -162,11 +162,13 @@ Where `6R + 11N <= 180` comes from: an empty row costs 6 statements and a full r
 - LExecutor.java:604-609 — the second argument of getlink is a 0-based index returning `exec.links[address]`; that is also the semantics of `read @this <number>`.
 - LExecutor.java:910-921 — all 6 arguments of DrawI are LVars: every name in `draw` is treated as a variable, which is why it is also a declaration statement.
 - LExecutor.java:1247-1263 — LookupI: `dest.setobj(logicVars.lookupContent(type, from.numi()))`.
-- GlobalVars.java:228-236 — `lookupContent`: indexes the content registry, returns null when out of range or on an empty slot; team is handled separately.
+- GlobalVars.java:162-167 — reads the logic-ID count, allocates the lookup table to that count, and registers `@<type>Count` from it.
+- GlobalVars.java:228-235 — `lookupContent` indexes that table and returns null when out of range or on an empty slot.
 - LAssembler.java:139-149 — `putVar`: any name referenced by a statement enters the variable table, defaulting to a null object.
 - LogicBlock.java:607-636 — reading @this: `optionalVar` first, and only on null does it fall through to `optionalLink` (the last character of the name must be a digit).
 - LogicBlock.java:644-650 — writing @this: if `optionalVar` is null or a constant it returns, dropping the write silently.
-- UnitComp.java:316-328 — senseObject: `type` always, `name` only returns a name under player control, `controller` has three states; there is **no id branch**, so it falls to `default -> noSensed`.
+- UnitComp.java:264-310 — numeric unit sensing has no `id` case and falls through to `Float.NaN`.
+- UnitComp.java:314-328 — object sensing exposes no `id` case and falls through to `noSensed`.
 - Blocks.java:6875,6881 — memory-cell 64 slots, memory-bank 512 slots [src: Blocks.java:6875,6881].
 
 ## Measurements and counter-examples
@@ -191,7 +193,7 @@ Where `6R + 11N <= 180` comes from: an empty row costs 6 statements and a full r
 
 **Counter-example 7 (expecting the row table to raise the ceiling)**: the row table does not change the time budget `6R + 11N <= 180`; with R=N it holds only 10 units. What it buys is "swapping unit types needs no recompile, row names are readable, rows can be sparsely trimmed".
 
-**Counter-example 8 (unbounded `@id` jump table)**: indexing `@counter` directly by `sensor id @unit @id` (e.g., `op mul off id 3; op add @counter @counter off` covering IDs 0..52) jumps past the end of the table whenever a newer game version or mod adds higher unit IDs (v160.7 has 70 unit entries `[src: 00-data/units.json]`). Always guard `id` against `@unitCount` (or the compiled table length) before adding to `@counter`.
+**Counter-example 8 (mistaking a unit `@id` for a content-registry index)**: `sensor id @unit @id` does not return a unit-type table index. Numeric unit sensing has no `id` case and returns `NaN`; the object-sensing path also has no `id` value. Use `lookup unit` with an index bounded by `@unitCount` when iterating the logic content table, or read `@type` from a unit instance and then use its content name.
 
 ## Common misconceptions
 
@@ -200,4 +202,13 @@ Where `6R + 11N <= 180` comes from: an empty row costs 6 statements and a full r
 3. "draw only draws" — it is also a variable declaration, its arguments are the variables; but it does execute when reachable (drawing shapes, spending instructions), so declarations belong in unreachable code.
 4. "the name given to @this must be a literal" — a runtime string variable works too (`read u @this tmp.nm`); only names that do not exist in the program degrade into link names.
 5. "more slots is always better" — slot count is limited only by the 1000 statements, throughput by the transfer cooldown; beyond that, extra slots just queue.
-6. "Unit `@id` jump tables can hardcode an old version's unit count without bounds checks." — content IDs grow across versions (56 in v159.3 `[measured: probe_names]` vs 70 entries in v160.7 `[src: 00-data/units.json]`); an out-of-range `@id` jumps straight out of the dispatch table.
+6. "A unit's `@id` is a numeric content-registry index." — it is not exposed as one; `sensor id @unit @id` returns the numeric no-sense value, not a type-table position. `@unitCount` is the count of logic lookup entries and remains the valid loop bound for `lookup unit`.
+
+## Related
+
+- `PATTERN.MULTI.001` — Unit multi-control
+- `PATTERN.ARCH.001` — Architecture overview
+- `PATTERN.PERF.001` — Performance and robustness
+- `EXEC.MEM.001` — Variables and memory boundaries
+- `MLOG.FLOW.001` — Control flow and `@counter`
+- `MLOG.DRAW.001` — Drawing and text
