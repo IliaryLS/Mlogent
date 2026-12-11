@@ -1,0 +1,98 @@
+# Issue #55 — Knowledge Runtime Corpus Candidate Plan
+
+Status: candidate plan for PR #58; not a release or production-index approval.
+
+## Scope and baseline
+
+The inventory in [`issue-55-corpus-inventory.tsv`](issue-55-corpus-inventory.tsv) is an exact, selector-derived snapshot from branch revision `99e19c505224ad157101f6d5c9b24295fea0c9a4`, after main `7da06ea6f02d68d74ed48b8a4d065c6519da33c3` was integrated.
+
+| Input | Baseline |
+|---|---|
+| Selected corpus | 130 files; `canonical-en-v1`; SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2` |
+| Retrieval inputs | 11 files; SHA-256 `2a9f2e4b7a925baa2abff2550fa212860b55a18f54c81d880ab33a153b61eef5` |
+| Frozen B2 | `b2-v1`; 130 files; SHA-256 `6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99` |
+| Corpus composition | 95 indexed articles, 20 indexed data files, 14 allowlisted documents, and 1 evidence ledger |
+| Read-only lexical scan | 102 files contain 92,754 Han characters, including aliases, frozen evidence, source references, historical filenames, and examples. This is an audit signal, not a backlog or completion metric. |
+
+The 11 pinned retrieval inputs are:
+
+| Path | SHA-256 |
+|---|---|
+| `knowledge/CORPUS-VERSION` | `e5b13261fce829d14133d8f551f7489754a57c497b3fb87ba8dc4de83abd7336` |
+| `knowledge/index.json` | `c54145d1780f2605dc861bdd0ec76291171db5bd556bf45ffaf96b8506c9daca` |
+| `data/game/aliases.json` | `b01e1932e47509b267eb758edf67a88b3811c2c7ba581259883dd931cb6e540d` |
+| `data/game/blocks.json` | `86fc40d4562aa1d5062a213a9200e9c27804bbc246dc9277d7a0ab3833167cd9` |
+| `data/game/items.json` | `9c1bcba48e7ad4659bc885d0ba2cefc6862fc7f58536431e58d22100f6b86f96` |
+| `data/game/liquids.json` | `a8c317165aac5a86963a9b87965a269383b18c0f08dc261ac00cea2fa3741fd` |
+| `data/game/meta.json` | `2845e9611b2b90142e496e1d2d08c0e8a040beda8deef975995ea91b57571941` |
+| `data/game/units.json` | `5374406a85ecdc9276fdb481b07fe13dd723bbe68bfa045271ecf9711af14282` |
+| `data/game/bundles/bundle.properties` | `39d206967bc8a952296580aac12b3e50b37f2d9fc64d19daec1ba0f839833db0` |
+| `data/game/bundles/bundle_zh_CN.properties` | `0ddb0ae868e9769e8e25d39a07d1c51ee78783693ca039c05d064738a45af722` |
+| `data/game/bundles/NOTICE.md` | `809905bb0eaf609fd5b66913eaecc46b21c09c2422e496a4139d11d0eb57c306` |
+
+## Disposition and ownership
+
+The inventory records all 130 selected corpus files, per-file SHA-256 and size, Han counts outside/inside Markdown fences, JSON field names containing Han, disposition, and owner/reason.
+
+| Disposition | Count | Treatment |
+|---|---:|---|
+| `TRANSLATE_NL_FIELDS` | 1 | Curated formula labels, explanations, examples, and provenance text in `knowledge/00-data/formulas.json`; keep equations, identifiers, source coordinates, values, and units intact. |
+| `TRANSLATE_GENERATED_NOTES` | 1 | `src_anchors.json` note text, with its authoritative strings in `knowledge/tools/extract_src.py`; keep IDs, source paths, line numbers, code, values, and versions unchanged. |
+| `TRANSLATE_GENERATED_DESCRIPTIONS` | 1 | `turret_shots.json` note/pattern descriptions, with source strings in `knowledge/tools/gen_turret_shots.py`; keep `shots`, barrels, delays, class names, evidence rows, and version unchanged. |
+| `DEFER_FIELD_CONTRACT` | 1 | `constants_rules_difficulty_drill_heat.json`; its Han is concentrated in serialized `unit`, `name`, `src`, `rt`, and `value` strings. Review field consumers and official-name/unit contracts before changing them. |
+| `HOLD_PR25` | 1 | `EXEC.LINK.001` / E05 remains coordinated with the C2/runtime owner. |
+| `HOLD_PR47` | 4 | E03, M07, P05, and P08 remain owned by PR #47. |
+| Evidence, terms, examples, and history | 89 | Preserve claims, historical records, official localized names, glossary aliases, source paths, frozen B2 inputs, and code/sample payloads. The per-file inventory has the exact sub-disposition. |
+| English or machine data with no Han | 28 | Keep current English or structured machine values unchanged. |
+| Allowlisted prose filtered out of C2 scope | 2 | `Logic/…` and `rules/README.md` are in the broad allowlist but are filtered out of runtime `scope=knowledge`; do not include them in this migration. |
+| Localized README edges | 2 | Keep root `README.md` and `dsh-preset-mlog/README.md` in their current localized/legacy role. |
+
+`tools/README.md` is separately marked `PRESERVE_FROZEN_B2` in the inventory and is not part of a candidate edit. Blueprint research sources and the historical assertion/validation records are also preserved. No `knowledge/index.json` path, article ID, data schema key, or `data/game` retrieval input is changed.
+
+Ownership holds checked against the current open pull requests:
+
+| Workstream | Current owner | Migration boundary |
+|---|---|---|
+| PR #58 | English migration | Inventory, eligible Knowledge Runtime prose/data descriptions, candidate version manifest, and isolated paired evaluation. |
+| PR #25 | Knowledge Runtime/C2 | C2 matching, Search → Read implementation/evidence, and its owned tests/docs. Do not edit its files or claim its acceptance. E05 remains held for coordination. |
+| PR #47 | KB technical evidence | E03, M07, P05, and P08. Do not edit those articles or take over their review. |
+| Production index/service | Production owner | No build publication, index replacement, restart, configuration change, or deployment in this work. |
+
+## Paired before/after evaluation
+
+### Frozen reference results
+
+- The frozen exploratory v1 record is [`issue-55-multilingual-evaluation.json`](issue-55-multilingual-evaluation.json), bound to dataset `tests/kbruntime/issue55_multilingual_queries_v1.jsonl` (SHA-256 `b09ad387c0fc892055e8942f8c2b9bc520dee006474fe54264ea9b5463e4c984`). It contains 24 queries in 12 EN/ZH pairs. Its pinned `canonical-en-v1` result is EN Hit@6 `11/12`, ZH Hit@6 `7/12`, and paired-both Hit@6 `7/12`.
+- That run is an isolated FTS5 trigram Sparse path-hit diagnostic (`k=6`, candidate limit 64, no alias expansion, no ASCII boost, dedupe on, rerank off, no vectors). It is not Search → Read acceptance or final-answer evaluation.
+- The frozen B2 Calibration/C2 evidence remains in `docs/phase2.3c-sparse-recall-evaluation.*`. Its reported 15-row slice Search path/range coverage was `11/14`; the three misses and expected-no-evidence row remain visible. Read integrity was `NOT_RUN` in that offline check. The older 131-row Calibration path metrics and controlled-term comparison are historical B2 results, not before/after results for this translation candidate.
+
+### Candidate pair
+
+The candidate changes only natural-language descriptions in the three eligible data files above. It keeps every existing corpus path and article ID stable. Mathematical expressions and numeric tokens, units, identifiers, source locators/ranges, version fields, evidence labels, and machine schema remain unchanged. `src_anchors.json` and `turret_shots.json` were synchronized with their authoritative generator strings. The Mindustry-Source checkout required to run those generators is absent, so end-to-end regeneration was not available; item-to-generator note/pattern parity and every protected field were checked directly.
+
+The existing runtime-generated `（N 条）` data-summary heading in `tools/kb.py` remains with the active PR #25 implementation owner; this batch does not change that shared runtime file. The evaluator uses the same current summary-generation logic for both query languages.
+
+The candidate is admitted under a new `canonical-en-v2` corpus pin on this Draft branch. `canonical-en-v1` and frozen `b2-v1` pins/evaluations remain byte-for-byte intact. The branch marker and new pin's retrieval-input digest agree. The computed v2 pin is 130 files at corpus SHA-256 `4adc48d2407a54ece95c2d2de1df0c44915d4ea6ee91791ec6618ee79c1aced3`; its 11 retrieval inputs are pinned at SHA-256 `8cb82d7af2dbf840fae1317f80f37e63b50c375489f74c6372e1c135aeb9205c`. `knowledge/index.json` was regenerated after the three JSON file sizes changed. Its paths, article IDs, keys, and counts are unchanged; three `bytes` fields and the generated timestamp changed, and its new bytes are covered by the v2 retrieval-input digest. `data/game` and all 130 corpus paths remain unchanged. This is a reviewable candidate version, not production activation.
+
+The frozen v1 report was generated at `c0c7290aceacc8957ceb864da85d016e6b07cb2b`. A byte comparison from that revision to the candidate's pre-migration base `99e19c505224ad157101f6d5c9b24295fea0c9a4` found no differences in `tools/kb.py`, the v1 evaluator, the fixed query data, `knowledge/index.json`, the corpus registry, or `data/game`. This confirms that the historical v1 path-hit results use the same Sparse kernel, targets, and retrieval switches used for the v2 comparison.
+
+| Side | Corpus/version | Evaluation |
+|---|---|---|
+| Before | `canonical-en-v1`, 130 files, SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2` | Reuse the frozen v1 query file and the isolated Sparse settings recorded above. |
+| After | `canonical-en-v2`, same 130 paths, corpus SHA-256 `4adc48d2407a54ece95c2d2de1df0c44915d4ea6ee91791ec6618ee79c1aced3`, retrieval-input SHA-256 `8cb82d7af2dbf840fae1317f80f37e63b50c375489f74c6372e1c135aeb9205c` | Run the same 24-query file, labels, engine, settings, K, and candidate limit in a temporary FTS-only database. Report EN and ZH Hit@1/3/6 and MRR separately, paired-both hit rate, changed target ranks/paths, chunk count, build/query time, source/index/query/result byte sizes, and per-query latency. |
+
+Before comparing, confirm the Sparse kernel, query file, target IDs/paths, `knowledge/index.json`, and retrieval switches are unchanged from the v1 run. Do not modify queries, aliases, K, candidate limits, target labels, or weights to improve this sample. Report an observed regression as-is.
+
+### Acceptance boundary
+
+The 24-row exploratory result can identify a lexical retrieval change, but cannot pass the formal C2 gate. C2 still requires an owner-coordinated candidate run with evidence path/range verification, full pagination, unsupported/no-evidence controls, and real canonical Search → Read identity/payload checks. The candidate evaluator's result-byte count is a UTF-8 serialization of its ranked path/range rows, not an MCP response envelope or Read payload. Keep EN and ZH results separate; do not label a Sparse result as Hybrid, treat unmatched candidates as false positives, or imply answer correctness. No threshold changes or Validation tuning are authorized. If the local checkout lacks the required pinned runtime/model or an owned runner, mark that gate `NOT_RUN` and leave the PR Draft.
+
+## Migration and rollback
+
+1. Preserve the base commit, B2 pin, v1 pin, query data, and frozen historical reports.
+2. Translate only the three approved description surfaces while preserving source fields and generator parity.
+3. Add `canonical-en-v2` as a separate candidate pin and select it only on this feature branch. Do not overwrite v1's digest or change C2 historical labels.
+4. Build/evaluate only in a temporary isolated directory. Never point candidate commands at `out/_kb/kb.sqlite3` or a remote production endpoint.
+5. Roll back by reverting the candidate commit or selecting the existing `canonical-en-v1` marker/pin on the branch; production is unchanged. Do not delete historical candidate artifacts or repoint old content hashes.
+
+The 333 existing Schema Warnings remain a tracked baseline. Report any warning-code deltas; do not suppress warnings to lower the count.

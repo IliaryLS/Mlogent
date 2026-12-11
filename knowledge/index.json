@@ -1,6 +1,6 @@
 {
  "version": "1",
- "generated": "2026-12-11T11:19:22+08:00",
+ "generated": "2026-12-11T22:33:25+08:00",
  "root": "knowledge",
  "read_order": [
   "index.json",
@@ -1628,7 +1628,7 @@
    "path": "knowledge/00-data/formulas.json",
    "kind": "canonical",
    "records": 19,
-   "bytes": 23798,
+   "bytes": 26285,
    "keys": [
     "conf",
     "example",
@@ -1908,7 +1908,7 @@
    "path": "knowledge/00-data/src_anchors.json",
    "kind": "canonical",
    "records": 75,
-   "bytes": 32925,
+   "bytes": 33468,
    "keys": [
     "code",
     "id",
@@ -1958,7 +1958,7 @@
    "path": "knowledge/00-data/turret_shots.json",
    "kind": "canonical",
    "records": 28,
-   "bytes": 10494,
+   "bytes": 10554,
    "keys": [
     "barrels",
     "class",

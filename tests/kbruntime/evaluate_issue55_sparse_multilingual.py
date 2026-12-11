@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate a pinned canonical-en-v1 source with an isolated Sparse-only index."""
+"""Evaluate a pinned canonical corpus source with an isolated Sparse-only index."""
 from __future__ import annotations
 
 import argparse
@@ -180,7 +180,8 @@ def sparse_path_search(database: Path, query: str) -> list[dict]:
         return results
 
 
-def _metric(samples: list[dict], by_id: dict[str, list[dict]]) -> dict:
+def _metric(samples: list[dict], by_id: dict[str, list[dict]],
+            measurements: dict[str, dict]) -> dict:
     ranks = []
     details = []
     for row in samples:
@@ -193,7 +194,8 @@ def _metric(samples: list[dict], by_id: dict[str, list[dict]]) -> dict:
                         "target_rank_at_6": rank, "hit_at_1": rank == 1,
                         "hit_at_3": rank is not None and rank <= 3,
                         "hit_at_6": rank is not None,
-                        "top6": candidates})
+                        "top6": candidates,
+                        **measurements[row["sample_id"]]})
     n = len(samples)
     return {"sample_count": n,
             "hit_at_1": sum(rank == 1 for rank in ranks) / n,
@@ -203,32 +205,50 @@ def _metric(samples: list[dict], by_id: dict[str, list[dict]]) -> dict:
             "details": details}
 
 
-def evaluate() -> dict:
-    pin = knowledge_corpus.select("canonical-en-v1")
+def evaluate(corpus_version: str | None = None) -> dict:
+    corpus_version = corpus_version or knowledge_corpus.source_version(ROOT)
+    if corpus_version is None:
+        raise ValueError("the source tree has no reviewed corpus version")
+    pin = knowledge_corpus.select(corpus_version)
+    pin_check_started = time.perf_counter()
     revision = knowledge_corpus.clean_revision(ROOT)
     records = kb.corpus_records(ROOT)
     corpus_sha256 = pin.validate(records)
     pin.validate_retrieval_inputs(ROOT)
     samples = load_samples()
+    pin_check_seconds = time.perf_counter() - pin_check_started
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="issue55-sparse-") as temp:
         database = Path(temp) / "candidate-sparse.sqlite3"
         chunk_count = build_sparse_index(database)
         build_seconds = time.perf_counter() - started
+        database_bytes = database.stat().st_size
         kb.DEDUPE_FILE = True
         kb.ASCII_BOOST = False
         kb.KNOWLEDGE_BOOST = 1.0
         by_id = {}
+        measurements = {}
         search_started = time.perf_counter()
         for row in samples:
+            query_started = time.perf_counter()
             results = sparse_path_search(database, row["query"])
+            query_seconds = time.perf_counter() - query_started
             by_id[row["sample_id"]] = [
                 {"rank": rank, "path": hit.get("path"),
                  "line_range": {"start": hit.get("start"), "end": hit.get("end")},
                  "score": hit.get("score")}
                 for rank, hit in enumerate(results, 1)]
+            response_bytes = len(json.dumps(
+                by_id[row["sample_id"]], ensure_ascii=False,
+                separators=(",", ":")).encode("utf-8"))
+            measurements[row["sample_id"]] = {
+                "query_utf8_bytes": len(row["query"].encode("utf-8")),
+                "sparse_results_json_utf8_bytes": response_bytes,
+                "query_latency_ms": round(query_seconds * 1000, 3),
+            }
         search_seconds = time.perf_counter() - search_started
-        by_locale = {locale: _metric([r for r in samples if r["locale"] == locale], by_id)
+        by_locale = {locale: _metric([r for r in samples if r["locale"] == locale],
+                                     by_id, measurements)
                      for locale in ("en", "zh")}
         pairs = defaultdict(dict)
         for row in samples:
@@ -259,8 +279,23 @@ def evaluate() -> dict:
                                 "max_candidates_per_query": CANDIDATE_LIMIT,
                                 "dense_model_or_network": False,
                                 "index_storage": "temporary SQLite file; deleted after evaluation"},
-            "timing_seconds": {"index_build_including_pin_checks": round(build_seconds, 3),
-                               "queries": round(search_seconds, 3)},
+            "size_bytes": {
+                "corpus_source_files": len(records),
+                "corpus_source_total": sum((ROOT / rel).stat().st_size for rel, _sha in records),
+                "temporary_sqlite_index": database_bytes,
+                "queries_utf8_total": sum(m["query_utf8_bytes"] for m in measurements.values()),
+                "sparse_results_json_utf8_total": sum(
+                    m["sparse_results_json_utf8_bytes"] for m in measurements.values()),
+            },
+            "timing_seconds": {"pin_and_dataset_validation": round(pin_check_seconds, 3),
+                               "temporary_index_build": round(build_seconds, 3),
+                               "queries_total": round(search_seconds, 3),
+                               "mean_query_latency_ms": round(
+                                   sum(m["query_latency_ms"] for m in measurements.values())
+                                   / len(measurements), 3),
+                               "p95_query_latency_ms": sorted(
+                                   m["query_latency_ms"] for m in measurements.values())[
+                                       max(0, (95 * len(measurements) + 99) // 100 - 1)]},
             "per_locale": by_locale,
             "paired_hit_at_6": {"pair_count": len(pairs),
                                 "both_en_and_zh_hit_count": paired_both_hit,
@@ -270,6 +305,7 @@ def evaluate() -> dict:
                 "Read-page identity and answer support were not evaluated.",
                 "This FTS-only database bypasses no runtime gate; the evaluator calls the Sparse kernel directly because full canonical index admission requires the pinned dense settings.",
                 "The temporary FTS database has no vectors and is not a runtime, release, or production index.",
+                "Result-byte figures serialize evaluator top-K path/range rows, not an MCP response envelope or Read payload.",
                 "Controlled multilingual aliases are disabled; this measures the currently integrated Sparse baseline.",
             ],
         }
@@ -277,9 +313,11 @@ def evaluate() -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus-version",
+                        help="reviewed corpus version (default: knowledge/CORPUS-VERSION)")
     parser.add_argument("--output", type=Path, help="optional JSON report path")
     args = parser.parse_args()
-    report = json.dumps(evaluate(), ensure_ascii=False, indent=2) + "\n"
+    report = json.dumps(evaluate(args.corpus_version), ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(report, encoding="utf-8")
