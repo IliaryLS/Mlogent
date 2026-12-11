@@ -81,7 +81,30 @@ The frozen v1 report was generated at `c0c7290aceacc8957ceb864da85d016e6b07cb2b`
 | Before | `canonical-en-v1`, 130 files, SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2` | Reuse the frozen v1 query file and the isolated Sparse settings recorded above. |
 | After | `canonical-en-v2`, same 130 paths, corpus SHA-256 `4adc48d2407a54ece95c2d2de1df0c44915d4ea6ee91791ec6618ee79c1aced3`, retrieval-input SHA-256 `8cb82d7af2dbf840fae1317f80f37e63b50c375489f74c6372e1c135aeb9205c` | Run the same 24-query file, labels, engine, settings, K, and candidate limit in a temporary FTS-only database. Report EN and ZH Hit@1/3/6 and MRR separately, paired-both hit rate, changed target ranks/paths, chunk count, build/query time, source/index/query/result byte sizes, and per-query latency. |
 
-Before comparing, confirm the Sparse kernel, query file, target IDs/paths, `knowledge/index.json`, and retrieval switches are unchanged from the v1 run. Do not modify queries, aliases, K, candidate limits, target labels, or weights to improve this sample. Report an observed regression as-is.
+### Candidate outcome — exploratory path-hit only
+
+The generated candidate result is [`issue-55-multilingual-evaluation-v2-candidate.json`](issue-55-multilingual-evaluation-v2-candidate.json), evaluated at clean source revision `761263c3c2e232d9547cdf00f1b83af4ac060e1d`. It uses the same dataset hash and Sparse settings as v1 and has 3,036 chunks.
+
+| Locale | Version | Hit@1 | Hit@3 | Hit@6 | MRR |
+|---|---|---:|---:|---:|---:|
+| EN | v1 → v2 | 6/12 → 6/12 | 11/12 → 11/12 | 11/12 → 11/12 | 0.6806 → 0.6806 |
+| ZH | v1 → v2 | 2/12 → 2/12 | 5/12 → 5/12 | 7/12 → 8/12 | 0.3222 → 0.3361 |
+
+Paired-both Hit@6 remains 7/12. One target rank changed (`MIG.0007.ZH`: miss → rank 6); no target rank worsened. Five ZH top-6 path orderings changed. This fixed sample shows one additional ZH path hit at rank 6; it does not establish answer correctness or formal C2 improvement.
+
+| Measurement | Frozen v1 | Candidate v2 |
+|---|---:|---:|
+| Corpus source bytes | 2,469,912 from the selector-derived v1 inventory | 2,473,002 |
+| Query UTF-8 bytes | 1,437 | 1,437 |
+| Compact serialized top-6 path/range JSON bytes | 15,968, derived from the frozen report's `top6` rows | 15,779 |
+| Temporary SQLite index bytes | Not recorded | 13,148,160 |
+| Index build seconds | 0.991 | 1.173 |
+| Total query seconds | 0.673 | 0.720 |
+| Mean / p95 per-query latency | Not recorded | 29.942 ms / 36.235 ms |
+
+The frozen v1 runner called its 0.991-second field `index_build_including_pin_checks`, although its timer starts after pin and dataset validation; it therefore measures index build only. V2 reports pin/dataset validation separately (`0.438` seconds), the temporary-index build, query total, byte counts, and per-query timings. Single-run timings are diagnostic and host dependent. The isolated database was deleted after evaluation.
+
+Before comparing, confirm the Sparse kernel, query file, target IDs/paths, article/navigation metadata, and retrieval switches are unchanged from the v1 run. In this candidate, `knowledge/index.json` differs only in its generated timestamp and the three data-file byte counts. Do not modify queries, aliases, K, candidate limits, target labels, or weights to improve this sample. Report an observed regression as-is.
 
 ### Acceptance boundary
 
