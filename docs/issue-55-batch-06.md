@@ -78,6 +78,8 @@ The multilingual evaluation's `source_revision` identifies the exact tree used f
 | `python tests/kbruntime/test_knowledge_quality_gates.py` | Local run reaches the historical-source checks, then stops because this optional checkout lacks `Mindustry-Source/core/src/mindustry/logic/LStatements.java`. The Ubuntu workflow checks out the pinned source tree; exact-head rerun is pending. |
 | Focused `unittest` subset for quality-gate and historical-path rules | PASS; 4 tests, including pinned-path validation and explicit stale handling. |
 | `git diff --check` | PASS; only Git's CRLF normalization notice for this report. |
-| Updated-head Ubuntu Gates / Windows CI | Pending; PR remains Draft. |
+| Updated-head Ubuntu Gates / Windows CI | Pending after the additional runtime-path reference fix; PR remains Draft. |
+
+The first rerun on ea0375ab2455e276e4a4f80600c05c5339448343 passed Windows CI, the isolated SDK check, and Linux OAuth/MCP/Ops integration. Ubuntu then reached the Knowledge Runtime suite and exposed three remaining assertions that still opened the old Chinese M02/M05 paths. The active regression references now use the English paths; run_knowledge_quality_b2.py retains the old paths because it reads the frozen B2 snapshot. The next exact-head CI run is pending.
 
 No production corpus or active index was changed. No schema warning was suppressed; the established 333-warning baseline is unchanged.

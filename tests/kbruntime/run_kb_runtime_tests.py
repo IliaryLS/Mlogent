@@ -62,19 +62,19 @@ class CorpusBoundary(unittest.TestCase):
         self.assertEqual(len(readonly), 33)
         self.assertNotIn("@counter", readonly)
         self.assertIn("@counter", semantics["builtin_special_writable"])
-        article = (ROOT / "knowledge/06-mlog/M02-变量与作用域.md").read_text(encoding="utf-8")
+        article = (ROOT / "knowledge/06-mlog/M02-variables-and-scope.md").read_text(encoding="utf-8")
         self.assertIn("33 entries", article)
         self.assertIn("non-constant variable", article)
 
     def test_processor_coordinates_are_tile_center_coordinates_in_pinned_source(self):
-        article = (ROOT / "knowledge/06-mlog/M02-变量与作用域.md").read_text(encoding="utf-8")
+        article = (ROOT / "knowledge/06-mlog/M02-variables-and-scope.md").read_text(encoding="utf-8")
         source = (ROOT / "Mindustry-Source/core/src/mindustry/core/World.java").read_text(encoding="utf-8")
         self.assertIn("center coordinates in **tile units**", article)
         self.assertIn("pinned to v159.3 source", article)
         self.assertIn("Whole numbers are at centers of tiles", source)
 
     def test_processor_and_display_draw_buffers_have_separate_caps(self):
-        article = (ROOT / "knowledge/06-mlog/M05-绘制与文本.md").read_text(encoding="utf-8")
+        article = (ROOT / "knowledge/06-mlog/M05-drawing-and-text.md").read_text(encoding="utf-8")
         executor = (ROOT / "Mindustry-Source/core/src/mindustry/logic/LExecutor.java").read_text(encoding="utf-8")
         display = (ROOT / "Mindustry-Source/core/src/mindustry/world/blocks/logic/LogicDisplay.java").read_text(encoding="utf-8")
         self.assertIn("256 commands", article)
