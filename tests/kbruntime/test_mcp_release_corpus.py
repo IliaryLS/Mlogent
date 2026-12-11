@@ -40,7 +40,7 @@ class FixedVectors:
 def main() -> int:
     records = build_release.knowledge_source_records()
     corpus_version = knowledge_corpus.source_version(ROOT)
-    assert corpus_version == "canonical-en-v4"
+    assert corpus_version == "canonical-en-v5"
     canonical_pin = knowledge_corpus.select(corpus_version)
     expected_snapshot = canonical_pin.validate(records)
     frozen = json.loads((ROOT / "tests/kbruntime/knowledge_quality_b2_manifest.json").read_text(encoding="utf-8"))

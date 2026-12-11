@@ -1,6 +1,6 @@
 {
  "version": "1",
- "generated": "2026-12-12T00:31:40+08:00",
+ "generated": "2026-12-12T00:54:40+08:00",
  "root": "knowledge",
  "read_order": [
   "index.json",
@@ -1217,7 +1217,7 @@
      "id": "MLOG.MIND.001",
      "path": "knowledge/06-mlog/M09-Mindcode.md",
      "title": "The Mindcode compile front end: the .mnd → mlog entry points, version arbitration and failure classes",
-     "tokens": 1964,
+     "tokens": 1840,
      "tokens_est": false,
      "conf": "S",
      "ver": [
@@ -2418,8 +2418,8 @@
  "docs": [
   {
    "path": "knowledge/KB.md",
-   "bytes": 14492,
-   "tokens": 1559
+   "bytes": 14555,
+   "tokens": 1548
   },
   {
    "path": "knowledge/CONVENTIONS.md",
@@ -2459,7 +2459,7 @@
    "probes": 42
   },
   "evidence_dirs": 2,
-  "tokens_total": 88735,
+  "tokens_total": 88600,
   "empty": false
  },
  "notes": [

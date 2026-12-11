@@ -18,7 +18,7 @@ data:
   - 06-mlog/instructions.json#meta
 depends: [MLOG.EXEC.001]
 tags: [mindcode, compile front end, version arbitration, diagnostics, MCP]
-tokens: 1964
+tokens: 1840
 ---
 
 # M09 The Mindcode compile front end
@@ -96,7 +96,7 @@ What the wrapper does about it: 3.21 stays in the candidate table (because of th
 The compiler writes diagnostics to **stderr**, one per line:
 
 ```text
-<绝对路径>:<行>:<列> <类别>: <消息>
+<absolute path>:<line>:<column> <category>: <message>
 ```
 
 `_DIAG_RE` captures the first three fields `file/line/col` [src: tools/mindcode.py:131] and hands the rest to `_CATEGORY_RE` to split into `kind/message` [src: tools/mindcode.py:132-135]. Key point: **only parse/syntax/compile/internal/runtime error and warning/note/info carry an explicit category prefix**; semantic errors have no prefix, in which case `kind` falls back to `error` and `message` takes the rest of the line [src: tools/mindcode.py:430].
