@@ -1172,6 +1172,70 @@ class ProfileOAuth(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertTrue(denied["result"]["isError"])
 
+    def test_ops_grantee_without_scope_receives_scope_upgrade_challenge(self):
+        client = self._register()
+        issuer, subject = "https://github.com", "123456789"
+        self.assertTrue(mlog_oauth.grant_ops(issuer, subject))
+        with mlog_oauth._store_lock():
+            data = mlog_oauth._load_unlocked()
+            granted_identity = mlog_oauth._issue(
+                data, client["client_id"], "mcp", "reader", "github:123456789",
+                issuer=issuer, subject=subject)
+            ordinary = mlog_oauth._issue(
+                data, client["client_id"], "mcp", "reader", "ordinary-reader")
+            mlog_oauth._write_unlocked(data)
+
+        server = mlog_mcp_http_profiles.Server(
+            ("127.0.0.1", 0), mlog_mcp_http_profiles.Handler,
+            token="required-static-token", quiet=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+
+        def post(token, payload=None):
+            if payload is None:
+                payload = {"jsonrpc": "2.0", "id": 71, "method": "tools/list"}
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            connection.request("POST", "/mcp", body=json.dumps(payload), headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token,
+            })
+            response = connection.getresponse()
+            status = response.status
+            body = json.loads(response.read())
+            challenge = response.getheader("WWW-Authenticate")
+            connection.close()
+            return status, body, challenge
+
+        with patch.object(mlog_mcp_http_profiles.M, "handle") as handle:
+            status, body, challenge = post(granted_identity["access_token"])
+            self.assertEqual(status, 401)
+            self.assertEqual(body["error"]["message"], "insufficient_scope")
+            self.assertIn('scope="mcp ops:diagnostics"', challenge)
+            self.assertIn('error="insufficient_scope"', challenge)
+            handle.assert_not_called()
+
+            protected_call = {
+                "jsonrpc": "2.0", "id": 72, "method": "tools/call",
+                "params": {"name": mlog_mcp_http_profiles.OPS.TOOLS[0], "arguments": {}},
+            }
+            status, body, challenge = post(granted_identity["access_token"], protected_call)
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertTrue(body["result"]["isError"])
+            handle.assert_not_called()
+
+        def fake_core(payload, emit):
+            emit({"jsonrpc": "2.0", "id": payload.get("id"), "result": {"tools": []}})
+
+        with patch.object(mlog_mcp_http_profiles.M, "handle", side_effect=fake_core):
+            status, body, challenge = post(ordinary["access_token"])
+            self.assertEqual(status, 200)
+            self.assertIsNone(challenge)
+            self.assertEqual(body["result"]["tools"], [])
+
     def test_registration_rejects_untrusted_or_malformed_redirect_uris(self):
         for uris in (
             "https://client.example/callback",

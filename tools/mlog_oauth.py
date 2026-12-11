@@ -254,6 +254,22 @@ def ops_subject(entry):
     return ops_principal_id(issuer, subject)
 
 
+def ops_scope_upgrade_required(token):
+    """Whether this live token belongs to an Ops-granted identity but lacks its current scope epoch."""
+    entry = resolve(token)
+    if not isinstance(entry, dict) or entry.get("audience") != BASE:
+        return False
+    issuer, subject = entry.get("issuer"), entry.get("subject")
+    if _identity_key(issuer, subject) is None:
+        return False
+    grant = _ops_grant(_load(), issuer, subject)
+    if grant is None:
+        return False
+    return (OPS_SCOPE not in str(entry.get("scope") or "").split()
+            or type(entry.get("ops_grant_version")) is not int
+            or entry.get("ops_grant_version") != grant.get("version"))
+
+
 def grant_ops(issuer, subject):
     """Explicit administrator grant. Repeated grants are idempotent."""
     key = _identity_key(issuer, subject)
@@ -293,6 +309,12 @@ def revoke_ops(issuer, subject):
 
 def never_challenge():
     return 'Bearer realm="mlog-mcp", resource_metadata="%s/.well-known/oauth-protected-resource"' % BASE
+
+
+def ops_scope_challenge():
+    """Challenge an explicitly granted identity for the diagnostic scope."""
+    return (never_challenge()
+            + ', scope="mcp %s", error="insufficient_scope"' % OPS_SCOPE)
 
 
 def _pkce_ok(verifier, challenge):
