@@ -180,3 +180,37 @@ The checked-in machine-readable report is
 The six-sample local MCP Search → Read results (including page identity checks,
 without raw Evidence Reference strings or source contents) are in
 [`phase2.3c-local-search-read-regression.json`](phase2.3c-local-search-read-regression.json).
+
+## Independent re-review after main synchronization — 2026-12-12
+
+After merging current `main` into this PR branch at clean source revision
+`fb1ae65a238ec534c787f2eb8e4ba1ff76ece452`, I rebuilt the old frozen B2 corpus
+into an isolated 3,065-chunk SQLite FTS5 trigram index. The index has zero
+vector rows; all three strategies below ran against the same index, frozen
+queries, B2 digest, Sparse mode, Top-K, and candidate limit. No embedding model
+was loaded, and the report identifies this as FTS-only. The source revision is
+bound in the regenerated machine-readable report.
+
+| Calibration metric | No aliases | Aliases | Aliases + BM25 |
+| --- | ---: | ---: | ---: |
+| Hit@1 | 41.86% | 44.19% | 44.96% |
+| Hit@3 | 64.34% | 68.22% | 68.22% |
+| Hit@6 | 76.74% | 80.62% | 80.62% |
+| MRR | 0.5468 | 0.5765 | 0.5817 |
+| Unmatched candidate rate@6 | 64.82% | 63.51% | 63.23% |
+
+The controlled aliases improve Calibration path recall. The phrase-scoped BM25
+boost adds no Hit@3/6 change, but improves MRR by 0.0052 and slightly lowers
+the unmatched-candidate rate. The unchanged Golden Benchmark remains Hit@6
+60%, MRR 0.4233 across all strategies, with zero wrong-version/out-of-corpus
+hits. Its one no-gold-path question still returns candidates, so semantic
+precision is not established. These path metrics support retaining the
+candidate ranking change for review; they do not establish answer correctness.
+
+The same FTS-only run covers 7/14, 10/14, and 11/14 frozen C2 expected-evidence
+rows respectively. `BENCH.0035`, `BENCH.0102`, and `AMB-V1-003` remain missing;
+`BENCH.0084` still has no hit. Full MCP Read pagination and identity were not
+run for this re-evaluation, and the result is not a C2 pass. The previously
+reported 2,160-vs-3,065-chunk comparison is still uncontrolled and is not used
+as evidence here. The regenerated JSON is tied to the current merged source
+revision and explicitly records the FTS-only index profile.

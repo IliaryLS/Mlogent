@@ -1,11 +1,11 @@
 {
   "schema": "mlogent-sparse-calibration-recall-evaluation/v2",
   "database_metadata": {
-    "source_revision": "299ce545d9a7dfecfeeb64f88808b6cc8925d4a8",
+    "source_revision": "fb1ae65a238ec534c787f2eb8e4ba1ff76ece452",
     "source_worktree_dirty": "0",
     "corpus_manifest_sha256": "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99",
-    "embedding_model": "BAAI/bge-small-zh-v1.5",
-    "embedding_dimensions": "1",
+    "embedding_model": "FTS5-only (no vectors)",
+    "embedding_dimensions": "0",
     "schema_version": "2"
   },
   "scope": {
@@ -2414,5 +2414,12 @@
     "Unmatched paths are unadjudicated candidates, not confirmed semantic false positives.",
     "The local slice check does not call remote MCP or validate Read integrity.",
     "No production database, index, configuration, or service is changed."
-  ]
+  ],
+  "index_profile": {
+    "mode": "Sparse",
+    "engine": "SQLite FTS5 trigram",
+    "chunk_count": 3065,
+    "vector_rows": 0,
+    "embedding_model": "not used"
+  }
 }
