@@ -158,7 +158,7 @@ Install the following read-only example configuration only for a service approve
 }
 ```
 
-Install the configuration and optional drop-in on an Ops-enabled instance:
+Apply the configuration and optional drop-in only on a target already approved and configured to run Ops, and only during its approved maintenance window:
 
 ```bash
 install -o root -g mlog -m 0640 deploy/ops-gateway.example.json /etc/mlogent/ops-gateway.json
@@ -169,7 +169,9 @@ systemctl daemon-reload
 systemctl restart mlogent-mcp
 ```
 
-The MCP service identity is `mlog:mlog`. The reviewed Ops unit uses user `mlogent-ops-runtime`, group `mlogent-ops-gateway`, a 0750 RuntimeDirectory, and a 0660 socket; only the optional drop-in adds the MCP process to that connection group. Ops Runtime's `gateway_uid` must be the actual value from `id -u mlog`; Runtime checks it again using peer credentials. After deployment, compare the active configuration with `ExecStart`, effective UID/groups, drop-in, OAuth state file, and UDS:
+The checked-in MCP systemd template currently specifies `User=mlog` and `Group=mlog`; this describes the template only. Verify the effective identity on the target before using these values. The template does not establish the identity of an ECS task or Compose deployment, and it does not authorize changing a live service identity, volume ownership, or permissions. Any such change requires a separate Ops/ECS compatibility review and an approved maintenance window.
+
+The reviewed Ops unit uses user `mlogent-ops-runtime`, group `mlogent-ops-gateway`, a 0750 RuntimeDirectory, and a 0660 socket; only the optional drop-in adds the MCP process to that connection group. For a target whose MCP service runs as `mlog`, Ops Runtime's `gateway_uid` must match the target's actual `id -u mlog`; Runtime checks it again using peer credentials. On a systemd target where inspection is authorized, compare the active configuration with `ExecStart`, effective UID/groups, drop-in, OAuth state file, and UDS:
 
 ```bash
 systemctl show mlogent-mcp -p ExecStart -p User -p Group -p SupplementaryGroups -p EnvironmentFiles
@@ -181,7 +183,7 @@ stat -c '%U:%G %a %n' /etc/mlogent/ops-gateway.json \
 `/etc/mlogent/mcp.env` holds the OAuth issuer, provider, and static MCP credentials. Keep it root-owned with mode `0600`; systemd reads it before dropping privileges. `MLOG_OAUTH_STORE` should point to `/opt/mlogent/out/oauth_state.json`, which the unit is allowed to write.
 Do not put real client secrets, passwords, or tokens in repository examples. Before changing an external ECS unit, Compose file, or other live launch configuration, first read its effective `ExecStart`, user, group, environment files, and UDS ACL from the running host; this repository template alone does not prove that a production instance uses this entry point.
 
-If `MLOG_OPS_GATEWAY_CONFIG` is missing, the instance name does not match, the file is untrusted, or Runtime is unavailable, Ops tools will not appear in `tools/list` for authorized users, and direct calls fail safely. Enable only reviewed read-only actions in Runtime's `subjects` mapping. The Gateway currently allows uptime, cpu, memory, disk, processes, network, and service_status as limited by Runtime policy. The Gateway does not expose service_logs.
+If `MLOG_OPS_GATEWAY_CONFIG` is missing, the instance name does not match, the file is untrusted, or Runtime is unavailable, Ops tools will not appear in `tools/list` for authorized users, and direct calls fail safely. Enable only reviewed read-only actions in the target Runtime's `subjects` mapping. The current integration can request uptime, cpu, memory, disk, processes, network, and service_status, subject to that mapping and target-platform compatibility. In particular, do not assume `network` diagnostics are available on an ECS target; verify its approved Ops Runtime configuration and compatibility before enabling or documenting that capability. Any target-side configuration change requires the corresponding Ops/ECS review and approved maintenance. The Gateway does not expose service_logs.
 
 OAuth tokens are checked against the live token and administrator authorization on every MCP tool discovery and call. If authorization is revoked after a call begins, the Gateway hides the result; an already-submitted synchronous command cannot be rolled back, so its result is treated as unknown and is not retried automatically. After revocation, an asynchronous start attempts to cancel the task it created. Revoking authorization does not prevent Runtime from cleaning up completed tasks.
 

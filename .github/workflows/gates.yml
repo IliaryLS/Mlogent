@@ -155,3 +155,17 @@ jobs:
 
       - name: Exercise MCP SDK v2 transports, compatibility and Search → Read
         run: python tests/kbruntime/test_mcp_sdk_v2_spike.py
+
+  world-control-socket-permissions:
+    name: World-control Unix socket permissions (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Real Unix socket UID/GID permission regressions
+        shell: bash
+        run: sudo -E env MLOG_REQUIRE_WORLD_SOCKET_LINUX_TESTS=1 "$(command -v python)" tests/mcphttp/test_world_sleep_socket_permissions_linux.py

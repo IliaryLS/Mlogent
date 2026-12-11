@@ -295,6 +295,9 @@ ExecStart=
 ExecStart=/opt/uv-python/cpython-3.12-linux-x86_64-gnu/bin/python3.12 /opt/mlogent/tools/world_sleep.py --java /opt/jre21/bin/java --idle-seconds 300
 KillMode=mixed
 TimeoutStopSec=75
+# Optional dedicated control group; omit both lines to keep socket mode 0600.
+# SupplementaryGroups=mlogent-world-control
+# Environment=MLOG_WORLD_CONTROL_GROUP=mlogent-world-control
 ```
 
 Before migration, validate an empty-world save and seed `out/_world/sleep-state.json`
@@ -323,8 +326,45 @@ Exact discovery/kick wording is defined in `world_sleep_protocol.py`:
 - Map: the actual map cached before hibernation (default debug map only if no cached name exists).
 - Waking/timeout: `正在唤醒大肥鱼，这通常需要几十秒，如果链接超时，可以稍等再次尝试链接。`
 
-Private control is `out/_world/sleep.sock` (Unix, mode 0600). `world_client` uses
-it automatically; supplying an explicit handshake bypasses it for the owner.
+Private control is `out/_world/sleep.sock` (Unix, mode 0600 by default).
+`world_client` uses it automatically; supplying an explicit handshake bypasses
+it for the owner. To grant a dedicated local group access, set
+`MLOG_WORLD_CONTROL_GROUP` on the supervisor service. On startup the supervisor
+resolves that group, changes only the socket's group, then sets its mode to
+0660. A missing group or failed ownership change stops startup instead of
+silently leaving the requested access unapplied. The non-root supervisor must
+be a member of that group so it can change the socket group; only the intended
+MCP client should also receive that group. Use a dedicated group such as
+`mlogent-world-control`; do not reuse `mlog`, `mlogent-ops-gateway`, or another
+broad service group. Membership grants every operation already exposed by the
+world-control protocol, not status-only access, and does not add remote
+authorization or expand the protocol.
+
+Protect the complete socket pathname. The World supervisor (or a trusted
+administrator) must own every parent directory, and each ancestor must be
+searchable by the supervisor and intended client while remaining non-writable
+by the MCP UID and control group. A typical runtime directory is owned by the
+World supervisor, with the dedicated control group granted search only (for
+example, mode 0710); the group must not be able to create, replace, or unlink
+entries there. Ancestors managed by an administrator should provide traversal
+only where needed. This protects the pathname operations used to remove stale
+sockets, bind, and set socket ownership. Configure systemd supplementary group
+membership before starting the non-root supervisor. This does not change the
+supervisor's primary identity or grant access to DP, Ops Gateway, or another
+service. Grant the same dedicated group in a separate drop-in only to the MCP
+service that is explicitly authorized to use this local control protocol; do
+not add it to the Ops Gateway service as a general group or reuse an Ops
+Gateway group.
+
+The real Linux permission regression runs the socket supervisor as an
+unprivileged UID distinct from the client, explicitly sets primary and
+supplementary groups, checks successful group access and fail-closed behavior
+without supervisor membership, confirms the default 0600 mode, verifies the
+runtime directory is not writable by the control group, and repeats startup to
+check socket recreation. This test validates the code path in isolation; it
+does not replace deployment acceptance of the actual World and MCP service
+identities, directory ownership, and a maintenance window for restarting
+World.
 Status/maps/player queries are cached while asleep and never wake the JVM.
 World work wakes it; the existing `world_work` game lease controls ticking and
 empty-only debug-map selection. Players, connecting clients, work leases, and
