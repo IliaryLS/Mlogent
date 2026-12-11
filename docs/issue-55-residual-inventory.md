@@ -33,9 +33,12 @@ The English-content check's `103/103` result measures that check's configured fi
 
 ## Next gates
 
-1. Continue maintained prose by domain, preserving technical values and protected examples.
-2. Reconcile the 15 KB path entries with #25/#47, then move evidence-linked article paths only with the reviewed retrieval/runtime sequence, regenerated navigation, links, manifests, and historical-reference tests.
-3. Build an isolated `canonical-en-v1` retrieval evaluation with fixed corpus, sample IDs, K, tokenizer/expansion settings, and resource budget. Keep English and paired multilingual queries separate from the frozen B2/C2 results. Run it only against an explicitly pinned candidate index; no production index is involved.
+1. Continue eligible maintained prose in coherent domain batches. Keep ordinary prose distinct from necessary localization, protected historical originals, generated outputs, and machine identifiers. Raw Han counts remain an audit upper bound, not a completion score.
+2. Keep `issue55_multilingual_queries_v1.jsonl` and `docs/issue-55-multilingual-evaluation.json` frozen. Treat the 24-query result as exploratory path-coverage diagnostics only; do not tune aliases or report it as runtime admission.
+3. If retrieval calibration proceeds, create separately versioned calibration and held-out evaluations with stable document IDs, independently adjudicated evidence labels, acceptable alternative sources/ranges, and unsupported controls. Compare paired before/after corpora with identical settings; measure evidence coverage and valid full paginated Read behavior, alongside ranking, latency, and bytes. Report Sparse and Hybrid separately.
+4. Coordinate retrieval and runtime work with #25, the retrieval owner. Use a supported environment with the pinned actual embedding model for admitted-candidate and Search→Read acceptance. Do not add a parallel engine or fabricate embedding metadata.
+5. Keep the seven unpinned historical evidence rows stale and freezing blocked. Do not relabel current bytes as old evidence. Exact `50fafb4` replay remains blocked.
+6. Reconcile the held paths only after their owners finish: E05 with #25, and E03/M07 with #47. Preserve the reviewed navigation, pin, historical-reference, and warning gates. No production index activation is in scope.
 
 ## Post-Batch 06 reconciliation
 
@@ -54,3 +57,13 @@ For the Han scan, paths are resolved through the registry, then UTF-8 text is sc
 The Han counts are an upper bound: they include source references, identifiers, protected examples, localized names, and other non-prose spans. The Batch 06 `TRANSLATE` scan follows migrated paths, while the Batch 05 table counted baseline paths only, so the raw counts are not directly comparable and are not a completion percentage. Continue classifying ordinary prose, necessary localization, historical originals, generated material, and machine identifiers separately.
 
 The isolated Sparse evaluation is recorded in [Batch 06](issue-55-batch-06.md) and [its JSON result](issue-55-multilingual-evaluation.json). English hit@6 was 11/12; Chinese hit@6 was 7/12; paired both-language hit@6 was 7/12. This identifies a multilingual retrieval gap in the alias-free Sparse baseline. The result does not establish Search→Read correctness; runtime integration remains under #25 ownership. The canonical-en pin is now 130 files with corpus SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2`; the frozen B2 digest remains `6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99`.
+
+## Post-Batch 07 reconciliation
+
+Batch 07 translates the maintained prose in `knowledge/tools/extract_rt.py` and its generated `knowledge/00-data/README.md`. The renderer now lives at the repository path used by the README, preserves the three item/liquid/pump conversion rows and the source-derived `turret_shots.json` evidence appendix, and regenerates the README from the checked-in JSON tables. The JSON tables and their values were not edited. The full server reflection was not rerun because `out/_server160.jar` and `jre21/bin/java.exe` are absent from this checkout.
+
+The generated README remains 319 lines. Its numeric-token multiset matches the pre-migration README, and both migrated files contain no Han or fullwidth characters. The translated README is excluded from the 130-file runtime corpus; neither it nor the extractor source is a retrieval input. The `canonical-en-v1` and retrieval-input pins, frozen `b2-v1` inputs, and Batch 06 query/evaluation artifacts remain unchanged. No runtime index or production state was changed.
+
+Following the baseline registry and the same path-resolution/fence scan, the 245 `TRANSLATE` rows have 232 files at their baseline path and 13 followed to registered destinations. Current `TRANSLATE` contents have 230 Han-bearing files, 7,313 Han lines outside fences, 493 inside fences, and 148,124 Han characters. The two Batch 07 files now scan clean. These are inventory diagnostics, not a prose-completion percentage; other disposition classes were not changed by this batch.
+
+The Knowledge Schema warning baseline remains 333; Batch 07 does not suppress warning codes. Batch details and local validation are in [Batch 07](issue-55-batch-07.md).
