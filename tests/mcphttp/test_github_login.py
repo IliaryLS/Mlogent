@@ -1,11 +1,15 @@
 """GitHub bridge contract tests; provider requests are mocked, no real credentials."""
 import hashlib
+import base64
 from html.parser import HTMLParser
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -13,6 +17,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import mlog_oauth as oauth
 import mlog_github_login as github
+import mlog_acl as acl
+import mlog_mcp_http_profiles as http_profiles
 
 
 class Inputs(HTMLParser):
@@ -116,6 +122,71 @@ class GithubLogin(unittest.TestCase):
         self.assertEqual(entry["user"], "github:123")
         self.assertEqual(entry["code_challenge"], self.fields["code_challenge"])
         self.assertEqual(oauth._authorize_post(urlencode(fields).encode(), {"Cookie": self.cookie})[0], 401)
+
+    def test_github_identity_flows_through_token_bearer_and_tools_list(self):
+        users_file = Path(self.temp.name) / "users.json"
+        users_file.write_text(json.dumps({
+            "static_profile": "reader",
+            "profiles": {"c2_mlog_kb_only": {
+                "label": "C2 mlog_kb only", "rpm": 30,
+                "repo_code": False, "tools": ["mlog_kb"],
+            }},
+        }), encoding="utf-8")
+        self.enterContext(patch.object(acl, "USERS_FILE", str(users_file)))
+        self.enterContext(patch.dict(os.environ, {"MLOG_GITHUB_PROFILE": "c2_mlog_kb_only"}))
+        verifier = "local-integration-pkce-verifier-1234567890"
+        self.fields["code_challenge"] = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode("ascii")).digest()
+        ).rstrip(b"=").decode("ascii")
+
+        # Mock only GitHub's two provider HTTP responses. The authorization
+        # code, PKCE exchange, OAuth resolver, HTTP Bearer auth, and ACL filter
+        # all run through their real local implementations.
+        fields = self.finish()
+        consent = oauth._authorize_post(urlencode(fields).encode(), {"Cookie": self.cookie})
+        self.assertEqual(consent[0], 302)
+        code = parse_qs(urlsplit(consent[3]["Location"]).query)["code"][0]
+        token_response = oauth._token(urlencode({
+            "grant_type": "authorization_code", "code": code,
+            "client_id": self.fields["client_id"],
+            "redirect_uri": self.fields["redirect_uri"],
+            "code_verifier": verifier,
+        }).encode())
+        self.assertEqual(token_response[0], 200)
+        access_token = json.loads(token_response[2])["access_token"]
+        self.assertEqual(oauth.resolve(access_token)["profile"], "c2_mlog_kb_only")
+        self.assertEqual(oauth.resolve(access_token)["user"], "github:123")
+
+        server = http_profiles.Server(("127.0.0.1", 0), http_profiles.Handler,
+                                      token="required-static-token", quiet=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+
+        def fake_core(payload, emit):
+            emit({"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+                "tools": [{"name": "mlog_kb", "description": "Knowledge search",
+                           "inputSchema": {"properties": {"kind": {
+                               "enum": ["knowledge", "all", "code"],
+                           }}}},
+                          {"name": "mlog_sim", "description": "Simulation",
+                           "inputSchema": {"properties": {}}}],
+            }})
+
+        with patch.object(http_profiles.M, "handle", side_effect=fake_core):
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+            connection.request("POST", "/mcp", body=body, headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + access_token,
+            })
+            response = connection.getresponse()
+            payload = json.loads(response.read())
+            connection.close()
+        self.assertEqual(response.status, 200)
+        self.assertEqual([tool["name"] for tool in payload["result"]["tools"]], ["mlog_kb"])
 
     def test_expiry_and_provider_errors_fail_closed(self):
         self.start()

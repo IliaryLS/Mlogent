@@ -31,8 +31,6 @@ jobs:
         with:
           node-version: '20'
 
-      # 模组（MlogAuxiliary / GriefToBan）已拆为同级独立项目，本仓库不再带它们的脚本，
-      # gate.py 会把依赖它们的步骤降级为 SKIP（quickcheck / rhinoparity / ui / package / gtb）。
       - name: 仓库门禁
         run: python tools/run_repository_gate_ci.py
 
@@ -53,6 +51,12 @@ jobs:
 
       - name: Remote MCP C2 runner unit tests
         run: python tests/kbruntime/test_mcp_remote_acceptance.py
+
+      - name: OAuth lifecycle and profile mapping
+        run: python tests/mcphttp/test_oauth_lifecycle.py
+
+      - name: Ops MCP gateway schema and authorization
+        run: python tests/mcphttp/test_ops_gateway.py
 
       - name: Chinese-English retrieval terminology
         run: python tests/cjken/run_cjken_tests.py

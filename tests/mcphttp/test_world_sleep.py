@@ -4,6 +4,7 @@ split TCP/UDP IDs, no wake on discovery, and fail-closed empty-world shutdown.
 import asyncio
 import base64
 import json
+import os
 import random
 import re
 from pathlib import Path
@@ -19,6 +20,88 @@ from unittest.mock import AsyncMock, Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import world_sleep as sleep
 from world_sleep_protocol import Proxy, DISCOVER, KEEPALIVE, SLEEP_TEXT, WAKE_TEXT, frame, read_packet, register, discovery, running_discovery
+
+
+class ControlSocketPermissionTests(unittest.TestCase):
+    def test_unconfigured_socket_stays_owner_only(self):
+        path = Path('sleep.sock')
+        chmod = Mock()
+        chown = Mock()
+        with patch.dict(os.environ, {}, clear=True):
+            with patch.object(sleep.os, 'chmod', chmod), patch.object(sleep.os, 'chown', chown, create=True):
+                sleep.configure_control_socket_permissions(path)
+        chmod.assert_called_once_with(path, 0o600)
+        chown.assert_not_called()
+
+    def test_configured_group_gets_socket_access(self):
+        path = Path('sleep.sock')
+        chmod = Mock()
+        chown = Mock()
+        with patch.dict(os.environ, {'MLOG_WORLD_CONTROL_GROUP': ' mlogent-world-control '}, clear=True):
+            with patch.object(sleep, '_lookup_control_group_gid', return_value=4242) as lookup:
+                with patch.object(sleep.os, 'chmod', chmod), patch.object(sleep.os, 'chown', chown, create=True):
+                    sleep.configure_control_socket_permissions(path)
+        lookup.assert_called_once_with('mlogent-world-control')
+        chown.assert_called_once_with(path, -1, 4242)
+        chmod.assert_called_once_with(path, 0o660)
+
+    def test_configured_group_failure_does_not_apply_group_mode(self):
+        path = Path('sleep.sock')
+        chmod = Mock()
+        with patch.dict(os.environ, {'MLOG_WORLD_CONTROL_GROUP': 'missing-group'}, clear=True):
+            with patch.object(sleep, '_lookup_control_group_gid', side_effect=ValueError('unknown group')):
+                with patch.object(sleep.os, 'chmod', chmod):
+                    with self.assertRaisesRegex(ValueError, 'unknown group'):
+                        sleep.configure_control_socket_permissions(path)
+        chmod.assert_not_called()
+
+
+class ControlSocketStartupOrderingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_socket_is_secured_before_asyncio_starts_listening(self):
+        events = []
+        listener = Mock()
+        listener.bind.side_effect = lambda _path: events.append('bind')
+        ready_server = object()
+
+        def secure(path):
+            events.append('secure')
+
+        async def start_server(_handler, *, sock, limit):
+            self.assertIs(sock, listener)
+            self.assertEqual(limit, 8 * 1024 * 1024)
+            events.append('listen')
+            return ready_server
+
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'sleep.sock'
+            with patch.object(sleep.socket, 'AF_UNIX', 1, create=True):
+                with patch.object(sleep.socket, 'SOCK_STREAM', 1, create=True):
+                    with patch.object(sleep.socket, 'socket', return_value=listener):
+                        with patch.object(sleep, 'configure_control_socket_permissions', side_effect=secure):
+                            with patch.object(sleep.asyncio, 'start_unix_server', side_effect=start_server, create=True):
+                                result = await sleep.start_control_server(object(), path)
+
+        self.assertIs(result, ready_server)
+        self.assertEqual(events, ['bind', 'secure', 'listen'])
+        listener.close.assert_not_called()
+
+    async def test_permission_failure_closes_socket_and_removes_path_before_listen(self):
+        listener = Mock()
+        start_server = AsyncMock()
+
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'sleep.sock'
+            with patch.object(sleep.socket, 'AF_UNIX', 1, create=True):
+                with patch.object(sleep.socket, 'SOCK_STREAM', 1, create=True):
+                    with patch.object(sleep.socket, 'socket', return_value=listener):
+                        with patch.object(sleep, 'configure_control_socket_permissions', side_effect=ValueError('bad group')):
+                            with patch.object(sleep.asyncio, 'start_unix_server', start_server, create=True):
+                                with self.assertRaisesRegex(ValueError, 'bad group'):
+                                    await sleep.start_control_server(object(), path)
+            self.assertFalse(path.exists())
+
+        listener.close.assert_called_once()
+        start_server.assert_not_awaited()
 
 
 class RunningDiscoveryTests(unittest.TestCase):

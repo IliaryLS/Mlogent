@@ -1103,7 +1103,10 @@ def analyse(lines: list[str], links: list[str] | None = None, ipt: int = 2,
             f"can only write numbers, so this is the normal form, not a mistake -- but a "
             f"literal target is a promise about the statements above it, so inserting or "
             f"deleting one statement shifts every target below it; re-check them after "
-            f"editing (0-based: the first statement is 0)"))
+            f"editing (0-based: the first statement is 0). "
+            "Before changing statement count, use mlog_schem(mode='decode') to "
+            "symbolize jumps and inspect @counter/address-sensitivity diagnostics; "
+            "do not assume address-sensitive code is safe to recompile."))
 
     # ---- 病毒逻辑 / virus logic: `ucontrol build ... @this` ---------------
     # The last argument of `ucontrol build` is the config copied onto the new

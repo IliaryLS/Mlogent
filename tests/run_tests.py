@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -325,6 +326,7 @@ SUITE: list[tuple[str, str, str | None]] = [
     ("tool/aigenerated",       "aigenerated", None),
     ("gen/normalized",         "gen",     None),
     ("tool/mcp",               "mcp",     None),
+    ("tool/mcp-v2",            "mcp-v2",  None),
     ("cross/unit-verdicts",    "cross",   None),
     ("values/cross-fold",     "crossvalues", None),
 ]
@@ -633,13 +635,15 @@ def digest_gen() -> dict:
     return out
 
 
-def digest_mcp() -> dict:
-    """The MCP server must hand out the tool list and serve real results."""
+def digest_mcp(schema_version: str = "v1") -> dict:
+    """Golden one transport/schema contract without erasing V1 compatibility."""
     out: dict = {}
     server = HERE.parent / "tools" / "mlog_mcp.py"
+    child_env = dict(os.environ)
+    child_env["MLOG_MCP_SCHEMA_VERSION"] = schema_version
     p = subprocess.Popen([sys.executable, str(server)], stdin=subprocess.PIPE,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, encoding="utf-8", errors="replace")
+                         text=True, encoding="utf-8", errors="replace", env=child_env)
 
     def rpc(obj):
         p.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
@@ -650,7 +654,12 @@ def digest_mcp() -> dict:
         hello = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         out["server"] = hello["result"]["serverInfo"]["name"]
         tools = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-        out["tools"] = [t["name"] for t in tools]
+        names = [t["name"] for t in tools]
+        if schema_version == "v2":
+            from mlogent.mcp.router import TOOLS_V2
+            out["tools"] = [name for name in names if name in {t["name"] for t in TOOLS_V2}]
+        else:
+            out["tools"] = names
         chk = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                    "params": {"name": "mlog_check",
                               "arguments": {"path": str(CASES / "link-hyphen-ok.mlog")}}})
@@ -671,7 +680,10 @@ DIGESTS = {
     "crossvalues": lambda _f: digest_cross_values(),
     "aigenerated": lambda _f: digest_aigenerated(),
     "gen": lambda _f: digest_gen(),
-    "mcp": lambda _f: digest_mcp(),
+    # Keep the legacy tools/list contract as a separate golden, and add an
+    # explicit V2 golden. This makes a schema change intentional and reviewable.
+    "mcp": lambda _f: digest_mcp("v1"),
+    "mcp-v2": lambda _f: digest_mcp("v2"),
     "odd": lambda _f: digest_odd(),
 }
 
@@ -744,7 +756,11 @@ def main() -> int:
 
     # A case that disappeared from the suite is a failure, not a note: otherwise
     # "delete the case that broke" is a green path past the whole gate.
-    missing = sorted(set(want) - set(got))
+    expected_scope = {
+        label for label in want
+        if not args.case or args.case.lower() in label.lower()
+    }
+    missing = sorted(expected_scope - set(got))
     for label in missing:
         bad += 1
         print(f"STALE {label}  (in expected.json, no longer in the suite)")

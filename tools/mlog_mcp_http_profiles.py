@@ -1,38 +1,14 @@
 #!/usr/bin/env python
-"""mlog_mcp_http.py -- the MCP server over HTTP, for deployment on a server.
+"""mlog_mcp_http_profiles.py -- the MCP server over HTTP, for deployment on a server.
 
 `mlog_mcp.py` speaks JSON-RPC over stdin/stdout, which is right when the client
 and the tools live in the same place.  A server-hosted deployment needs the
 opposite: one long-lived process, many clients, and a health check something
 else can poll.  So this file adds a transport -- not a second tool surface.  It
 imports `mlog_mcp.handle` and lets the same method table answer.
-
-Transport shape (MCP "streamable HTTP", the simple part of it):
-
-    POST /mcp     JSON-RPC request or batch; 200 with the reply, or 202 for
-                  notifications (a notification has no id, so there is nothing
-                  to say back)
-    GET  /health  200 JSON: name, version, tool count, repo, uptime
-    GET  /mcp     405 -- this build does not stream server->client messages;
-                  every tool here is request/response, so SSE would be a
-                  promise the tools cannot keep
-
-Auth is a single bearer token (`--token` or `MLOG_MCP_TOKEN`).  Off by default so
-that `127.0.0.1` works out of the box; turn it on the moment the bind address is
-not loopback.  The process refuses to bind to a non-loopback address without a
-token unless `--insecure` says otherwise, because an unauthenticated mlog
-executor on a public port is a remote code execution endpoint: `mlog_sim` runs
-caller-supplied mlog and `world_js` runs Rhino.
-
-Run:
-    python tools/mlog_mcp_http.py --port 8765 --token "$MLOG_MCP_TOKEN"
 """
 from __future__ import annotations
 
-import mlog_acl as ACL
-import mlog_resource_policy as LIMITS
-import mlog_oauth as OAUTH
-import mlog_resource_scheduler as RES
 import argparse
 import json
 import os
@@ -49,6 +25,20 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+import mlog_acl as ACL  # noqa: E402
+import mlog_resource_policy as LIMITS  # noqa: E402
+import mlog_oauth as OAUTH  # noqa: E402
+import mlog_ops_gateway as OPS  # noqa: E402
+import mlog_resource_scheduler as RES  # noqa: E402
+from mlogent.mcp.router import (  # noqa: E402
+    TOOLS_V2,
+    dispatch_v2_tool,
+    invoke_world_tool,
+    is_v2_schema_enabled,
+    normalize_tool_call,
+    select_tools_catalog_with_world,
+)
+
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -56,10 +46,10 @@ except Exception:  # pragma: no cover
     pass
 
 import mlog_mcp as M  # noqa: E402
-from mlogent.mcp.apps import Apps
+from mlogent.mcp.apps import Apps  # noqa: E402
 
 try:
-    import world_mcp as W  # noqa: E402  (42 个 world_* 工具，薄壳直连活世界 daemon)
+    import world_mcp as W  # noqa: E402
 except Exception:  # pragma: no cover
     W = None
 
@@ -80,7 +70,18 @@ def _rpc_error(payload, code, message):
             "error": {"code": code, "message": message}}
 
 
-def dispatch(payload, profile="runner", principal="static", apps=None):
+def _world_adapter(world_tool_name: str, profile: str):
+    def _call(args: dict):
+        # Authorization must be checked against the final handler selected by
+        # the adapter. In particular `processors + include_code` dispatches to
+        # world_logic_code, which is a stronger grant than world_logic.
+        if not ACL.allows(profile, world_tool_name, args):
+            raise PermissionError(ACL.deny_message(profile, world_tool_name))
+        return invoke_world_tool(W, world_tool_name, args)
+    return _call
+
+
+def dispatch(payload, profile="runner", principal="static", apps=None, access_token=None):
     """Run one JSON-RPC object (or a batch) and return (status, reply_or_None)."""
     if isinstance(payload, list):
         if not payload:
@@ -91,7 +92,8 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
                 "code": -32600, "message": "Use a flat batch of at most 16 requests."}}
         replies = []
         for item in payload:
-            status, reply = dispatch(item, profile, principal, apps=apps)
+            status, reply = dispatch(item, profile, principal, apps=apps,
+                                     access_token=access_token)
             if status == 400:
                 return status, reply
             if reply is not None:
@@ -110,38 +112,76 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
     _name = _params.get("name")
     if not isinstance(_name, str):
         _name = ""
+    def _ops_subject():
+        entry = OAUTH.resolve(access_token) if access_token else None
+        return OAUTH.ops_subject(entry)
+
+    if _method == "tools/call" and _name == OPS.AUTHORIZATION_TOOL:
+        if OAUTH.ops_scope_upgrade_required(access_token):
+            return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+                "content": [{
+                    "type": "text",
+                    "text": "此 GitHub 身份已有运维授权；重新授权后才能调用只读诊断工具。",
+                }],
+                "isError": True,
+                "_meta": {"mcp/www_authenticate": [OAUTH.ops_scope_challenge()]},
+            }}
+        if _ops_subject():
+            return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+                "content": [{"type": "text", "text": "Ops 诊断范围已授权。"}],
+                "isError": False,
+            }}
+        return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+            "content": [{"type": "text", "text": "此 GitHub 身份尚未获授运维权限。"}],
+            "isError": True,
+        }}
+
+    if _method == "tools/call" and _name in OPS.TOOLS:
+        if OAUTH.ops_scope_upgrade_required(access_token):
+            return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+                "content": [{
+                    "type": "text",
+                    "text": "此 GitHub 身份已有运维授权；重新授权后才能调用只读诊断工具。",
+                }],
+                "isError": True,
+                "_meta": {"mcp/www_authenticate": [OAUTH.ops_scope_challenge()]},
+            }}
+        subject = _ops_subject()
+        authorized = lambda: _ops_subject() == subject if subject else False
+        ok, value = OPS.call(_name, _params.get("arguments", {}), subject, authorized)
+        _record_ops_decision(_name, subject, ok, value if not ok else None)
+        return 200, {"jsonrpc": "2.0", "id": payload.get("id"), "result": {
+            "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}],
+            "structuredContent": value, "isError": not ok,
+        }}
     if _method == "tools/call":
-        if not ACL.allows(profile, _name):
+        arguments = _params.get("arguments", {})
+        if not isinstance(arguments, dict):
+            return 200, _rpc_error(payload, -32602, "Tool arguments must be an object.")
+        try:
+            normalize_tool_call(_name, arguments)
+        except ValueError as exc:
+            return 200, _rpc_error(payload, -32602, str(exc))
+        if not ACL.allows(profile, _name, arguments):
             return 200, {"jsonrpc": "2.0", "id": payload.get("id"),
                          "result": {"content": [{"type": "text",
                                                  "text": ACL.deny_message(profile, _name)}],
                                     "isError": True}}
-        arguments = _params.get("arguments", {})
-        if not isinstance(arguments, dict):
-            return 200, _rpc_error(payload, -32602, "Tool arguments must be an object.")
-        if profile == "reader" and _name == "mlog_extract" and arguments.get("format", "mlog") != "mlog":
-            return 200, _rpc_error(payload, -32602, "The reader profile supports mlog extraction only.")
-        refusal = ACL.argument_refusal(profile, _name, arguments)
-        if refusal:
-            return 200, _rpc_error(payload, -32602, refusal)
-        refusal = LIMITS.refusal(_name, arguments)
-        if refusal:
-            return 200, _rpc_error(payload, -32602, refusal)
         quota_tool = _name
-        # Opening an author form is a normal request. Its actual submission
-        # consumes the work quota, so UI generation is not charged twice.
-        if (apps and _name in ("mlog_gen", "mlog_inject")
-                and apps.permitted("mlog_signature_request", lambda name: ACL.allows(profile, name))
-                and apps._unsigned_without_author(_name, arguments)):
-            quota_tool = "mlog_signature_request"
         _ok, _wait = ACL.allow(principal, profile, quota_tool)
         if not _ok:
-            label = "处理额度" if ACL.quota_bucket(profile, quota_tool) == "work" else "普通额度"
+            label = "工作" if ACL.quota_bucket(profile, quota_tool) == "work" else ""
             return 200, {"jsonrpc": "2.0", "id": payload.get("id"),
                          "error": {"code": -32002,
                                    "message": "请求太快，%d 秒后再试（%s，%s每分钟 %d 次）"
                                               % (_wait, ACL.get(profile).get("label") or profile,
                                                  label, ACL.rpm(profile, quota_tool))}}
+        arg_issue = ACL.argument_refusal(profile, _name, arguments)
+        if arg_issue:
+            return 200, _rpc_error(payload, -32602, arg_issue)
+        refusal = LIMITS.refusal(_name, arguments)
+        if refusal:
+            return 200, _rpc_error(payload, -32602, refusal)
     try:
         arguments = _params.get("arguments") if isinstance(_params.get("arguments"), dict) else {}
         requests = (RES.requests_for_tool(
@@ -153,10 +193,39 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         with SCHEDULER.hold_many(requests):
             special = apps.handle(payload, principal, lambda name: ACL.allows(profile, name)) if apps else None
             if special is not None:
+                if apps is not None:
+                    special = apps.decorate_reply(
+                        payload, special, lambda name: ACL.allows(profile, name))
                 collected.append(special)
             elif (W is not None and _method == "tools/call"
                     and _name in getattr(W, "HANDLERS", {})):
                 W.handle(payload, emit=collected.append)
+            elif _method == "tools/call" and getattr(M.handle, "__module__", "") == "mlog_mcp":
+                try:
+                    images = []
+                    handled, out = dispatch_v2_tool(
+                        _name,
+                        arguments,
+                        mlog_module=M,
+                        world_adapter=lambda handler: _world_adapter(handler, profile),
+                        images=images,
+                    )
+                    if handled:
+                        text = json.dumps(out, ensure_ascii=False)
+                        if _name == "mlog_kb" and hasattr(M, "_log_kb_metrics"):
+                            M._log_kb_metrics(out, text, (time.time() - _t0) * 1000)
+                        collected.append({"jsonrpc": "2.0", "id": payload.get("id"),
+                                          "result": {"content": [{"type": "text", "text": text}, *images],
+                                                     "isError": False}})
+                    else:
+                        M.handle(payload, emit=collected.append)
+                except Exception as exc:
+                    if _name == "mlog_kb" and hasattr(M, "_log_kb_metrics"):
+                        M._log_kb_metrics(None, "", (time.time() - _t0) * 1000, type(exc).__name__)
+                    collected.append({"jsonrpc": "2.0", "id": payload.get("id"),
+                                      "result": {"content": [{"type": "text",
+                                                              "text": "%s: %s" % (type(exc).__name__, exc)}],
+                                                 "isError": True}})
             else:
                 M.handle(payload, emit=collected.append)
     except RES.ResourceError as exc:
@@ -170,8 +239,6 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
         _res = (_reply or {}).get("result") or {}
         _txt = (_res.get("content") or [{}])[0]
         if _nm == "mlog_kb":
-            # The shared MCP handler logs bounded metrics. Keep transport-level
-            # byte/latency telemetry here without writing snippets or queries.
             try:
                 _data = json.loads(str(_txt.get("text", "")))
             except (TypeError, ValueError):
@@ -198,7 +265,11 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
     if _method == "tools/list" and isinstance(_reply, dict):
         _res = _reply.get("result")
         if isinstance(_res, dict) and isinstance(_res.get("tools"), list):
-            if W is not None:
+            unpatched_core = getattr(M.handle, "__module__", "") == "mlog_mcp"
+            if unpatched_core:
+                _res["tools"] = select_tools_catalog_with_world(
+                    M.TOOLS, getattr(W, "TOOLS", []) if W is not None else [])
+            elif W is not None:
                 _res["tools"] = _res["tools"] + list(W.TOOLS)
             if apps is not None:
                 _res["tools"] = list(_res["tools"]) + apps.catalog(lambda name: ACL.allows(profile, name))
@@ -215,22 +286,40 @@ def dispatch(payload, profile="runner", principal="static", apps=None):
                         _res["tools"][index] = {**tool, "inputSchema": {
                             **schema, "properties": fields}}
                         break
+            ops_subject = _ops_subject()
+            if ops_subject:
+                ops_tools = OPS.catalog(
+                    ops_subject, lambda: _ops_subject() == ops_subject)
+                _res["tools"].extend(ops_tools)
+                _record_ops_decision(
+                    "tools/list", ops_subject, bool(ops_tools),
+                    None if ops_tools else {"error": "unavailable"})
+            elif OAUTH.ops_scope_upgrade_required(access_token):
+                # Keep the reauthorization path independent of gateway health.
+                _res["tools"].append(OPS.authorization_tool())
     if _method == "initialize" and isinstance(_reply, dict):
         if apps is not None:
             _reply["result"]["capabilities"]["resources"] = {}
         _si = ((_reply.get("result") or {}).get("serverInfo"))
         if isinstance(_si, dict):
             _si["name"] = "Mlogent世界服务器"
-    if apps is not None:
-        _reply = apps.decorate_reply(payload, _reply, lambda name: ACL.allows(profile, name))
     return 200, _reply
+
+
+def _record_ops_decision(tool, subject, allowed, error):
+    """Audit the MCP boundary without recording outputs, arguments or tokens."""
+    record = {"event": "ops_mcp_authorization", "tool": tool,
+              "subject": subject, "allowed": bool(allowed)}
+    if isinstance(error, dict):
+        record["error"] = error.get("error")
+        record["outcome_unknown"] = bool(error.get("outcome_unknown"))
+    sys.stderr.write(json.dumps(record, separators=(",", ":")) + "\n")
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "mlog-mcp-http/" + M.VERSION
     protocol_version = "HTTP/1.1"
 
-    # -- plumbing ---------------------------------------------------------
     def log_message(self, fmt, *args):
         if not self.server.quiet:
             sys.stderr.write("%s %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
@@ -259,6 +348,7 @@ class Handler(BaseHTTPRequestHandler):
     def _auth_profile(self):
         """The profile this request may use, or None when unauthenticated."""
         self._user = "anon"
+        self._access_token = None
         if not self.server.token:
             self._user = "static"
             return ACL.static_profile()
@@ -273,6 +363,7 @@ class Handler(BaseHTTPRequestHandler):
         entry = OAUTH.resolve(got)
         if not entry:
             return None
+        self._access_token = got
         self._user = entry.get("user") or entry.get("client_id") or "oauth"
         return entry.get("profile") or "runner"
 
@@ -291,7 +382,6 @@ class Handler(BaseHTTPRequestHandler):
                    {"WWW-Authenticate": OAUTH.never_challenge()})
         return False
 
-    # -- routes -----------------------------------------------------------
     def do_GET(self):
         path = self.path.split("?")[0]
         _qs = {}
@@ -305,9 +395,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             if not self._guard():
                 return
+            tool_count = len(TOOLS_V2) if is_v2_schema_enabled() else len(M.TOOLS)
             self._send(200, {
                 "ok": True, "name": M.NAME, "version": M.VERSION,
-                "protocol": M.PROTO, "tools": len(M.TOOLS),
+                "protocol": M.PROTO, "tools": tool_count,
                 "repo": str(HERE.parent), "python": sys.version.split()[0],
                 "uptime_s": round(time.time() - START, 1),
                 "pid": os.getpid(),
@@ -358,8 +449,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, _json_body(raw))
             return
 
+        access_token = getattr(self, "_access_token", None)
         status, reply = dispatch(payload, getattr(self, "_profile", "runner"),
-                                getattr(self, "_user", "anon"), apps=self.server.apps)
+                                getattr(self, "_user", "anon"), apps=self.server.apps,
+                                access_token=access_token)
         extra = {}
         head = payload[0] if isinstance(payload, list) and payload else payload
         if isinstance(head, dict) and head.get("method") == "initialize":
@@ -410,9 +503,10 @@ def main(argv=None) -> int:
         print("cannot listen on %s:%d: %s" % (args.bind, args.port, exc), file=sys.stderr)
         return 1
     host, port = httpd.server_address[:2]
+    tool_count = len(TOOLS_V2) if is_v2_schema_enabled() else len(M.TOOLS)
     print(json.dumps({"listening": "http://%s:%d/mcp" % (host, port),
                       "health": "http://%s:%d/health" % (host, port),
-                      "tools": len(M.TOOLS), "auth": bool(args.token),
+                      "tools": tool_count, "auth": bool(args.token),
                       "protocol": M.PROTO}, ensure_ascii=False), flush=True)
     try:
         httpd.serve_forever()
