@@ -25,3 +25,5 @@ DOC.PHASE2.2.PERSISTENCE.001	docs/Phase2.2数据持久化实施计划.md	docs/ph
 DOC.PHASE2.3A.KNOWLEDGE.RUNTIME.001	docs/Phase2.3-AKnowledge Runtime架构与实施计划.md	docs/phase2.3a-knowledge-runtime-architecture-and-implementation-plan.md	migrated: Batch 13
 DOC.PHASE2.3B.ACTIVE.CORPUS.REVIEW.001	docs/Phase2.3-B活动语料59题答案命中复核清单.md	docs/phase2.3b-active-corpus-59-answer-hit-review-checklist.md	migrated: Batch 13
 DOC.PHASE2.3B.KNOWLEDGE.CALIBRATION.001	docs/Phase2.3-B知识质量校准计划.md	docs/phase2.3b-knowledge-quality-calibration-plan.md	migrated: Batch 13
+DOC.WORLD.BACKEND.REFRACTOR.001	docs/World后端重构计划.md	docs/world-backend-refactor-plan.md	migrated: Batch 15
+DOC.DATABASE.ARCHITECTURE.BOUNDARIES.001	docs/数据库架构与数据边界设计.md	docs/database-architecture-and-data-boundary-design.md	migrated: Batch 15

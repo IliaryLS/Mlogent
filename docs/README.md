@@ -6,6 +6,8 @@ The repository has two documentation layers. The **knowledge/** directory is the
 | --- | --- |
 | [Repository structure and data flow](repository-structure-and-data-flow.md) | Start here for the repository layout, data flow, and commands. |
 | [Internal tool package layout](tool-package-layout.md) | Review the internal Python module boundaries, preserved CLI/MCP entry points, and focused validation coverage. |
+| [Database architecture and data boundaries](database-architecture-and-data-boundary-design.md) | Review database authority, proposed schemas, ownership boundaries, migration rules, fencing, and recovery constraints. |
+| [Persistent World Backend Refactor](world-backend-refactor-plan.md) | Review World module boundaries, lifecycle behavior, verification evidence, and the remaining acceptance items. |
 | [Simulation VM Spike design and validation plan](simulation-vm-spike-design-and-validation-plan.md) | Review execution boundaries, isolation options, benchmark scenarios, and security gates before simulation-worker sandbox work. |
 | [Phase 2.0 concurrency stress baseline](phase2.0-concurrency-stress-baseline.md) | Reproduce the original concurrency measurement and review its scope, metrics, and limitations. |
 | [Phase 2.1 resource boundaries and scheduling design](phase2.1-resource-boundaries-and-scheduling-design.md) | Review resource classification, scheduling guarantees, constraints, and the recorded acceptance results. |
@@ -14,7 +16,6 @@ The repository has two documentation layers. The **knowledge/** directory is the
 | [Phase 2.3-B active corpus 59-question answer-hit review checklist](phase2.3b-active-corpus-59-answer-hit-review-checklist.md) | Inspect manual-review candidates while retaining their original query and answer text as multilingual evaluation data. |
 | [Phase 2.3-B Knowledge Quality calibration plan](phase2.3b-knowledge-quality-calibration-plan.md) | Review answerability labels, single-reviewer calibration gates, abstention policy, and the current not-ready status. |
 | [Backend refactor acceptance](后端重构验收.md) | Review the Sidecar module boundaries, release wrap-up, acceptance results, and environment limitations (2026-11-19). |
-| [World backend refactor plan](World后端重构计划.md) | Review the persistent World backend dependencies, transport separation, and remaining validation scope. |
 | [Quick reference](速查卡.md) | Find the right document from a one-page guide. |
 | [Assertion table](断言表.md) | Cite a conclusion by an ID such as `L1-03`, which is shared by claims, docsig, and probes. The table contains only IDs and acceptance criteria and leaves mechanism explanations to the knowledge articles. |
 | [Verification records](验证记录.md) | Trace an assertion to its original evidence, command, and output. The `src` field in `knowledge/08-evidence/claims.jsonl` points to lines here. Deleting lines can break those references. |
