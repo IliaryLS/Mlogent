@@ -19,7 +19,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+
+      - name: Verify exact Mlogent PR source revision
+        env:
+          EXPECTED_MLOGENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Mlogent source revision: $actual"
+          test "$actual" = "$EXPECTED_MLOGENT_SHA"
 
       - uses: actions/checkout@v4
         with:
@@ -72,7 +82,8 @@ jobs:
                   "status_units": [], "log_units": [],
               }, stream)
           with open(gateway_path, "w", encoding="utf-8") as stream:
-              json.dump({"enabled": True, "socket_path": socket_path}, stream)
+              json.dump({"enabled": True, "socket_path": socket_path,
+                         "service_instance": "e2e-ops"}, stream)
           PY
           chmod 0644 "$runtime_config"
           chmod 0600 "$gateway_config"

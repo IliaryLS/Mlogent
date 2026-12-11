@@ -4,14 +4,16 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import threading
 
 import mlog_ops_transport as transport
 
 
-ROOT = Path(__file__).resolve().parent.parent
-CONFIG = Path(os.environ.get("MLOG_OPS_GATEWAY_CONFIG", ROOT / "out" / "ops_gateway.json"))
+CONFIG_PATH_ENV = "MLOG_OPS_GATEWAY_CONFIG"
+SERVICE_INSTANCE_ENV = "MLOG_OPS_SERVICE_INSTANCE"
 MAX_CONFIG = 4096
+INSTANCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 EXPOSED_ACTIONS = frozenset({
     "uptime", "cpu", "memory", "disk", "processes", "network", "service_status",
 })
@@ -32,17 +34,53 @@ def _unique_object(pairs):
     return value
 
 
+def _trusted_metadata(metadata):
+    """Accept only root/service-owned metadata that is not group/world writable."""
+    if os.name != "posix" or not hasattr(os, "geteuid"):
+        return False
+    return (metadata.st_uid in {0, os.geteuid()}
+            and not (metadata.st_mode & 0o022))
+
+
 def _configuration():
-    try:
-        metadata = CONFIG.stat()
-        if metadata.st_size > MAX_CONFIG or metadata.st_mode & 0o022:
-            return None
-        data = json.loads(CONFIG.read_text(encoding="utf-8"), object_pairs_hook=_unique_object)
-    except (OSError, ValueError, UnicodeError, RecursionError):
+    config_value = os.environ.get(CONFIG_PATH_ENV)
+    instance = os.environ.get(SERVICE_INSTANCE_ENV)
+    if (not config_value or not instance
+            or instance == "disabled"
+            or INSTANCE_ID.fullmatch(instance) is None):
         return None
-    if (not isinstance(data, dict) or data.keys() != {"enabled", "socket_path"}
+    config_file = Path(config_value)
+    if not config_file.is_absolute() or os.name != "posix":
+        return None
+
+    descriptor = None
+    try:
+        if config_file.resolve(strict=True) != config_file:
+            return None
+        parent_metadata = config_file.parent.stat()
+        if (not stat.S_ISDIR(parent_metadata.st_mode)
+                or not _trusted_metadata(parent_metadata)):
+            return None
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(str(config_file), flags)
+        metadata = os.fstat(descriptor)
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_CONFIG
+                or not _trusted_metadata(metadata)):
+            return None
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            raw = stream.read(MAX_CONFIG + 1)
+        if len(raw) > MAX_CONFIG:
+            return None
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+    except (OSError, ValueError, UnicodeError, RecursionError, RuntimeError):
+        return None
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+    if (not isinstance(data, dict) or data.keys() != {"enabled", "socket_path", "service_instance"}
             or type(data.get("enabled")) is not bool
-            or not isinstance(data.get("socket_path"), str)):
+            or not isinstance(data.get("socket_path"), str)
+            or data.get("service_instance") != instance):
         return None
     path = data["socket_path"]
     if (not path or len(path) > 1024 or "\x00" in path

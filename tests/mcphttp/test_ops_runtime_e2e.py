@@ -26,6 +26,7 @@ os.environ["MLOG_OAUTH_BASE"] = "https://mcp.ops-e2e.invalid"
 os.environ["MLOG_OAUTH_PASSWORD"] = "integration-fixture-only"
 os.environ["MLOG_OAUTH_STORE"] = str(Path(TEST_HOME.name) / "oauth-state.json")
 os.environ["MLOG_USERS_FILE"] = str(Path(TEST_HOME.name) / "users.json")
+os.environ["MLOG_OPS_SERVICE_INSTANCE"] = "e2e-ops"
 Path(os.environ["MLOG_USERS_FILE"]).write_text(json.dumps({
     "static_profile": "runner",
     "profiles": {
@@ -38,6 +39,16 @@ import mlog_mcp_http_profiles as http_mcp
 import mlog_oauth as oauth
 import mlog_ops_gateway as ops_gateway
 import mlog_ops_transport as ops_transport
+
+EXPECTED_HTTP_MODULE = (ROOT / "tools" / "mlog_mcp_http_profiles.py").resolve()
+EXPECTED_OAUTH_MODULE = (ROOT / "tools" / "mlog_oauth.py").resolve()
+if Path(http_mcp.__file__).resolve() != EXPECTED_HTTP_MODULE:
+    raise RuntimeError("E2E imported the wrong HTTP MCP module: " + str(http_mcp.__file__))
+if Path(oauth.__file__).resolve() != EXPECTED_OAUTH_MODULE or http_mcp.OAUTH is not oauth:
+    raise RuntimeError("E2E HTTP and OAuth modules are not the checked-out source modules")
+print("E2E test source:", Path(__file__).resolve(), flush=True)
+print("HTTP MCP module:", Path(http_mcp.__file__).resolve(), flush=True)
+print("OAuth module:", Path(oauth.__file__).resolve(), flush=True)
 
 
 GATEWAY_CONFIG = Path(os.environ["MLOG_OPS_GATEWAY_CONFIG"])
@@ -64,6 +75,7 @@ class RealOpsRuntimeHTTPAcceptance(unittest.TestCase):
             raise RuntimeError("The real Ops runtime UDS is unavailable")
         GATEWAY_CONFIG.write_text(json.dumps({
             "enabled": True, "socket_path": SOCKET_PATH,
+            "service_instance": os.environ["MLOG_OPS_SERVICE_INSTANCE"],
         }), encoding="utf-8")
         GATEWAY_CONFIG.chmod(0o600)
         cls.server = http_mcp.Server(
@@ -454,18 +466,48 @@ class RealOpsRuntimeHTTPAcceptance(unittest.TestCase):
         self.tokens["ops-a"]["access_token"] = self._issue_extra(
             "reauthorized-a", SUBJECT_A, "mcp ops:diagnostics", "reader")
 
-        token_to_revoke = self.tokens["ops-b"]
-        revoke_status, _, _ = self._post("/revoke", urlencode({
-            "token": token_to_revoke["access_token"], "client_id": self.clients["reader"]["client_id"],
+        # Use a token issued by Ops-B's own OAuth client. Reader is the wrong
+        # client for this family, even though its identity is Ops-B.
+        token_to_revoke = self._issue_extra(
+            "ops-b-client-revocation", SUBJECT_B, "mcp ops:diagnostics", "reader",
+            client_label="ops-b")
+        reader_client_id = self.clients["reader"]["client_id"]
+        other_client_id = self.clients["ops-b"]["client_id"]
+        self.assertNotEqual(reader_client_id, other_client_id)
+        token_entry = oauth.resolve(token_to_revoke)
+        self.assertIsNotNone(token_entry)
+        self.assertEqual(token_entry["client_id"], other_client_id)
+        family_id = token_entry["family_id"]
+
+        wrong_client_status, _, _ = self._post("/revoke", urlencode({
+            "token": token_to_revoke, "client_id": reader_client_id,
         }))
-        self.assertEqual(revoke_status, 200)
-        self.assertEqual(self._rpc_http(token_to_revoke["access_token"],
+        self.assertEqual(wrong_client_status, 200)
+        self.assertIsNotNone(oauth.resolve(token_to_revoke))
+        wrong_client_list_status, wrong_client_list = self._rpc_http(
+            token_to_revoke, _rpc("tools/list", request_id=139))
+        self.assertEqual(wrong_client_list_status, 200)
+        self.assertIn(ops_transport.CAPABILITIES,
+                      {tool["name"] for tool in wrong_client_list["result"]["tools"]})
+
+        correct_client_status, _, _ = self._post("/revoke", urlencode({
+            "token": token_to_revoke, "client_id": other_client_id,
+        }))
+        self.assertEqual(correct_client_status, 200)
+        revoked_data = oauth._load()
+        self.assertTrue(revoked_data["families"][family_id]["revoked"])
+        self.assertFalse(any(entry.get("family_id") == family_id
+                             for entry in revoked_data["tokens"].values()))
+        self.assertFalse(any(entry.get("family_id") == family_id
+                             for entry in revoked_data["refresh"].values()))
+        self.assertIsNone(oauth.resolve(token_to_revoke))
+        self.assertEqual(self._rpc_http(token_to_revoke,
                                         _rpc("tools/list", request_id=140))[0], 401)
         self.tokens["ops-b"]["access_token"] = self._issue_extra(
             "reauthorized-b", SUBJECT_B, "mcp ops:diagnostics", "reader")
 
-    def _issue_extra(self, label, subject, scope, profile):
-        client = self.clients["reader"]
+    def _issue_extra(self, label, subject, scope, profile, client_label="reader"):
+        client = self.clients[client_label]
         verifier = "extra-verifier-" + label
         challenge = base64.urlsafe_b64encode(
             hashlib.sha256(verifier.encode("ascii")).digest()

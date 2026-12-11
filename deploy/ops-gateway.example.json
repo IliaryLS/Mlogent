@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "socket_path": "/run/mlogent-server-runtime/ops.sock",
+  "service_instance": "main"
+}
