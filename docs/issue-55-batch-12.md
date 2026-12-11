@@ -25,7 +25,7 @@ The translations preserve their source document structure and technical content,
 
 The path registry now has 23 entries: 20 migrated destinations and 3 ownership holds. This overall registry count remains separate from KB path progress: 12 of 15 indexed KB article paths are migrated; E05 remains held by #25 and E03/M07 by #47.
 
-Following the 245 Stage A `TRANSLATE` entries through the registry leaves 225 at their baseline paths and resolves 20 to migrated destinations. With the same lexical fence scan used for Batch 11, the inventory contains 225 Han-bearing files, 6,649 Han lines outside fences, 489 inside fences, and 129,358 Han characters. Compatibility pointers are excluded from the scan by following migrated registry rows to their English destinations. These are raw inventory diagnostics, not a completion percentage.
+Following the 245 Stage A `TRANSLATE` entries through the registry leaves 225 at their baseline paths and resolves 20 to migrated destinations. With the same lexical fence scan used for Batch 11, the inventory contains 224 Han-bearing files, 6,648 Han lines outside fences, 489 inside fences, and 129,349 Han characters. Compatibility pointers are excluded from the scan by following migrated registry rows to their English destinations. These are raw inventory diagnostics, not a completion percentage; the values were reconciled against the committed Batch 12 tree in Batch 13.
 
 ## Validation and boundaries
 

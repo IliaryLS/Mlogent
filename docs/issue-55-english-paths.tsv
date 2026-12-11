@@ -22,3 +22,6 @@ DOC.MINDCODE.INTEGRATION.001	docs/Mindcode集成.md	docs/mindcode-integration.md
 DOC.PHASE2.0.CONCURRENCY.001	docs/Phase2.0并发压力基线.md	docs/phase2.0-concurrency-stress-baseline.md	migrated: Batch 12
 DOC.PHASE2.1.RESOURCES.001	docs/Phase2.1资源边界与调度设计.md	docs/phase2.1-resource-boundaries-and-scheduling-design.md	migrated: Batch 12
 DOC.PHASE2.2.PERSISTENCE.001	docs/Phase2.2数据持久化实施计划.md	docs/phase2.2-persistence-implementation-plan.md	migrated: Batch 12
+DOC.PHASE2.3A.KNOWLEDGE.RUNTIME.001	docs/Phase2.3-AKnowledge Runtime架构与实施计划.md	docs/phase2.3a-knowledge-runtime-architecture-and-implementation-plan.md	migrated: Batch 13
+DOC.PHASE2.3B.ACTIVE.CORPUS.REVIEW.001	docs/Phase2.3-B活动语料59题答案命中复核清单.md	docs/phase2.3b-active-corpus-59-answer-hit-review-checklist.md	migrated: Batch 13
+DOC.PHASE2.3B.KNOWLEDGE.CALIBRATION.001	docs/Phase2.3-B知识质量校准计划.md	docs/phase2.3b-knowledge-quality-calibration-plan.md	migrated: Batch 13

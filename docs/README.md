@@ -10,6 +10,9 @@ The repository has two documentation layers. The **knowledge/** directory is the
 | [Phase 2.0 concurrency stress baseline](phase2.0-concurrency-stress-baseline.md) | Reproduce the original concurrency measurement and review its scope, metrics, and limitations. |
 | [Phase 2.1 resource boundaries and scheduling design](phase2.1-resource-boundaries-and-scheduling-design.md) | Review resource classification, scheduling guarantees, constraints, and the recorded acceptance results. |
 | [Phase 2.2 persistence implementation plan](phase2.2-persistence-implementation-plan.md) | Review the staged Workflow DB, Job/Task/Chat, Artifact, experiment, and retrieval migration plan. |
+| [Phase 2.3-A Knowledge Runtime architecture and implementation plan](phase2.3a-knowledge-runtime-architecture-and-implementation-plan.md) | Review Knowledge/Code index boundaries, staged publication, MCP routing, and the separate work still required before an active index is published. |
+| [Phase 2.3-B active corpus 59-question answer-hit review checklist](phase2.3b-active-corpus-59-answer-hit-review-checklist.md) | Inspect manual-review candidates while retaining their original query and answer text as multilingual evaluation data. |
+| [Phase 2.3-B Knowledge Quality calibration plan](phase2.3b-knowledge-quality-calibration-plan.md) | Review answerability labels, single-reviewer calibration gates, abstention policy, and the current not-ready status. |
 | [Backend refactor acceptance](后端重构验收.md) | Review the Sidecar module boundaries, release wrap-up, acceptance results, and environment limitations (2026-11-19). |
 | [World backend refactor plan](World后端重构计划.md) | Review the persistent World backend dependencies, transport separation, and remaining validation scope. |
 | [Quick reference](速查卡.md) | Find the right document from a one-page guide. |
