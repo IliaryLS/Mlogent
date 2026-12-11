@@ -12,6 +12,40 @@ import run_mcp_remote_acceptance as remote
 
 
 class RemoteAcceptanceHelpersTest(unittest.TestCase):
+    def test_versioned_corpus_pin_keeps_c2_labels_bound_to_frozen_b2(self):
+        samples, _raw = remote.load_samples(remote.DEFAULT_SLICE, 15)
+        class Pin:
+            def __init__(self, version, sha256):
+                self.version, self.sha256 = version, sha256
+
+        pins = {
+            "b2-v1": Pin("b2-v1", remote.FROZEN_B2_CORPUS_SHA256),
+            "canonical-en-v5": Pin("canonical-en-v5", "5" * 64),
+        }
+
+        class Registry:
+            LEGACY_VERSION = "b2-v1"
+
+            @staticmethod
+            def select(version):
+                if version not in pins:
+                    raise ValueError("unknown corpus version: {}".format(version))
+                return pins[version]
+
+            @staticmethod
+            def clean_revision(_root):
+                return "c" * 40
+
+        with patch.object(remote, "knowledge_corpus", Registry):
+            version, candidate_sha, registry_revision = remote._expected_corpus_pin(
+                samples, "canonical-en-v5")
+            with self.assertRaisesRegex(ValueError, "unknown corpus version"):
+                remote._expected_corpus_pin(samples, "0" * 64)
+        self.assertEqual(version, "canonical-en-v5")
+        self.assertEqual(candidate_sha, "5" * 64)
+        self.assertEqual(registry_revision, "c" * 40)
+        self.assertEqual(samples[0]["b2_corpus_sha256"], remote.FROZEN_B2_CORPUS_SHA256)
+
     def _run_sparse_sample(self, read_result=None, *, evidence=None, snapshot_overrides=None,
                            index_overrides=None, sample=None, compact_overrides=None):
         corpus = "a" * 64
@@ -102,7 +136,9 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                 return result, 10, 1.0
 
         client = Client()
-        report = remote.run(client, [expected], b"slice", "sparse")
+        with patch.object(remote, "_expected_corpus_pin",
+                          return_value=("b2-v1", corpus, None)):
+            report = remote.run(client, [expected], b"slice", "sparse")
         return report, client
 
     def test_normalize_mcp_url_adds_endpoint_path(self):
@@ -608,9 +644,11 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                 }
                 return structured, 10, 1.0
 
-        report = remote.run(StructuredOnlyClient(),
-                            [{"sample_id": "S-1", "query": "test",
-                              "b2_corpus_sha256": "a" * 64}], b"slice", None)
+        with patch.object(remote, "_expected_corpus_pin",
+                          return_value=("b2-v1", "a" * 64, None)):
+            report = remote.run(StructuredOnlyClient(),
+                                [{"sample_id": "S-1", "query": "test",
+                                  "b2_corpus_sha256": "a" * 64}], b"slice", None)
         self.assertEqual(report["status"], "FAIL")
         self.assertTrue(any(item["check"] == "expected_mode_exercised"
                             for item in report["failures"]))
@@ -781,10 +819,14 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
 
         samples = [{"sample_id": "S-1", "query": "one", "b2_corpus_sha256": "a" * 64},
                    {"sample_id": "S-2", "query": "two", "b2_corpus_sha256": "a" * 64}]
-        report = remote.run(ChangingIndexClient(), samples, b"slice", "sparse")
+        with patch.object(remote, "_expected_corpus_pin",
+                          return_value=("canonical-en-v5", "a" * 64, "c" * 40)):
+            report = remote.run(ChangingIndexClient(), samples, b"slice", "sparse")
         self.assertEqual(report["observed_source_snapshot"]["corpus_sha256"], "a" * 64)
         self.assertEqual(report["status"], "FAIL")
         self.assertTrue(any(item["check"] == "index_metadata_stability"
+                            for item in report["failures"]))
+        self.assertTrue(any(item["check"] == "pin_registry_revision"
                             for item in report["failures"]))
 
 

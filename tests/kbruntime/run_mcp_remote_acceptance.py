@@ -25,6 +25,12 @@ from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+try:
+    import knowledge_corpus
+except ModuleNotFoundError:  # main can precede the reviewed version registry PR
+    knowledge_corpus = None
+
 DEFAULT_SLICE = ROOT / "tests/kbruntime/final_answer_quality_slice_v1.jsonl"
 SLICE_MANIFEST = ROOT / "tests/kbruntime/final_answer_quality_slice_v1_manifest.json"
 B2_MANIFEST = ROOT / "tests/kbruntime/knowledge_quality_b2_manifest.json"
@@ -572,6 +578,35 @@ def _expected_no_evidence(sample: dict, references: list[dict]) -> bool:
     )
 
 
+def _expected_corpus_pin(samples: list[dict], version: str) -> tuple[str, str, str | None]:
+    """Resolve the tested corpus only through the reviewed local pin registry.
+
+    The frozen C2 slice always remains bound to B2. A candidate run changes
+    only the reviewed source/index pin being tested; it never rewrites the
+    historical slice or accepts a caller-supplied digest.
+    """
+    if not samples:
+        raise ValueError("ECS Sparse acceptance requires at least one Calibration sample")
+    b2_sha = samples[0].get("b2_corpus_sha256")
+    if (not isinstance(b2_sha, str) or b2_sha != FROZEN_B2_CORPUS_SHA256
+            or any(sample.get("b2_corpus_sha256") != b2_sha for sample in samples)):
+        raise ValueError("Calibration rows do not share the frozen B2 corpus snapshot")
+    if version == "b2-v1":
+        if knowledge_corpus is not None:
+            b2_pin = knowledge_corpus.select(knowledge_corpus.LEGACY_VERSION)
+            if b2_pin.sha256 != FROZEN_B2_CORPUS_SHA256:
+                raise ValueError("local B2 registry pin differs from the frozen C2 slice")
+        return version, FROZEN_B2_CORPUS_SHA256, None
+    if knowledge_corpus is None:
+        raise ValueError("candidate C2 requires the reviewed local knowledge_corpus pin registry")
+    b2_pin = knowledge_corpus.select(knowledge_corpus.LEGACY_VERSION)
+    if b2_pin.sha256 != FROZEN_B2_CORPUS_SHA256:
+        raise ValueError("local B2 registry pin differs from the frozen C2 slice")
+    pin = knowledge_corpus.select(version)
+    registry_revision = knowledge_corpus.clean_revision(ROOT)
+    return pin.version, pin.sha256, registry_revision
+
+
 def mode_issue(result: dict, expected: str | None) -> str | None:
     expected = expected or EXPECTED_MODE
     mode = result.get("mode")
@@ -766,15 +801,14 @@ def med(values: list[float]) -> float | None:
 
 
 def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
-        expected_mode: str | None = EXPECTED_MODE) -> dict:
+        expected_mode: str | None = EXPECTED_MODE,
+        corpus_version: str = "b2-v1") -> dict:
     expected_mode = expected_mode or EXPECTED_MODE
     if expected_mode != EXPECTED_MODE:
         raise ValueError("ECS Sparse acceptance requires expected_mode=sparse")
-    if not samples:
-        raise ValueError("ECS Sparse acceptance requires at least one Calibration sample")
-    expected_corpus_sha256 = samples[0].get("b2_corpus_sha256")
-    if any(sample.get("b2_corpus_sha256") != expected_corpus_sha256 for sample in samples):
-        raise ValueError("Calibration rows do not share one B2 corpus snapshot")
+    expected_corpus_version, expected_corpus_sha256, pin_registry_revision = _expected_corpus_pin(
+        samples, corpus_version)
+    expected_b2_corpus_sha256 = samples[0]["b2_corpus_sha256"]
     server = client.initialize()
     tools = client.tools_list()
     tool = next((item for item in tools if item.get("name") == "mlog_kb"), None)
@@ -829,14 +863,19 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             failures.append({"sample_id": sid, "check": "snapshot_consistency",
                              "reason": "source snapshot changed during the remote run"})
         if identity["corpus_sha256"] != expected_corpus_sha256:
-            failures.append({"sample_id": sid, "check": "b2_corpus_binding",
-                             "reason": "remote source corpus does not match the frozen B2 slice"})
+            failures.append({"sample_id": sid, "check": "reviewed_corpus_binding",
+                             "reason": "remote source corpus does not match the reviewed {} pin".format(
+                                 expected_corpus_version)})
         if identity["source_worktree_dirty"] is not False:
             failures.append({"sample_id": sid, "check": "source_worktree",
                              "reason": "remote source worktree cleanliness was not confirmed"})
         if not _valid_source_revision(identity["source_revision"]):
             failures.append({"sample_id": sid, "check": "source_revision",
                              "reason": "remote source revision is not a full Git object ID"})
+        if (pin_registry_revision is not None
+                and identity["source_revision"] != pin_registry_revision):
+            failures.append({"sample_id": sid, "check": "pin_registry_revision",
+                             "reason": "selected corpus pin was not read from the tested source revision"})
         signature = json.dumps(index_identity, sort_keys=True, ensure_ascii=False,
                                separators=(",", ":"))
         if not index_meta_seen:
@@ -1103,7 +1142,10 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "status": status,
         "expected_mode": expected_mode,
-        "expected_b2_corpus_sha256": expected_corpus_sha256,
+        "expected_corpus_version": expected_corpus_version,
+        "expected_corpus_sha256": expected_corpus_sha256,
+        "reviewed_pin_registry_revision": pin_registry_revision,
+        "expected_b2_corpus_sha256": expected_b2_corpus_sha256,
         "observed_source_snapshot": source_snapshot,
         "scope": "real remote HTTP MCP retrieval only; no answer generation",
         "server": {"name": (server.get("serverInfo") or {}).get("name"),
@@ -1188,6 +1230,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--interval-seconds", type=float, default=2.1)
     parser.add_argument("--timeout-seconds", type=float, default=30.0)
     parser.add_argument("--expected-mode", choices=(EXPECTED_MODE,), default=EXPECTED_MODE)
+    parser.add_argument("--corpus-version", default="b2-v1",
+                        help="reviewed version from tools/knowledge_corpus.py; the C2 labels stay B2-bound")
     parser.add_argument("--allow-loopback-http", action="store_true",
                         help="allow plain HTTP only for localhost or a loopback IP (local tests)")
     parser.add_argument("--output", type=Path)
@@ -1212,7 +1256,7 @@ def main(argv: list[str] | None = None) -> int:
         samples, raw = load_samples(args.slice, args.max_samples)
         report = run(HTTPMCPClient(args.url, token, args.timeout_seconds, args.interval_seconds,
                                    allow_loopback_http=args.allow_loopback_http),
-                     samples, raw, args.expected_mode)
+                     samples, raw, args.expected_mode, args.corpus_version)
     except (OSError, ValueError, RemoteMCPError) as exc:
         print("remote C2 acceptance failed: {}".format(exc), file=sys.stderr)
         return 1
