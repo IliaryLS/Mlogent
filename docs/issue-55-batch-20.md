@@ -14,16 +14,22 @@ GitHub reports current `main` at `ad55bee9a7b9d87cb1734eaad058f772b9f79157`, mat
 
 ## Candidate identity
 
-The evaluator ran from clean source revision `bf60a47886bf4f0bc7c5c24a1984ccd7a74b8889`.
+The corrected evaluator artifact was regenerated from clean source revision `56d2c72f2cac8015f741df236303113e1bbf7fe5`.
 
 | Input | `canonical-en-v4` | `canonical-en-v5` |
 |---|---|---|
 | Corpus files | 130 | 130 |
 | Corpus SHA-256 | `cdcaa759f4c5b49a7b4f399b4b6761e12b4be0152784500f11aaf90396fc7c9f` | `2525cec02033887f068076b1fdc7a3b28bad3332377dff40cfc9ae7e401c07fa` |
 | Retrieval inputs | 11 | 11 |
-| Retrieval-input SHA-256 | `a1b46271f12d2139ba22e1fb2a8611a042e435e74f2bc4bae38c718163ab182d` | `15d477abb1d4cbb629d7ddc79517e7099f59e44f8b7da8f0ad3cd06d3607d76b` |
+| Retrieval-input SHA-256 | `a1b46271f12d2139ba22e1fb2a8611a042e435e74f2bc4bae38c718163ab182d` | `599b9ba6c18e32d5055f0cd5ab02c2a50b27b725d3b3fdf9b41833c95303c53a` |
 
 Frozen B2 and v1/v2/v3/v4 pins remain unchanged. The new version is selected only on this Draft branch.
+
+## Pin correction — 2026-12-12
+
+The initial v5 retrieval-input digest (`15d477...`) was computed from the Windows working-tree bytes of `knowledge/CORPUS-VERSION`, which used CRLF. The committed Git blob uses LF, so the Linux Gates workflow rejected the pin on prior head `24ba977` ([run 48832827655](https://github.com/IliaryLS/Mlogent/actions/runs/48832827655)). The ordered digest was recalculated from the committed blobs for all 11 inputs and corrected to `599b9ba6c18e32d5055f0cd5ab02c2a50b27b725d3b3fdf9b41833c95303c53a` in `56d2c72`. The 130 corpus bytes, corpus digest, retrieval settings, and frozen B2/v1-v4 pins did not change. The evaluation artifact was regenerated from the clean corrected revision; its paired metrics and all Top-6 paths/ranges remain unchanged.
+
+Exact-head Actions on `56d2c72` passed: [Gates](https://github.com/IliaryLS/Mlogent/actions/runs/48834771191), [CI](https://github.com/IliaryLS/Mlogent/actions/runs/48834771340), and [Ops Runtime HTTP integration](https://github.com/IliaryLS/Mlogent/actions/runs/48834771188).
 
 ## Paired Sparse evaluation
 
@@ -45,8 +51,8 @@ All 24 queries have identical Top-6 paths and line ranges between v4 and v5; no 
 | Temporary FTS SQLite bytes | 13,615,104 | 13,615,104 |
 | Query UTF-8 bytes | 1,437 | 1,437 |
 | Serialized Top-6 path/range bytes | 15,684 | 15,684 |
-| Total query time | 0.711 s | 0.802 s |
-| Mean / p95 query latency | 29.569 / 34.734 ms | 33.316 / 47.233 ms |
+| Total query time | 0.711 s | 0.993 s |
+| Mean / p95 query latency | 29.569 / 34.734 ms | 41.281 / 48.085 ms |
 
 The one-process, single-run timing is diagnostic and host dependent. The evaluator built an isolated temporary FTS-only database with 3,040 chunks, no vectors and no dense model/network; it removed the temporary database after the run. Result bytes cover ranked path/range rows, not MCP Search/Read payloads.
 
@@ -65,4 +71,4 @@ Formal C2 Search→Read identity/payload, complete pagination, independently adj
 - `python knowledge/tools/check_kb.py --json` — 0 errors / 335 warnings; no warning was suppressed.
 - `git diff --check` — PASS.
 
-Exact-head GitHub Actions have not yet been checked for the v5 documentation head. PR #58 remains Draft; no merge, release, deployment, or live-index activation is authorized.
+The three exact-head Actions above passed on corrected pin commit `56d2c72`. A later report-only commit will receive its own exact-head workflow check. PR #58 remains Draft; no merge, release, deployment, or live-index activation is authorized.

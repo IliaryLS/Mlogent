@@ -3,8 +3,8 @@
   "corpus_version": "canonical-en-v5",
   "corpus_file_count": 130,
   "corpus_sha256": "2525cec02033887f068076b1fdc7a3b28bad3332377dff40cfc9ae7e401c07fa",
-  "retrieval_input_sha256": "15d477abb1d4cbb629d7ddc79517e7099f59e44f8b7da8f0ad3cd06d3607d76b",
-  "source_revision": "bf60a47886bf4f0bc7c5c24a1984ccd7a74b8889",
+  "retrieval_input_sha256": "599b9ba6c18e32d5055f0cd5ab02c2a50b27b725d3b3fdf9b41833c95303c53a",
+  "source_revision": "56d2c72f2cac8015f741df236303113e1bbf7fe5",
   "dataset": "tests/kbruntime/issue55_multilingual_queries_v1.jsonl",
   "dataset_sha256": "b09ad387c0fc892055e8942f8c2b9bc520dee006474fe54264ea9b5463e4c984",
   "retrieval": {
@@ -39,11 +39,11 @@
     "sparse_results_json_utf8_total": 15684
   },
   "timing_seconds": {
-    "pin_and_dataset_validation": 0.365,
-    "temporary_index_build": 1.047,
-    "queries_total": 0.802,
-    "mean_query_latency_ms": 33.316,
-    "p95_query_latency_ms": 47.233
+    "pin_and_dataset_validation": 0.879,
+    "temporary_index_build": 1.651,
+    "queries_total": 0.993,
+    "mean_query_latency_ms": 41.281,
+    "p95_query_latency_ms": 48.085
   },
   "per_locale": {
     "en": {
@@ -120,7 +120,7 @@
           ],
           "query_utf8_bytes": 55,
           "sparse_results_json_utf8_bytes": 658,
-          "query_latency_ms": 32.053
+          "query_latency_ms": 43.624
         },
         {
           "sample_id": "MIG.0002.EN",
@@ -189,7 +189,7 @@
           ],
           "query_utf8_bytes": 56,
           "sparse_results_json_utf8_bytes": 684,
-          "query_latency_ms": 29.34
+          "query_latency_ms": 42.423
         },
         {
           "sample_id": "MIG.0003.EN",
@@ -258,7 +258,7 @@
           ],
           "query_utf8_bytes": 41,
           "sparse_results_json_utf8_bytes": 692,
-          "query_latency_ms": 26.266
+          "query_latency_ms": 40.027
         },
         {
           "sample_id": "MIG.0004.EN",
@@ -327,7 +327,7 @@
           ],
           "query_utf8_bytes": 66,
           "sparse_results_json_utf8_bytes": 673,
-          "query_latency_ms": 33.372
+          "query_latency_ms": 46.96
         },
         {
           "sample_id": "MIG.0005.EN",
@@ -396,7 +396,7 @@
           ],
           "query_utf8_bytes": 59,
           "sparse_results_json_utf8_bytes": 693,
-          "query_latency_ms": 33.125
+          "query_latency_ms": 45.03
         },
         {
           "sample_id": "MIG.0006.EN",
@@ -465,7 +465,7 @@
           ],
           "query_utf8_bytes": 66,
           "sparse_results_json_utf8_bytes": 665,
-          "query_latency_ms": 31.359
+          "query_latency_ms": 44.805
         },
         {
           "sample_id": "MIG.0007.EN",
@@ -534,7 +534,7 @@
           ],
           "query_utf8_bytes": 76,
           "sparse_results_json_utf8_bytes": 728,
-          "query_latency_ms": 31.511
+          "query_latency_ms": 44.533
         },
         {
           "sample_id": "MIG.0008.EN",
@@ -603,7 +603,7 @@
           ],
           "query_utf8_bytes": 50,
           "sparse_results_json_utf8_bytes": 695,
-          "query_latency_ms": 34.856
+          "query_latency_ms": 48.085
         },
         {
           "sample_id": "MIG.0009.EN",
@@ -672,7 +672,7 @@
           ],
           "query_utf8_bytes": 54,
           "sparse_results_json_utf8_bytes": 677,
-          "query_latency_ms": 35.966
+          "query_latency_ms": 41.344
         },
         {
           "sample_id": "MIG.0010.EN",
@@ -741,7 +741,7 @@
           ],
           "query_utf8_bytes": 51,
           "sparse_results_json_utf8_bytes": 703,
-          "query_latency_ms": 74.899
+          "query_latency_ms": 40.006
         },
         {
           "sample_id": "MIG.0011.EN",
@@ -810,7 +810,7 @@
           ],
           "query_utf8_bytes": 70,
           "sparse_results_json_utf8_bytes": 720,
-          "query_latency_ms": 30.969
+          "query_latency_ms": 42.848
         },
         {
           "sample_id": "MIG.0012.EN",
@@ -879,7 +879,7 @@
           ],
           "query_utf8_bytes": 86,
           "sparse_results_json_utf8_bytes": 696,
-          "query_latency_ms": 34.163
+          "query_latency_ms": 48.584
         }
       ]
     },
@@ -957,7 +957,7 @@
           ],
           "query_utf8_bytes": 60,
           "sparse_results_json_utf8_bytes": 681,
-          "query_latency_ms": 25.294
+          "query_latency_ms": 36.706
         },
         {
           "sample_id": "MIG.0002.ZH",
@@ -1026,7 +1026,7 @@
           ],
           "query_utf8_bytes": 48,
           "sparse_results_json_utf8_bytes": 715,
-          "query_latency_ms": 29.672
+          "query_latency_ms": 41.151
         },
         {
           "sample_id": "MIG.0003.ZH",
@@ -1095,7 +1095,7 @@
           ],
           "query_utf8_bytes": 42,
           "sparse_results_json_utf8_bytes": 710,
-          "query_latency_ms": 26.096
+          "query_latency_ms": 36.745
         },
         {
           "sample_id": "MIG.0004.ZH",
@@ -1164,7 +1164,7 @@
           ],
           "query_utf8_bytes": 62,
           "sparse_results_json_utf8_bytes": 741,
-          "query_latency_ms": 38.597
+          "query_latency_ms": 42.156
         },
         {
           "sample_id": "MIG.0005.ZH",
@@ -1197,7 +1197,7 @@
           ],
           "query_utf8_bytes": 69,
           "sparse_results_json_utf8_bytes": 202,
-          "query_latency_ms": 30.56
+          "query_latency_ms": 40.457
         },
         {
           "sample_id": "MIG.0006.ZH",
@@ -1266,7 +1266,7 @@
           ],
           "query_utf8_bytes": 58,
           "sparse_results_json_utf8_bytes": 745,
-          "query_latency_ms": 29.539
+          "query_latency_ms": 41.805
         },
         {
           "sample_id": "MIG.0007.ZH",
@@ -1335,7 +1335,7 @@
           ],
           "query_utf8_bytes": 76,
           "sparse_results_json_utf8_bytes": 697,
-          "query_latency_ms": 28.143
+          "query_latency_ms": 40.023
         },
         {
           "sample_id": "MIG.0008.ZH",
@@ -1404,7 +1404,7 @@
           ],
           "query_utf8_bytes": 60,
           "sparse_results_json_utf8_bytes": 701,
-          "query_latency_ms": 33.404
+          "query_latency_ms": 39.033
         },
         {
           "sample_id": "MIG.0009.ZH",
@@ -1473,7 +1473,7 @@
           ],
           "query_utf8_bytes": 50,
           "sparse_results_json_utf8_bytes": 681,
-          "query_latency_ms": 47.233
+          "query_latency_ms": 36.557
         },
         {
           "sample_id": "MIG.0010.ZH",
@@ -1542,7 +1542,7 @@
           ],
           "query_utf8_bytes": 45,
           "sparse_results_json_utf8_bytes": 652,
-          "query_latency_ms": 28.685
+          "query_latency_ms": 35.004
         },
         {
           "sample_id": "MIG.0011.ZH",
@@ -1575,7 +1575,7 @@
           ],
           "query_utf8_bytes": 63,
           "sparse_results_json_utf8_bytes": 202,
-          "query_latency_ms": 28.374
+          "query_latency_ms": 35.777
         },
         {
           "sample_id": "MIG.0012.ZH",
@@ -1644,7 +1644,7 @@
           ],
           "query_utf8_bytes": 74,
           "sparse_results_json_utf8_bytes": 673,
-          "query_latency_ms": 26.113
+          "query_latency_ms": 37.072
         }
       ]
     }
