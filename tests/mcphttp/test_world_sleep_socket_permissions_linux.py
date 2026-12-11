@@ -1,18 +1,20 @@
-"""Real Linux filesystem permission tests for the world-control Unix socket.
+"""Real Linux UID/GID tests for the world-control Unix socket.
 
-Run as root in an isolated Linux test environment so the test can create a
-temporary group and drop client subprocesses to an unrelated UID/GID.
+Run as root in an isolated Linux test environment. The test harness creates a
+temporary control group, then runs both the socket supervisor and clients as
+distinct non-root accounts with explicitly configured supplementary groups.
 """
 import asyncio
+import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import AsyncMock, patch
 
 if sys.platform == 'linux':
     import grp
@@ -20,25 +22,98 @@ if sys.platform == 'linux':
 else:
     grp = pwd = None
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-import world_sleep as sleep
+TOOLS = Path(__file__).resolve().parents[2] / 'tools'
+SERVER_CODE = r"""
+import asyncio, json, os, sys
+sys.path.insert(0, sys.argv[2])
+import world_sleep
+
+async def handler(reader, writer):
+    try:
+        message = await reader.readline()
+        writer.write(b'accepted:' + message)
+        await writer.drain()
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+async def main():
+    server = await world_sleep.start_control_server(handler, sys.argv[1])
+    print('READY ' + json.dumps({
+        'uid': os.getuid(), 'gid': os.getgid(), 'groups': sorted(os.getgroups())
+    }), flush=True)
+    await asyncio.get_running_loop().run_in_executor(None, sys.stdin.readline)
+    server.close()
+    await server.wait_closed()
+    os.unlink(sys.argv[1])
+
+asyncio.run(main())
+"""
+
+CLIENT_CODE = r"""
+import os, socket, sys
+action, path = sys.argv[1:3]
+if action == 'write-parent':
+    target = os.path.join(os.path.dirname(path), 'client-created')
+    try:
+        fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except PermissionError:
+        print('parent-write-denied')
+    else:
+        os.close(fd)
+        print('parent-write-allowed')
+    raise SystemExit(0)
+
+client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+client.settimeout(3)
+try:
+    client.connect(path)
+except PermissionError:
+    print('denied')
+except FileNotFoundError:
+    print('absent')
+except ConnectionRefusedError:
+    print('refused')
+else:
+    client.sendall(b'probe\n')
+    print(client.recv(128).decode('ascii').strip())
+finally:
+    client.close()
+"""
 
 
 class LinuxWorldControlSocketPermissions(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
-        if sys.platform != 'linux' or os.geteuid() != 0:
-            raise unittest.SkipTest('requires root on Linux; run in the isolated CI job')
+        required = os.environ.get('MLOG_REQUIRE_WORLD_SOCKET_LINUX_TESTS') == '1'
+
+        def unavailable(message):
+            if required:
+                raise RuntimeError(message)
+            raise unittest.SkipTest(message)
+
+        if sys.platform != 'linux':
+            unavailable('real socket UID/GID tests require Linux')
+        if os.geteuid() != 0:
+            unavailable('real socket UID/GID tests require the isolated root CI job')
         if not shutil.which('groupadd') or not shutil.which('groupdel'):
-            raise unittest.SkipTest('groupadd/groupdel are required for the isolated group test')
-        cls.group_name = 'mcpwc' + format(os.getpid(), 'x')
+            unavailable('groupadd/groupdel are required for the isolated group test')
+
+        # Ubuntu CI provides distinct unprivileged service and client accounts.
+        # Using two UIDs is essential: otherwise owner bits could mask a bad ACL.
+        cls.server_account = pwd.getpwnam('nobody')
+        cls.client_account = pwd.getpwnam('daemon')
+        if (cls.server_account.pw_uid == 0 or cls.client_account.pw_uid == 0 or
+                cls.server_account.pw_uid == cls.client_account.pw_uid):
+            raise RuntimeError('nobody and daemon must be distinct non-root accounts')
+
+        cls.group_name = 'mcpwc' + format(os.getpid(), 'x') + secrets.token_hex(3)
         subprocess.run(['groupadd', cls.group_name], check=True, capture_output=True, text=True)
-        cls.group_gid = grp.getgrnam(cls.group_name).gr_gid
-        nobody = pwd.getpwnam('nobody')
-        cls.client_uid = nobody.pw_uid
-        cls.client_primary_gid = nobody.pw_gid
-        if cls.client_uid == 0:
-            raise RuntimeError('nobody account must be non-root')
+        try:
+            cls.group_gid = grp.getgrnam(cls.group_name).gr_gid
+        except BaseException:
+            subprocess.run(['groupdel', cls.group_name], check=False, capture_output=True, text=True)
+            raise
 
     @classmethod
     def tearDownClass(cls):
@@ -48,59 +123,84 @@ class LinuxWorldControlSocketPermissions(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='mlogent-world-socket-')
         self.addCleanup(self.temporary.cleanup)
-        self.directory = Path(self.temporary.name)
-        # Let the unrelated UID traverse the directory so connect() is tested
-        # against the socket inode's mode bits, not a parent-directory denial.
-        os.chmod(self.directory, 0o711)
+        self.trusted_root = Path(self.temporary.name)
+        # The trusted parent is searchable but not writable by the socket group.
+        os.chmod(self.trusted_root, 0o711)
+        self.directory = self.trusted_root / 'world-runtime'
+        self.directory.mkdir(mode=0o700)
+        os.chown(self.directory, self.server_account.pw_uid, self.group_gid)
+        os.chmod(self.directory, 0o710)
         self.path = self.directory / 'sleep.sock'
-        self.env_patch = patch.dict(os.environ, {'MLOG_WORLD_CONTROL_GROUP': self.group_name})
-        self.env_patch.start()
-        self.addCleanup(self.env_patch.stop)
 
-    async def _serve(self):
-        async def handler(reader, writer):
-            try:
-                message = await reader.readline()
-                writer.write(b'accepted:' + message)
-                await writer.drain()
-            finally:
-                writer.close()
-                await writer.wait_closed()
+        trusted_info = self.trusted_root.stat()
+        runtime_info = self.directory.stat()
+        self.assertEqual(trusted_info.st_uid, 0)
+        self.assertEqual(stat.S_IMODE(trusted_info.st_mode), 0o711)
+        self.assertEqual(runtime_info.st_uid, self.server_account.pw_uid)
+        self.assertEqual(runtime_info.st_gid, self.group_gid)
+        self.assertEqual(stat.S_IMODE(runtime_info.st_mode), 0o710)
+        self.assertFalse(stat.S_IMODE(trusted_info.st_mode) & 0o020)
+        self.assertFalse(stat.S_IMODE(runtime_info.st_mode) & 0o020)
 
-        configure = sleep.configure_control_socket_permissions
-
-        def observe_initial_private_mode(path):
-            before = Path(path).stat()
-            self.assertEqual(stat.S_IMODE(before.st_mode), 0o600,
-                             'the bound pathname must start owner-only before group access is applied')
-            configure(path)
-
-        with patch.object(sleep, 'configure_control_socket_permissions', side_effect=observe_initial_private_mode):
-            return await sleep.start_control_server(handler, self.path)
-
-    async def _connect_as_client(self, supplementary_groups):
-        code = r"""
-import socket, sys
-client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-client.settimeout(3)
-try:
-    client.connect(sys.argv[1])
-except PermissionError:
-    print('denied')
-else:
-    client.sendall(b'probe\n')
-    print(client.recv(128).decode('ascii').strip())
-finally:
-    client.close()
-"""
-
+    def _drop_to(self, account, supplementary_groups):
         def drop_privileges():
             os.setgroups(list(supplementary_groups))
-            os.setgid(self.client_primary_gid)
-            os.setuid(self.client_uid)
+            os.setgid(account.pw_gid)
+            os.setuid(account.pw_uid)
+        return drop_privileges
+
+    async def _start_server(self, *, configured_group, supplementary_groups):
+        env = os.environ.copy()
+        env.pop('MLOG_WORLD_CONTROL_GROUP', None)
+        if configured_group:
+            env['MLOG_WORLD_CONTROL_GROUP'] = configured_group
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, '-c', SERVER_CODE, str(self.path), str(TOOLS),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+            preexec_fn=self._drop_to(self.server_account, supplementary_groups),
+        )
+        try:
+            line = await asyncio.wait_for(process.stdout.readline(), timeout=5)
+            if not line.startswith(b'READY '):
+                stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=5)
+                raise AssertionError(
+                    'non-root supervisor failed before readiness; '
+                    f'exit={process.returncode}, stdout={stdout!r}, stderr={stderr!r}'
+                )
+            state = json.loads(line[len(b'READY '):])
+            self.assertEqual(state['uid'], self.server_account.pw_uid)
+            self.assertEqual(state['gid'], self.server_account.pw_gid)
+            self.assertEqual(state['groups'], sorted(set(supplementary_groups)))
+            return process
+        except BaseException:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+            raise
+
+    async def _stop_server(self, process):
+        if process.returncode is None:
+            process.stdin.write(b'stop\n')
+            await process.stdin.drain()
+        try:
+            _, stderr = await asyncio.wait_for(process.communicate(), timeout=5)
+        except asyncio.TimeoutError:
+            process.kill()
+            await process.wait()
+            self.fail('non-root supervisor did not stop cleanly')
+        self.assertEqual(process.returncode, 0, stderr.decode('utf-8', errors='replace'))
+
+    async def _run_client(self, action, supplementary_groups):
+        def drop_privileges():
+            os.setgroups(list(supplementary_groups))
+            os.setgid(self.client_account.pw_gid)
+            os.setuid(self.client_account.pw_uid)
 
         process = await asyncio.create_subprocess_exec(
-            sys.executable, '-c', code, str(self.path),
+            sys.executable, '-c', CLIENT_CODE, action, str(self.path),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             preexec_fn=drop_privileges,
@@ -114,64 +214,51 @@ finally:
         self.assertEqual(process.returncode, 0, stderr.decode('utf-8', errors='replace'))
         return stdout.decode('ascii').strip()
 
-    async def test_group_access_denial_and_permissions_survive_socket_recreation(self):
+    async def test_non_root_supervisor_group_access_and_recreation(self):
+        membership = (self.group_gid,)
         for generation in range(2):
-            server = await self._serve()
+            server = await self._start_server(
+                configured_group=self.group_name,
+                supplementary_groups=membership,
+            )
             try:
                 info = self.path.stat()
-                self.assertEqual(stat.S_IMODE(info.st_mode), 0o660)
+                self.assertEqual(info.st_uid, self.server_account.pw_uid)
                 self.assertEqual(info.st_gid, self.group_gid)
-
-                denied = await self._connect_as_client(())
-                self.assertEqual(denied, 'denied')
-
-                allowed = await self._connect_as_client((self.group_gid,))
-                self.assertEqual(allowed, 'accepted:probe')
+                self.assertEqual(stat.S_IMODE(info.st_mode), 0o660)
+                self.assertEqual(await self._run_client('write-parent', membership), 'parent-write-denied')
+                self.assertEqual(await self._run_client('connect', ()), 'denied')
+                self.assertEqual(await self._run_client('connect', membership), 'accepted:probe')
             finally:
-                server.close()
-                await server.wait_closed()
-                self.path.unlink(missing_ok=True)
+                await self._stop_server(server)
             self.assertFalse(self.path.exists(), f'socket generation {generation} was not removed')
 
-    async def test_default_socket_is_owner_only_and_denies_other_uid(self):
-        with patch.dict(os.environ):
-            os.environ.pop('MLOG_WORLD_CONTROL_GROUP', None)
-            server = await self._serve_default()
-            try:
-                info = self.path.stat()
-                self.assertEqual(stat.S_IMODE(info.st_mode), 0o600)
-                self.assertEqual(info.st_uid, 0)
-                self.assertEqual(await self._connect_as_client(()), 'denied')
-            finally:
-                server.close()
-                await server.wait_closed()
-                self.path.unlink(missing_ok=True)
+    async def test_non_root_supervisor_without_group_membership_fails_before_listen(self):
+        # The owner can bind in its own directory, but cannot chown the socket
+        # to a group it does not belong to. start_control_server must fail closed.
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, '-c', SERVER_CODE, str(self.path), str(TOOLS),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env={**os.environ, 'MLOG_WORLD_CONTROL_GROUP': self.group_name},
+            preexec_fn=self._drop_to(self.server_account, ()),
+        )
+        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=5)
+        self.assertNotEqual(process.returncode, 0, stdout.decode(errors='replace'))
+        self.assertIn('PermissionError', stderr.decode('utf-8', errors='replace'))
+        self.assertFalse(self.path.exists(), 'failed permission setup left a socket pathname')
+        self.assertEqual(await self._run_client('connect', (self.group_gid,)), 'absent')
 
-    async def _serve_default(self):
-        async def handler(reader, writer):
-            writer.close()
-            await writer.wait_closed()
-
-        return await sleep.start_control_server(handler, self.path)
-
-    async def test_permission_failure_removes_bound_path_without_starting_listener(self):
-        start_server = AsyncMock()
-        def fail_group_lookup(group_name):
-            self.assertEqual(group_name, 'missing-mlogent-world-test-group')
-            probe = sleep.socket.socket(sleep.socket.AF_UNIX, sleep.socket.SOCK_STREAM)
-            try:
-                with self.assertRaises(ConnectionRefusedError):
-                    probe.connect(str(self.path))
-            finally:
-                probe.close()
-            raise ValueError('MLOG_WORLD_CONTROL_GROUP names an unknown local group')
-
-        with patch.dict(os.environ, {'MLOG_WORLD_CONTROL_GROUP': 'missing-mlogent-world-test-group'}):
-            with patch.object(sleep, '_lookup_control_group_gid', side_effect=fail_group_lookup):
-                with patch.object(sleep.asyncio, 'start_unix_server', start_server):
-                    with self.assertRaisesRegex(ValueError, 'unknown local group'):
-                        await sleep.start_control_server(lambda *_: None, self.path)
-        start_server.assert_not_awaited()
+    async def test_non_root_default_socket_remains_private(self):
+        server = await self._start_server(configured_group=None, supplementary_groups=())
+        try:
+            info = self.path.stat()
+            self.assertEqual(info.st_uid, self.server_account.pw_uid)
+            self.assertEqual(stat.S_IMODE(info.st_mode), 0o600)
+            self.assertEqual(await self._run_client('connect', ()), 'denied')
+        finally:
+            await self._stop_server(server)
         self.assertFalse(self.path.exists())
 
 
