@@ -60,3 +60,24 @@ This is a path-coverage baseline, not an answer-correctness or Search→Read acc
 | Paired multilingual Sparse evaluation | PASS; 24 queries / 12 pairs. Metrics and limitations are listed above. |
 
 Full runtime index admission and Search→Read remain unverified because the local environment lacks `fastembed`, and the FTS-only index does not meet the pinned embedding profile. This Draft is not ready to merge or deploy.
+
+## CI integration follow-up
+
+The first exact-head runs on `5cab614a137248f46554386e042c7c4e5a5be620` exposed two migration integration gaps:
+
+- Ubuntu Gates failed in the Knowledge Quality manifest check because historical pilot and review evidence paths were validated against the current checkout after their documents moved. Validation now reads the frozen B2 source for inherited pilot rows and the exact Git revision recorded by each review row. References without a recorded source revision remain explicitly listed as stale and block freezing; they are not redirected to translated files. The ledger and frozen benchmark data remain unchanged.
+- Windows CI failed because `knowledge/INDEX.en.md` still contained the prior Chinese basenames for the 12 moved articles. The generated index was refreshed from `knowledge/tools/gen_index_en.py`; its links and English navigation checks now pass locally.
+
+The multilingual evaluation's `source_revision` identifies the exact tree used for its isolated retrieval run. These follow-up changes affect generated navigation and historical-evidence validation only; the pinned corpus, retrieval inputs, query set, and metrics above are unchanged.
+
+| Follow-up check | Result |
+|---|---|
+| `python knowledge/tools/gen_index_en.py` | PASS; 87 articles, 0 missing titles, 0 stale entries. |
+| `python tests/glossary/run_glossary_tests.py` | PASS; 9 tests. The existing reader helper emits `ResourceWarning` messages for unclosed files. |
+| `python tools/check_manifest.py` | PASS; 417 files match after regeneration. |
+| `python tests/kbruntime/test_knowledge_quality_gates.py` | Local run reaches the historical-source checks, then stops because this optional checkout lacks `Mindustry-Source/core/src/mindustry/logic/LStatements.java`. The Ubuntu workflow checks out the pinned source tree; exact-head rerun is pending. |
+| Focused `unittest` subset for quality-gate and historical-path rules | PASS; 4 tests, including pinned-path validation and explicit stale handling. |
+| `git diff --check` | PASS; only Git's CRLF normalization notice for this report. |
+| Updated-head Ubuntu Gates / Windows CI | Pending; PR remains Draft. |
+
+No production corpus or active index was changed. No schema warning was suppressed; the established 333-warning baseline is unchanged.

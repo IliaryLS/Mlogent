@@ -33,12 +33,12 @@ Two conventions that survive translation:
 
 | Article | Title | What it says |
 |---|---|---|
-| [`E01-执行模型与预算`](01-execution/E01-execution-model-and-budget.md) | Execution model and instruction budget: the full chain from tick to accumulator | How the per-tick accumulator refills at edelta x ipt, clips its pool to 5 x ipt under lag, and executes one instruction per point. |
-| [`E02-指令语义陷阱`](01-execution/E02-instruction-semantics-pitfalls.md) | 30 instruction semantics traps (vectors / objects / numbers / timing / memory / interaction) | Catalog of 30 mlog semantic traps across vectors, objects, numbers, timing, memory and interaction, each with the wrong form, the fix and the reason. |
+| [`E01-execution-model-and-budget`](01-execution/E01-execution-model-and-budget.md) | Execution model and instruction budget: the full chain from tick to accumulator | How the per-tick accumulator refills at edelta x ipt, clips its pool to 5 x ipt under lag, and executes one instruction per point. |
+| [`E02-instruction-semantics-pitfalls`](01-execution/E02-instruction-semantics-pitfalls.md) | 30 instruction semantics traps (vectors / objects / numbers / timing / memory / interaction) | Catalog of 30 mlog semantic traps across vectors, objects, numbers, timing, memory and interaction, each with the wrong form, the fix and the reason. |
 | [`E03-变量与内存边界`](01-execution/E03-变量与内存边界.md) | Variable and memory boundaries: LVar's four states, memory cells and the text buffer | Why each LVar holds only number, object, null or const, and how memory cells and the text buffer carry every non-scalar value. |
-| [`E04-时间与wait精度`](01-execution/E04-timing-and-wait-precision.md) | Time and wait precision: ticks, seconds and frame delta | Why the game clock is 60 ticks/s, why wait takes seconds but resolves to whole ticks, and why wait 0.05 stalls three ticks. |
+| [`E04-timing-and-wait-precision`](01-execution/E04-timing-and-wait-precision.md) | Time and wait precision: ticks, seconds and frame delta | Why the game clock is 60 ticks/s, why wait takes seconds but resolves to whole ticks, and why wait 0.05 stalls three ticks. |
 | [`E05-链接与@常量`](01-execution/E05-链接与@常量.md) | Links and @ constants: @links / getlink, built-in variable classes and units | How compile-time @link constants differ from const @ values that set silently discards and from engine-refreshed globals. |
-| [`E06-跨版本差异`](01-execution/E06-cross-version-differences.md) | Cross-version differences: v159.3 source vs v160.7 measurements, and the documentation conflict list | Why semantics follow the v159.3 source tree while numbers come from v160.7 jar reflection and live tests, plus known doc conflicts. |
+| [`E06-cross-version-differences`](01-execution/E06-cross-version-differences.md) | Cross-version differences: v159.3 source vs v160.7 measurements, and the documentation conflict list | Why semantics follow the v159.3 source tree while numbers come from v160.7 jar reflection and live tests, plus known doc conflicts. |
 
 ### `02-world/` — 16 articles
 
@@ -120,17 +120,17 @@ Two conventions that survive translation:
 
 | Article | Title | What it says |
 |---|---|---|
-| [`M01-执行模型总览`](06-mlog/M01-execution-model-overview.md) | Execution model overview: ticks, @counter and the per-tick instruction budget | How a processor accumulates ipt x dt budget per tick, executes one instruction per point, and lets @counter select the next line. |
-| [`M02-变量与作用域`](06-mlog/M02-variables-and-scope.md) | Variables and scope: the number / object / null three-state model | Why every variable is a number or an object, why null is an empty object slot, and why num(null) yields 0 rather than NaN. |
-| [`M03-控制流`](06-mlog/M03-control-flow.md) | Control flow: jump's 8 conditions, loop idioms and the consequences of rewriting @counter | Why mlog has only jump and a writable @counter, how loops jump backward and branches forward, and what rewriting @counter breaks. |
-| [`M04-读写与感知`](06-mlog/M04-reading-writing-and-sensing.md) | Reading, writing and sensing: read / write / sensor / radar / ulocate / getlink / lookup | The five ways mlog reads the world - sensor, radar, ulocate, getlink and lookup - plus read for memory blocks. |
-| [`M05-绘制与文本`](06-mlog/M05-drawing-and-text.md) | Drawing and text: draw's 16 commands, 10-bit packing and the text buffer | How draw packs arguments into 10-bit signed slots of -511..511, how print fills a 400-character buffer, and why flushes are required. |
-| [`M06-世界交互`](06-mlog/M06-world-interaction.md) | World interaction: control, setrule and the 26 privileged world processor instructions | Why only world processors can write rules, spawn units, place bombs and toggle buildings, listing their 26 privileged instructions. |
+| [`M01-execution-model-overview`](06-mlog/M01-execution-model-overview.md) | Execution model overview: ticks, @counter and the per-tick instruction budget | How a processor accumulates ipt x dt budget per tick, executes one instruction per point, and lets @counter select the next line. |
+| [`M02-variables-and-scope`](06-mlog/M02-variables-and-scope.md) | Variables and scope: the number / object / null three-state model | Why every variable is a number or an object, why null is an empty object slot, and why num(null) yields 0 rather than NaN. |
+| [`M03-control-flow`](06-mlog/M03-control-flow.md) | Control flow: jump's 8 conditions, loop idioms and the consequences of rewriting @counter | Why mlog has only jump and a writable @counter, how loops jump backward and branches forward, and what rewriting @counter breaks. |
+| [`M04-reading-writing-and-sensing`](06-mlog/M04-reading-writing-and-sensing.md) | Reading, writing and sensing: read / write / sensor / radar / ulocate / getlink / lookup | The five ways mlog reads the world - sensor, radar, ulocate, getlink and lookup - plus read for memory blocks. |
+| [`M05-drawing-and-text`](06-mlog/M05-drawing-and-text.md) | Drawing and text: draw's 16 commands, 10-bit packing and the text buffer | How draw packs arguments into 10-bit signed slots of -511..511, how print fills a 400-character buffer, and why flushes are required. |
+| [`M06-world-interaction`](06-mlog/M06-world-interaction.md) | World interaction: control, setrule and the 26 privileged world processor instructions | Why only world processors can write rules, spawn units, place bombs and toggle buildings, listing their 26 privileged instructions. |
 | [`M07-单位与逻辑控制`](06-mlog/M07-单位与逻辑控制.md) | Unit and logic control: ubind, ucontrol's 21 subcommands and the @unit lifecycle | How ubind binds a unit to @unit, why set @unit is silently dropped, and what the 21 ucontrol subcommands act on. |
-| [`M08-性能与限制`](06-mlog/M08-performance-and-limits.md) | Performance and limits: budget, latency, lag and hard caps | Why every slowdown, lag spike and logic delay reduces to the per-tick instruction budget, tick rate or wait granularity. |
+| [`M08-performance-and-limits`](06-mlog/M08-performance-and-limits.md) | Performance and limits: budget, latency, lag and hard caps | Why every slowdown, lag spike and logic delay reduces to the per-tick instruction budget, tick rate or wait granularity. |
 | [`M09-Mindcode`](06-mlog/M09-Mindcode.md) | Mindcode compile front end: .mnd -> mlog entry points, version arbitration and failure classification | How tools/mindcode.py finds the jar and JRE, runs cm and parses stderr into file:line:col for the CLI, Python API and MCP entries. |
 | [`M10-Mindcode-Syntax`](06-mlog/M10-Mindcode-Syntax.md) | Mindcode syntax cheatsheet (measured): every rule with its compiled mlog | Measured Mindcode 3.19.3 syntax rules for target 7.0 with optimization off, each paired with the mlog it compiles to. |
-| [`M11-世界指令实战样例`](06-mlog/M11-world-instruction-examples.md) | World processor examples: observed commands, arguments and caveats | Observed world-processor instructions and argument patterns from real blueprints, with version and runtime caveats. |
+| [`M11-world-instruction-examples`](06-mlog/M11-world-instruction-examples.md) | World processor examples: observed commands, arguments and caveats | Observed world-processor instructions and argument patterns from real blueprints, with version and runtime caveats. |
 
 ### `07-patterns/` — 9 articles
 

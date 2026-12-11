@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import tarfile
 
@@ -10,12 +11,14 @@ ROOT = Path(__file__).resolve().parents[2]
 CONTENT_EQUIVALENT_B2_REVISION = "28e85027b639d4ec5f689521d6389bce012ebbe3"
 
 
-def materialize(destination: Path) -> Path:
-    """Extract a safe, .git-free archive with B2's exact frozen input bytes."""
+def materialize(destination: Path, revision: str = CONTENT_EQUIVALENT_B2_REVISION) -> Path:
+    """Extract a safe, .git-free archive for a pinned source revision."""
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("source snapshot revision must be a full Git commit SHA")
     destination = destination.resolve()
     destination.mkdir(parents=True, exist_ok=True)
     payload = subprocess.check_output([
-        "git", "-C", str(ROOT), "archive", "--format=tar", CONTENT_EQUIVALENT_B2_REVISION,
+        "git", "-C", str(ROOT), "archive", "--format=tar", revision,
     ])
     with tarfile.open(fileobj=BytesIO(payload), mode="r:") as archive:
         for member in archive.getmembers():

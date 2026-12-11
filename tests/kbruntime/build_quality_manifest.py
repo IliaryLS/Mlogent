@@ -6,9 +6,13 @@ from collections import Counter, defaultdict
 from datetime import datetime
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
+from tempfile import TemporaryDirectory
+
+from frozen_b2_source import (CONTENT_EQUIVALENT_B2_REVISION,
+                              materialize as materialize_frozen_b2)
 
 ROOT = Path(__file__).resolve().parents[2]
 LABELS = ROOT / "tests/kbruntime/knowledge_quality_pilot.jsonl"
@@ -94,6 +98,81 @@ def validate_line_anchor(path: Path, anchor: dict, ident: str) -> None:
         raise ValueError("invalid/out-of-file line anchor: " + ident + " -> " + str(span["value"])) from exc
 
 
+def snapshot_path(root: Path, raw_path: str, ident: str, label: str) -> Path:
+    relative = PurePosixPath(raw_path)
+    if (not raw_path or "\\" in raw_path or relative.is_absolute()
+            or any(part in {"", ".", ".."} for part in relative.parts)):
+        raise ValueError(f"unsafe {label} evidence path: {raw_path}")
+    path = root.joinpath(*relative.parts)
+    if not path.is_file():
+        raise ValueError(f"{label} evidence file missing: {ident} -> {raw_path}")
+    return path
+
+
+def validate_snapshot_reference(root: Path, item: dict, ident: str, label: str) -> None:
+    path = snapshot_path(root, str(item.get("path", "")), ident, label)
+    span = item.get("range") or {}
+    if not span.get("type") or not span.get("value"):
+        raise ValueError("evidence range missing: " + ident)
+    validate_line_anchor(path, item, ident)
+
+
+def validate_historical_evidence(labels: list[dict], ledger: list[dict],
+                                 challenge: list[dict], candidates: list[dict],
+                                 migration: dict | None) -> tuple[list[str], Counter]:
+    """Check each path against its recorded source snapshot; report unpinned refs as stale."""
+    with TemporaryDirectory(prefix="mlogent-quality-evidence-") as temporary:
+        roots: dict[str, Path] = {}
+
+        def root_for(revision: str) -> Path:
+            if not re.fullmatch(r"[0-9a-f]{40}", revision):
+                raise ValueError("evidence snapshot revision must be a full Git commit SHA")
+            if revision not in roots:
+                roots[revision] = materialize_frozen_b2(Path(temporary) / revision, revision)
+            return roots[revision]
+
+        pilot_root = root_for(CONTENT_EQUIVALENT_B2_REVISION)
+        for row in labels:
+            ident = str(row.get("id"))
+            for item in row.get("evidence", []):
+                validate_snapshot_reference(pilot_root, item, ident, "frozen B2")
+
+        stale_ids = set()
+        for row in ledger:
+            ident = str(row.get("id"))
+            refs = [item for item in row.get("evidence_refs", [])
+                    if str(item.get("path", "")).startswith("knowledge/")]
+            refs.extend(item for route in row.get("system_evidence_routes", [])
+                        for item in route.get("evidence_refs", [])
+                        if str(item.get("path", "")).startswith("knowledge/"))
+            for item in row.get("evidence_refs", []):
+                raw_path = str(item.get("path", ""))
+                if raw_path and not raw_path.startswith("knowledge/"):
+                    path = ROOT / raw_path
+                    if not path.is_file():
+                        raise ValueError("evidence reference invalid: " + ident)
+                    validate_line_anchor(path, item, ident)
+            if not refs:
+                continue
+            revision = ((row.get("knowledge_corpus_snapshot") or {}).get("source_revision"))
+            if not revision:
+                stale_ids.add(ident)
+                continue
+            snapshot_root = root_for(str(revision))
+            for item in refs:
+                validate_snapshot_reference(snapshot_root, item, ident, "pinned Knowledge")
+
+        challenge_label_counts = Counter()
+        if migration:
+            revision = migration["formal_snapshot"]["source_revision"]
+            challenge_root = root_for(str(revision))
+            challenge_label_counts = challenge_counts(
+                challenge, candidates, migration, snapshot_root=challenge_root)
+        elif challenge:
+            challenge_label_counts = challenge_counts(challenge, candidates, migration)
+        return sorted(stale_ids), challenge_label_counts
+
+
 def load_snapshot_migration(ledger: list[dict]) -> dict | None:
     if not SNAPSHOT_MIGRATION.is_file():
         return None
@@ -122,7 +201,7 @@ def load_snapshot_migration(ledger: list[dict]) -> dict | None:
 
 
 def challenge_counts(challenge: list[dict], candidates: list[dict],
-                     migration: dict | None) -> Counter:
+                     migration: dict | None, *, snapshot_root: Path | None = None) -> Counter:
     counts = Counter()
     ids = {row["id"] for row in candidates}
     groups = {row["fact_group_id"] for row in candidates}
@@ -152,7 +231,9 @@ def challenge_counts(challenge: list[dict], candidates: list[dict],
                     or anchor["path"] not in indexed_paths or not anchor["game_version"]
                     or anchor["range"]["type"] not in {"line", "line_range"}):
                 raise ValueError("missing challenge interpretation evidence: " + ident)
-            validate_line_anchor(ROOT / anchor["path"], anchor, ident)
+            if snapshot_root is None:
+                raise ValueError("challenge evidence has no pinned Knowledge snapshot: " + ident)
+            validate_snapshot_reference(snapshot_root, anchor, ident, "formal Knowledge")
         ids.add(ident)
         groups.add(group)
         queries.add(query)
@@ -166,6 +247,8 @@ def build(*, freeze: bool = False) -> dict:
     review_ledger = rows(REVIEW_LEDGER) if REVIEW_LEDGER.is_file() else []
     challenge = rows(CHALLENGE_LEDGER) if CHALLENGE_LEDGER.is_file() else []
     migration = load_snapshot_migration(review_ledger)
+    stale_historical_evidence_ids, challenge_label_counts = validate_historical_evidence(
+        labels, review_ledger, challenge, candidates, migration)
     source_by_id = {row["id"]: row for row in source}
     if len(source_by_id) != len(source):
         raise ValueError("duplicate id in source retrieval gold")
@@ -193,14 +276,6 @@ def build(*, freeze: bool = False) -> dict:
         if row["knowledge_answerability"] != "answerable" and not (
                 row.get("evidence_gap") or row.get("evidence")):
             raise ValueError("negative/ambiguous row lacks checked gap/evidence: " + str(ident))
-        for item in row.get("evidence", []):
-            path = ROOT / item.get("path", "")
-            span = item.get("range") or {}
-            if not path.is_file():
-                raise ValueError("evidence file missing: " + str(path))
-            if not span.get("type") or not span.get("value"):
-                raise ValueError("evidence range missing: " + str(ident))
-            validate_line_anchor(path, item, str(ident))
         group, split = row["topic_group"], row["split"]
         prior = group_splits.setdefault(group, split)
         if prior != split:
@@ -411,11 +486,6 @@ def build(*, freeze: bool = False) -> dict:
         evidence_statuses[row["evidence_status"]] += 1
         triage_queues[row.get("triage_queue", "missing")] += 1
         follow_up_categories[row.get("follow_up_category", "missing")] += 1
-        for item in row.get("evidence_refs", []):
-            path = ROOT / item.get("path", "")
-            if not path.is_file():
-                raise ValueError("evidence reference invalid: " + str(ident))
-            validate_line_anchor(path, item, str(ident))
         for item in row.get("source_refs", []):
             path = ROOT / item.get("path", "")
             if not path.is_file():
@@ -468,7 +538,7 @@ def build(*, freeze: bool = False) -> dict:
             raise ValueError("conflicting evidence requires an explicit conflict record: " + str(ident))
     if any(len(splits) > 1 for splits in ledger_group_splits.values()):
         raise ValueError("curator fact group crosses candidate splits")
-    challenge_label_counts = challenge_counts(challenge, candidates, migration)
+    # challenge_label_counts was validated against the formal historical snapshot above.
     combined_counts = ledger_split_label_counts + challenge_label_counts
     ledger_split_counts = Counter()
     for (split_name, label), count in combined_counts.items():
@@ -498,6 +568,10 @@ def build(*, freeze: bool = False) -> dict:
     freeze_blockers = knowledge_snapshot_blockers(review_ledger + challenge, migration)
     if not migration:
         freeze_blockers.append("The formal Git-blob Knowledge snapshot has not been verified.")
+    if stale_historical_evidence_ids:
+        freeze_blockers.append(
+            "Historical Knowledge evidence refs without a pinned snapshot remain stale: "
+            + ", ".join(stale_historical_evidence_ids) + ".")
     if distribution_missing:
         freeze_blockers.append("Calibration/Validation sample or class minimums not met: " + "; ".join(distribution_missing) + ".")
     # Candidate pool remains an unlabeled work queue; final dispositions live in the ledger.
@@ -569,6 +643,7 @@ def build(*, freeze: bool = False) -> dict:
         "curator_review_labeled_version_environment_status_counts": dict(sorted(labeled_version_environment_statuses.items())),
         "curator_review_knowledge_corpus_snapshot_revision_counts": dict(sorted(knowledge_snapshot_revisions.items())),
         "curator_review_knowledge_corpus_snapshot_sha256_counts": dict(sorted(knowledge_snapshot_digests.items())),
+        "curator_review_unpinned_historical_evidence_ref_ids": stale_historical_evidence_ids,
         "inherited_pilot_primary_status_counts": dict(sorted(pilot_review_statuses.items())),
         "curator_review_split_label_counts": {
             split_name: dict(sorted((label, count) for (split, label), count in ledger_split_label_counts.items()
