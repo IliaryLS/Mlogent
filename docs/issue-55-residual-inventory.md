@@ -67,3 +67,11 @@ The generated README remains 319 lines. Its numeric-token multiset matches the p
 Following the baseline registry and the same path-resolution/fence scan, the 245 `TRANSLATE` rows have 232 files at their baseline path and 13 followed to registered destinations. Current `TRANSLATE` contents have 230 Han-bearing files, 7,313 Han lines outside fences, 493 inside fences, and 148,124 Han characters. The two Batch 07 files now scan clean. These are inventory diagnostics, not a prose-completion percentage; other disposition classes were not changed by this batch.
 
 The Knowledge Schema warning baseline remains 333; Batch 07 does not suppress warning codes. Batch details and local validation are in [Batch 07](issue-55-batch-07.md).
+
+## Post-Batch 08 reconciliation
+
+Batch 08 moves the maintained internal-tools architecture guide from `docs/Tools分包.md` to its registered English destination, `docs/tool-package-layout.md`, and adds the destination to the documentation navigation. The guide's 52 inline-code spans and heading structure are unchanged. This move is outside the 130-file runtime corpus and the 11-file retrieval-input pin. Batch 08 also clarifies the generated README's extractor and companion-table descriptions and adds an offline writer regression; it changes no knowledge article, table value, or runtime implementation.
+
+Following the 245 Stage A `TRANSLATE` paths through the registry, 231 are present at their original paths and 14 resolve to registered English destinations. The scan finds 229 Han-bearing files, 7,221 Han lines outside fences, 493 inside fences, and 146,090 Han characters. Raw Han totals remain an audit upper bound: they include localization, identifiers, citations, and protected examples, and are not a migration completion measure.
+
+The canonical corpus remains 130 files at SHA-256 `8aa27936607e31554a28fe8f02038eb817e14c560d2a9126ba3e2a88796c42a2`; the retrieval-input pin remains 11 files at `2a9f2e4b7a925baa2abff2550fa212860b55a18f54c81d880ab33a153b61eef5`, and the frozen B2 pin remains unchanged. The Batch 06 evaluation remains frozen and exploratory. The Knowledge Schema warning count remains 333 with no warning-code delta from Batch 07. The seven unpinned historical refs remain stale; #25 owns runtime acceptance, and the E03/M07 holds remain under #47.

@@ -42,6 +42,9 @@ jobs:
       - name: 知识库结构
         run: python knowledge/tools/check_kb.py --root knowledge --all
 
+      - name: Offline data README writer regression
+        run: python tests/kbruntime/test_extract_rt_readme.py
+
       - name: MCP knowledge Search → Read C1
         run: python tests/kbruntime/run_mcp_knowledge_access_ci.py
 
