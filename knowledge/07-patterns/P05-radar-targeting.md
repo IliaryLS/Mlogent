@@ -6,31 +6,31 @@ status: active
 ver: [v159.3_src, v160.7_rt]
 conf: S
 src:
-  - "Mindustry-Source/core/src/mindustry/logic/LExecutor.java:761-763"
-  - "Mindustry-Source/core/src/mindustry/ai/types/LogicAI.java:18"
+  - "Mindustry-Source/core/src/mindustry/logic/LExecutor.java:752,761-763,812-814"
+  - "Mindustry-Source/core/src/mindustry/ai/types/LogicAI.java:18,22,51-55,125-126"
   - "mindustry-blueprint/PATTERNS.md:1250-1323,936-960,2027-2043"
 data: []
 depends: [PATTERN.COMM.001]
 tags: [radar, targeting, focus-fire, range, uradar, target]
-tokens: 532
+tokens: 579
 ---
 
 ## One line
 
-A single radar instruction already does "filter + sort + take the first", so correct targeting is "use filter to exclude impossible targets, use sort to set priority, use order to set direction" rather than pulling every unit into an array and sorting it yourself; the price is that radar results sit in a 30 tick cache window, so range must be checked again by hand.
+A building-backed `radar` instruction filters, sorts, and returns one target, refreshing its cached result every 30 ticks. Unit-centered `uradar` uses the bound unit's `LogicAI` per-instruction cache, which resets every 40 ticks. Recheck target validity and weapon range before acting. [src: LExecutor.java:761-763; LogicAI.java:51-55,125-126]
 
 ## Rules / formulas
 
 Instruction signature (7 arguments):
 
 ```text
-radar <target1> <target2> <target3> <sort> <order> <source> <output>
+radar <target1> <target2> <target3> <sort> <source> <order> <output>
 ```
 
-- target1/2/3: three filters, logically ANDed, may be any to mean no filtering; common values are enemy, ally, player, attacker, flying, ground, boss, spawn.
+- target1/2/3: three filters, logically ANDed, may be any to mean no filtering; the 8 valid `RadarTarget` values are `any`, `enemy`, `ally`, `player`, `attacker`, `flying`, `boss`, `ground` (`spawn` is an `LLocate` mode for `ulocate`, not a `RadarTarget`).
 - sort: distance, health, shield, armor, maxHealth.
+- source: the radar source building — a `Ranged` building on the same team linked to the processor (such as a turret or radar block), or `@this` itself, which scans within the processor's link range (`micro-processor` 10 tiles, `logic-processor` 22 tiles, `hyper-processor` 42 tiles `[measured: v160.7 mlog_sim]`). To scan around the bound `@unit`, use `uradar` instead. Output is a single target reference, not an array.
 - order: 1 = near to far (take the nearest), 0 = far to near. This is the argument people most often get backwards.
-- source: the radar source building (a turret/unit/radar linked to the processor), which must itself be radar-scannable; output is a single target reference, not an array.
 
 Combined filters are best used by exclusion: first work out what you do not want (no flying, no player), then write the filter — more reliable than enumerating what you do want.
 
@@ -38,16 +38,19 @@ Combined filters are best used by exclusion: first work out what you do not want
 
 | Quantity | Value | Source |
 |---|---|---|
-| Radar result refresh window | 30 tick = 0.5 s | LExecutor.java:761-763 (comment: fixed 30 tick interval) |
-| Logic-controlled unit timeout | 600 frames = 10 s | LogicAI.java:18 logicControlTimeout = 60f*10f |
+| Building-backed `radar` result refresh window | 30 ticks = 0.5 s | LExecutor.java:761-763 |
+| Unit-centered `uradar` per-instruction cache reset | 40 ticks | LogicAI.java:51-55,125-126 |
+| Logic-controlled unit timeout | 600 frames = 10 s | LogicAI.java:18,22 |
+| `ucontrol` refreshes the logic-control timer | each execution | LExecutor.java:351-352 |
 | radar argument count | 7 | mindustry-blueprint/PATTERNS.md:1250-1284 |
-
-Note: around mindustry-blueprint/PATTERNS.md:1300 the text says the radar/uradar result cache is 40 tick, which disagrees with the 30 tick in source at LExecutor.java:761 — take the 30 tick from source (see "Common misconceptions").
+| Processor `@range` when used as `radar` source | micro 10 / logic 22 / hyper 42 tiles | [measured: v160.7 mlog_sim] |
 
 ## Source anchors
 
-- LExecutor.java:761 comment `//timers update on a fixed 30 tick interval`; :763 `timer.get(30f)` — the refresh criterion for sensor/radar style results.
-- LogicAI.java:18 `logicControlTimeout = 60f * 10f`; :22 `controlTimer = logicControlTimeout` — as long as control keeps being refreshed, the unit stays logic-controlled.
+- LExecutor.java:761-763 — building-backed radar uses `timer.get(30f)`; the adjacent comment distinguishes the unit-specific timer.
+- LExecutor.java:812-814 — all three target predicates must pass for a candidate.
+- LogicAI.java:51-55,125-126 — the bound unit's radar set is cleared on a 40-tick timer, and each radar instruction is cached once per reset.
+- LogicAI.java:18,22 and LExecutor.java:351-352 — logic control times out after 600 frames; `ucontrol` refreshes `controlTimer`. [src: LogicAI.java:18,22; LExecutor.java:351-352]
 
 ## Measurements and counter-examples
 
@@ -72,22 +75,25 @@ control shoot tower1 0 0
 end
 ```
 
-**Counter-example (treating the cache as live)**: radar results are recomputed only every 30 tick, so a target that moves or dies within 0.5 s leaves you holding a stale reference. Always test for null before use, and add a fallback for "target is dead" (ucontrol has no effect on a dead target; see PATTERN.PERF.001).
 
-**Counter-example (uradar drops control)**: uradar does not refresh controlTimer, so after more than 10 s (600 frames) of continuous use the unit falls out of logic control back to AI. Fix: insert one instruction per round that refreshes the control timer (any ucontrol action, for instance), or rebind periodically.
+**Counter-example (stale building-radar target):** a building-backed `radar` call can keep returning its cached target for up to 30 ticks after that unit has moved or died. Treat the result as a candidate, then check null/dead state and calculate the current distance before firing. [src: LExecutor.java:761-763]
 
-**Counter-example (fake distance)**: using dx + dy as the distance (listed as a high-frequency bug in PATTERNS.md:2027-2043) treats a square equidistant line as a circle, so diagonal directions fire early or miss; you must use op len.
+**Counter-example (uradar does not refresh control):** repeatedly running `uradar` does not reset the bound unit's 600-frame logic-control timeout. After 600 frames without a `ucontrol` refresh, the unit returns to its normal controller. Include a deliberate `ucontrol` action in the loop if continued logic control is required. [src: LogicAI.java:18,22; LExecutor.java:351-352]
+
+**Counter-example (Manhattan distance):** using `dx + dy` as a range check treats a square boundary as a circle and misclassifies diagonal targets. Use `op len d dx dy` for Euclidean distance.
 
 ## Common misconceptions
 
-1. "order 1 takes the farthest" — wrong, 1 = nearest.
-2. "target3 is an optional argument" — you may fill it with any, but all 7 arguments are still required.
-3. "ground means ground units" — it means "has landed", so flying units are also selected while they are landed.
-4. "radar can return several targets" — it returns exactly 1; for multiple targets you must call it several times with a different sort or a different source.
+1. The text signature places `<source>` before `<order>`; swapping them passes the direction argument in the source slot and can make the query return null.
+2. A processor can use `@this` as a `radar` source because it implements `Ranged`; its scan uses the processor's link range.
+3. `order = 1` does not take the farthest target; for distance sorting it selects the nearest.
+4. `target3` may be `any`, but all seven `radar` arguments are still required.
+5. Building-backed `radar` and unit-centered `uradar` do not share one cache interval: their refresh windows are 30 and 40 ticks, respectively. [src: LExecutor.java:761-763; LogicAI.java:51-55,125-126]
+6. `radar` returns one target, not an array of targets.
+7. `uradar` alone does not keep a bound unit under logic control forever; the control timeout is separate from its radar cache.
+8. `spawn` is not a `RadarTarget`; it is an `LLocate` mode used by `ulocate`.
 
 ## Related
 
-- PATTERN.COMM.001 communication and buses (splitting targeting across cores)
-- PATTERN.PERF.001 failure detection and self-recovery
-- COMBAT.TURRET.001 turret control
-- 08-evidence/idioms.json: original provenance of this article's idiom entries (30 entries, with src/ver)
+- `MLOG.UNIT.001` (`06-mlog/M07-单位与逻辑控制.md`)
+- `MLOG.IO.001` (`06-mlog/M04-读写与感知.md`)
