@@ -865,7 +865,8 @@ def _fts_column_match_ids(conn: sqlite3.Connection, query: str,
 
 
 def _sparse(conn, query: str, candidates: int,
-            allowed_ids: set[int] | None = None) -> list[tuple[int, float]]:
+            allowed_ids: set[int] | None = None, *,
+            with_scores: bool = False) -> list[tuple]:
     """Run FTS ranking within the already-filtered corpus candidate set.
 
     Filtering after LIMIT is incorrect: out-of-scope code can consume all sparse
@@ -908,12 +909,16 @@ def _sparse(conn, query: str, candidates: int,
                 pass
     best: dict[int, float] = {}
     weight: dict[int, float] = {}
+    raw_score: dict[int, float] = {}
     for rid, (w, s) in got.items():
         sc = w * s
         if rid not in best or sc < best[rid]:
             best[rid] = sc
             weight[rid] = w
+            raw_score[rid] = s
     ordered = sorted(best, key=lambda r: best[r])[:candidates]
+    if with_scores:
+        return [(rid, weight[rid], raw_score[rid], best[rid]) for rid in ordered]
     return [(rid, weight[rid]) for rid in ordered]
 
 
@@ -921,7 +926,8 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
                      rerank: bool = False, candidates: int | None = None,
                      *, scope: str = "knowledge", version: str | None = None,
                      domain: str | None = None, status: str | None = None,
-                     mode: str | None = None) -> list[dict]:
+                     mode: str | None = None,
+                     sparse_experiment: str | None = None) -> list[dict]:
     """A/B/C 三开关默认全开（KB_ONLY_KNOWLEDGE / KB_DEDUPE_FILE / KB_ASCII_BOOST 置 0 回退）。
 
     返回项里的 score 是 RRF 融合分（名次派生，区分度天生只有百分之几），sim 是与问题的
@@ -932,6 +938,8 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     if scope not in ("knowledge", "all"):
         raise ValueError("scope must be knowledge or all")
     retrieval_mode = mode or MODE
+    if sparse_experiment is not None and retrieval_mode != "sparse":
+        raise ValueError("sparse_experiment is available only in explicit Sparse mode")
     if candidates is None:
         candidates = CANDIDATES
     conn = _open()
@@ -986,9 +994,10 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
         dense = list(np.argsort(-sims)[:candidates])
     if retrieval_mode in ("hybrid", "sparse"):
         sparse = _sparse(conn, query, candidates,
-                         allowed_ids={r[0] for r in rows})
+                         allowed_ids={r[0] for r in rows},
+                         with_scores=sparse_experiment is not None)
     candidate_ids = {rows[i][0] for i in dense}
-    candidate_ids.update(cid for cid, _weight in sparse if cid in by_id)
+    candidate_ids.update(item[0] for item in sparse if item[0] in by_id)
     data_candidate_ids = {cid for cid in candidate_ids if by_id[cid][4] == "data"}
     record_content_match_ids = (
         _fts_column_match_ids(conn, query, "text", data_candidate_ids)
@@ -1006,7 +1015,8 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     for rank, i in enumerate(dense):
         cid = rows[i][0]
         fused[cid] = fused.get(cid, 0.0) + wd / (60 + rank)
-    for rank, (cid, w) in enumerate(sparse):
+    for rank, sparse_item in enumerate(sparse):
+        cid, w = sparse_item[:2]
         if cid in by_id:
             fused[cid] = fused.get(cid, 0.0) + w / (60 + rank)
 
@@ -1023,6 +1033,48 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
                 scores[cid] = float(v) * _row_weight(by_id[cid])
         except Exception as exc:  # rerank is optional
             print(f"rerank skipped: {exc}", file=sys.stderr)
+
+    if sparse_experiment is not None:
+        from sparse_ranking_experiment import rank_candidates
+
+        snapshot = "|".join(index_features.get(key, "") for key in (
+            "source_revision", "corpus_manifest_sha256", "schema_version"))
+        sparse_rank_by_id = {item[0]: rank for rank, item in enumerate(sparse, 1)}
+        sparse_bm25_by_id = {item[0]: item[2] for item in sparse if len(item) > 3}
+        sparse_effective_by_id = {item[0]: item[3] for item in sparse if len(item) > 3}
+        experiment_candidates = []
+        for cid in fused:
+            row = by_id[cid]
+            metadata = _result_metadata(row)
+            experiment_candidates.append({
+                "candidate_id": cid,
+                "document_id": metadata.get("document_id"),
+                "path": row[1], "start": row[2], "end": row[3],
+                "kind": row[4], "heading": row[5], "text": row[6],
+                "content_sha256": metadata.get("content_hash"),
+                "game_version": metadata.get("game_version"),
+                "domain": metadata.get("domain"),
+                "source_snapshot": snapshot,
+                "sparse_rank": sparse_rank_by_id.get(cid),
+                "bm25_score": sparse_bm25_by_id.get(cid),
+                "bm25_effective_score": sparse_effective_by_id.get(cid),
+                "base_score": scores[cid],
+            })
+        selected, _trace = rank_candidates(
+            query, experiment_candidates, k=k, policy=sparse_experiment)
+        out = []
+        for candidate in selected:
+            cid = int(candidate["candidate_id"])
+            row = by_id[cid]
+            item = {"path": row[1], "start": row[2], "end": row[3],
+                    "kind": row[4], "heading": row[5], "text": row[6],
+                    "score": round(scores[cid], 4),
+                    "sim": round(sim_by_id.get(cid, 0.0), 3),
+                    **_result_metadata(row)}
+            if row[4] == "data":
+                item["record_content_match"] = cid in record_content_match_ids
+            out.append(item)
+        return out
 
     if not DEDUPE_FILE:
         ordered = sorted(fused, key=lambda c: -scores[c])[:k]
@@ -1103,7 +1155,8 @@ def search(query: str, k: int = 6, kind: str | None = None,
            rerank: bool = False, candidates: int | None = None, *,
            scope: str = "knowledge", version: str | None = None,
            domain: str | None = None, status: str | None = None,
-           mode: str | None = None) -> list[dict]:
+           mode: str | None = None,
+           sparse_experiment: str | None = None) -> list[dict]:
     if kind == "code":
         # Backward-compatible CLI path, now backed by the independent Python
         # AST repository index instead of the Knowledge DB.
@@ -1116,11 +1169,11 @@ def search(query: str, k: int = 6, kind: str | None = None,
     if SCHEDULER.owns_current_resource("knowledge", request.resource_id):
         return _search_unlocked(query, k, kind, rerank, candidates,
                                 scope=scope, version=version, domain=domain, status=status,
-                                mode=mode)
+                                mode=mode, sparse_experiment=sparse_experiment)
     with SCHEDULER.hold(request):
         return _search_unlocked(query, k, kind, rerank, candidates,
                                 scope=scope, version=version, domain=domain, status=status,
-                                mode=mode)
+                                mode=mode, sparse_experiment=sparse_experiment)
 
 
 def _format(results: list[dict]) -> str:
