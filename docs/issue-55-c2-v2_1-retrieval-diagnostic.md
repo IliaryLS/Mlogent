@@ -18,6 +18,7 @@ Both are full sanitized runner outputs, archived with LF line endings. They cont
 | --- | --- |
 | Clean, remotely accessible source revision | `7dcbd3cf7e5041d06c39bdd6cfe0d10e5e89d81c` |
 | Source tree SHA-1 | `943d8ee181e188f992e6d92624cda709a4d5c525` |
+| Candidate evidence adjudication source revision | `5f8cbf4bc915780c3235c944a69babed0ee0d1fc` (`candidate.source_revision` in the v2.1 manifest) |
 | C2 runner Git blob | `tests/kbruntime/run_mcp_remote_acceptance.py` — `2469bac33bbf10d545ff98fa5abb42a7af10ecbc` |
 | Retrieval kernel Git blobs | `tools/kb.py` — `e7ae350bc3631b79039a7c522f964b9056b6fc01`; `tools/cjken.py` — `a3c3216983debcad9e3e32b070125b8f06e28bd2`; `tools/mlogent/mcp/queries.py` — `cf514bc3ceb54f06d2928ba34fac01e8e3666344` |
 | Terminology source Git blobs | `tools/official_terms.py` — `b7f24312817d887c380f55a600ee1afde6f80154`; `data/game/aliases.json` — `f0a852ff534c50a009ec490ff1de1666710e01dc` |
@@ -28,6 +29,27 @@ Both are full sanitized runner outputs, archived with LF line endings. They cont
 | Isolated SQLite index | 22,478,848 bytes; SHA-256 `1ab7efb62a420327e1f244e15c3fb51f85434478cc85c68d629e6fbb856d8146` |
 | Index metadata | SHA-256 `8f96d70143577af606be886bffe45745e583108b685426c4c7ebbe4d0c663836`; 3,070 chunks and 3,070 FTS rows |
 | Ordered chunk and vector digest | `9eb716b04dc063e4612e571cac40ed792112173266bcc351a4df4385e5078022` |
+
+### Adjudication source and execution source
+
+The two source revisions serve different purposes. The v2.1 manifest's `candidate.source_revision` (`5f8cbf4bc915780c3235c944a69babed0ee0d1fc`) is the source snapshot used to adjudicate and validate candidate evidence. The paired C2 execution used the clean, remotely accessible source revision `7dcbd3cf7e5041d06c39bdd6cfe0d10e5e89d81c` (tree `943d8ee181e188f992e6d92624cda709a4d5c525`). The archived manifest and reports are historical evidence and were not rewritten to make these revisions appear identical.
+
+The complete Git trees differ at exactly these 12 paths:
+
+- `MANIFEST.repo.sha256`
+- `docs/issue-55-c2-canonical-en-v6-report-v1.json`
+- `docs/issue-55-c2-canonical-en-v6-report-v2.json`
+- `docs/issue-55-multilingual-paired-ablation-v6-v1.json`
+- `docs/phase2.3c-ecs-sparse-acceptance.md`
+- `tests/kbruntime/build_issue55_v6_evidence_manifest.py`
+- `tests/kbruntime/evaluate_issue55_sparse_multilingual.py`
+- `tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence.json`
+- `tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json`
+- `tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2_1.json`
+- `tests/kbruntime/run_mcp_remote_acceptance.py`
+- `tests/kbruntime/test_mcp_remote_acceptance.py`
+
+None of those differences is under `knowledge/` or in the retrieval runtime/input files `tools/kb.py`, `tools/cjken.py`, `tools/mlogent/mcp/queries.py`, `tools/official_terms.py`, or `data/game/aliases.json`. The runner requires the adjudication revision to resolve to a Git commit; for each candidate evidence reference it checks that the cited file at that revision has the same SHA-256 as the current v6 source, then validates its stable document ID, line range or record selector, content digest, and evidence-role flags. It separately validates the current v6 corpus and Retrieval Input Pin. This establishes that the cited article bytes are shared across the adjudication and execution snapshots; it does not assert that the full source trees are identical.
 
 The index metadata binds to the clean source revision and corpus pin. The ordered digest covers `id`, `path`, line bounds, kind, heading, text, vector bytes, metadata JSON, and content hash for all chunk rows. The v6 index retains cached embeddings; vector bytes matched the prior isolated index, and no embedding regeneration occurred. This validates the Sparse/FTS path only; Dense and Hybrid retrieval remain unverified.
 
