@@ -11,11 +11,13 @@ from typing import Any
 
 
 _NUMBER = re.compile(
-    r"(?<![\w./:@-])"
+    r"(?<![A-Za-z0-9_./:@-])"
     r"(?P<first>[+-]?\d+(?:\.\d+)?)"
     r"(?:\s*(?:-|–|—|to|至)\s*(?P<last>[+-]?\d+(?:\.\d+)?))?"
     r"\s*(?P<unit>%|(?:pixels?|px|tiles?|格子|格|像素|比例|seconds?|secs?|s|"
-    r"milliseconds?|msecs?|ms)(?![A-Za-z0-9_])|[A-Za-zµμ°][A-Za-z0-9_µμ°./^+-]*)?",
+    r"milliseconds?|msecs?|ms)(?![A-Za-z0-9_])|"
+    r"[A-Za-zµμ°][A-Za-z0-9_µμ°./^+-]*|"
+    r"[\u3400-\u9fff]{1,4}(?=$|[\s,，;；:：。.!?！？、)\]）】}]))?",
     re.IGNORECASE,
 )
 _DATE = re.compile(r"\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b")
@@ -49,7 +51,8 @@ _UNIT_ALIASES = {
     "px": "px", "pixel": "px", "pixels": "px", "像素": "px",
     "tile": "tile", "tiles": "tile", "格": "tile", "格子": "tile",
     "s": "s", "sec": "s", "secs": "s", "second": "s", "seconds": "s",
-    "ms": "ms", "msec": "ms", "millisecond": "ms", "milliseconds": "ms",
+    "ms": "ms", "msec": "ms", "msecs": "ms",
+    "millisecond": "ms", "milliseconds": "ms",
     "%": "ratio", "比例": "proportion",
 }
 _MILLISECOND_UNITS = {"ms", "msec", "msecs", "millisecond", "milliseconds"}
@@ -191,22 +194,27 @@ def _numeric_signal(query_facts: list[NumericFact], candidate_facts: list[Numeri
             overlap = query_context_terms & _terms(candidate_context)
             if not overlap:
                 continue
-            same_range = (wanted.start, wanted.end) == (found.start, found.end)
-            same_value = wanted.start == found.start
+            same_range = (wanted.is_range and found.is_range
+                          and (wanted.start, wanted.end) == (found.start, found.end))
+            same_scalar = (not wanted.is_range and not found.is_range
+                           and wanted.start == found.start)
+            same_value = same_range or same_scalar
             unit_match = bool(wanted.unit and found.unit
                               and wanted.unit_known == found.unit_known
                               and wanted.unit == found.unit)
             unit_conflict = bool(wanted.unit and found.unit and not unit_match)
-            if same_range and unit_match:
-                signal, reason = 1.0, "value_range_and_unit_match"
-            elif same_value and unit_match:
-                signal, reason = 0.8, "value_and_unit_match"
+            if same_value and unit_match:
+                reason = ("value_range_and_unit_match" if same_range
+                          else "value_and_unit_match")
+                signal = 1.0
             elif same_value and not wanted.unit and found.unit and found.unit_known:
                 signal, reason = 0.25, "value_only_query_with_candidate_unit"
             elif same_value and not wanted.unit and not found.unit:
                 signal, reason = 0.1, "value_only_match"
             elif same_value and unit_conflict:
                 signal, reason = -0.35, "value_matches_but_units_conflict"
+            elif (wanted.is_range or found.is_range) and unit_match:
+                signal, reason = -0.25, "range_value_conflict"
             elif (wanted.unit and found.unit == wanted.unit
                   and (wanted.start != found.start or wanted.end != found.end)):
                 signal, reason = -0.25, "same_unit_value_conflict"

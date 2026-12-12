@@ -59,6 +59,17 @@ class NumericParsingTests(unittest.TestCase):
             (1.25, None), (1.5, "s"),
         ])
 
+    def test_msecs_is_a_known_millisecond_alias(self):
+        facts, _ignored = parse_numeric_facts("duration is 500 msecs")
+
+        self.assertEqual([(fact.start, fact.end, fact.unit, fact.raw_unit, fact.unit_known)
+                          for fact in facts], [(0.5, 0.5, "s", "msecs", True)])
+        equivalent = candidate(1, start=1, end=2, text="duration is 0.5 s", base_score=0.01)
+        _selected, trace = rank_candidates("duration is 500 msecs", [equivalent],
+                                           k=1, policy="numeric")
+        self.assertGreater(trace["candidates"][0]["numeric_score_delta"], 0)
+
+
     def test_unknown_units_are_preserved_and_chinese_aliases_are_normalized(self):
         facts, _ignored = parse_numeric_facts(
             "24 V; 24 Hz; 24 px; 24 tile; 24 像素; 24 格子; 50%; 50 比例")
@@ -90,6 +101,27 @@ class NumericParsingTests(unittest.TestCase):
         _selected, bare_trace = rank_candidates("电路电压为 24", [volts],
                                                 k=1, policy="numeric")
         self.assertEqual(bare_trace["candidates"][0]["numeric_score_delta"], 0)
+
+    def test_unknown_cjk_units_are_retained_and_compared_exactly(self):
+        facts, _ignored = parse_numeric_facts("输出电压为24伏；输出电压为24安")
+
+        self.assertEqual([(fact.unit, fact.raw_unit, fact.unit_known) for fact in facts], [
+            ("伏", "伏", False), ("安", "安", False),
+        ])
+        same_unit = candidate(1, start=1, end=2, text="输出电压为24伏", base_score=0.01)
+        other_unit = candidate(2, start=3, end=4, text="输出电压为24安", base_score=0.01,
+                               document_id="DOC.B", path="knowledge/b.md")
+        no_unit = candidate(3, start=5, end=6, text="输出电压为24", base_score=0.01,
+                            document_id="DOC.C", path="knowledge/c.md")
+
+        _selected, trace = rank_candidates("输出电压为24伏", [same_unit, other_unit, no_unit],
+                                           k=3, policy="numeric")
+
+        deltas = {item["candidate_id"]: item["numeric_score_delta"]
+                  for item in trace["candidates"]}
+        self.assertGreater(deltas[1], 0)
+        self.assertLess(deltas[2], 0)
+        self.assertEqual(deltas[3], 0)
 
 
 class SearchParityTests(unittest.TestCase):
@@ -183,7 +215,34 @@ class SparseRankingTests(unittest.TestCase):
         self.assertGreater(by_id[2]["numeric_score_delta"], 0)
         self.assertEqual(
             by_id[2]["numeric_feature_decisions"][0]["decision"],
-            "value_range_and_unit_match")
+            "value_and_unit_match")
+
+    def test_range_matches_require_both_endpoints_and_range_shape(self):
+        exact = candidate(1, start=1, end=2,
+                          text="payload capacity is 3-4 tiles", base_score=0.01)
+        unequal = candidate(2, start=3, end=4,
+                            text="payload capacity is 3-40 tiles", base_score=0.01,
+                            document_id="DOC.B", path="knowledge/b.md")
+        partial = candidate(3, start=5, end=6,
+                            text="payload capacity is 4-5 tiles", base_score=0.01,
+                            document_id="DOC.C", path="knowledge/c.md")
+        scalar = candidate(4, start=7, end=8,
+                           text="payload capacity is 3 tiles", base_score=0.01,
+                           document_id="DOC.D", path="knowledge/d.md")
+
+        _selected, trace = rank_candidates(
+            "payload capacity is 3-4 tiles", [exact, unequal, partial, scalar],
+            k=4, policy="numeric")
+
+        by_id = {item["candidate_id"]: item for item in trace["candidates"]}
+        self.assertEqual(by_id[1]["numeric_feature_decisions"][0]["decision"],
+                         "value_range_and_unit_match")
+        self.assertGreater(by_id[1]["numeric_score_delta"], 0)
+        for candidate_id in (2, 3, 4):
+            self.assertEqual(
+                by_id[candidate_id]["numeric_feature_decisions"][0]["decision"],
+                "range_value_conflict")
+            self.assertLess(by_id[candidate_id]["numeric_score_delta"], 0)
 
     def test_adjacent_chunks_bundle_into_individual_top_k_slots(self):
         left = candidate(1, start=41, end=47, text="unit hitSize 24 px on payload blocks",
