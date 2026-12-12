@@ -1,0 +1,2671 @@
+{
+  "schema": "mlogent-remote-mcp-c2/v3",
+  "generated_at_utc": "2026-12-12T07:22:54.664041+00:00",
+  "status": "FAIL",
+  "evaluation_contract": {
+    "name": "canonical-en-v6 source-adjudicated Calibration evidence",
+    "candidate_evidence_manifest_sha256": "9c7eeb5b8f0babecce38e1528a896f0a4c89901f56a56bd4a0a8e195029ddcd9",
+    "candidate_manifest_version": "canonical-en-v6-c2-evidence-v2.1.0",
+    "b2_answerability_labels_unchanged": true,
+    "historical_b2_ranges_used_for_candidate_scoring": false,
+    "candidate_adjudication_counts": {
+      "mapped": 10,
+      "unavailable": 4,
+      "no_evidence": 1
+    },
+    "context_only_references_excluded_from_scoring": true,
+    "b2_answerability_counts": {
+      "answerable": 5,
+      "unsupported": 5,
+      "ambiguous": 5
+    },
+    "frozen_b2_evidence_bearing_sample_count": 14,
+    "frozen_b2_reference_entry_count": 21,
+    "semantic_answerable_or_ambiguous_target_count": 10,
+    "unsupported_context_only_sample_count": 4,
+    "unsupported_no_evidence_control_count": 1
+  },
+  "expected_mode": "sparse",
+  "expected_corpus_version": "canonical-en-v6",
+  "expected_corpus_sha256": "152d3f990c1a44fdf740398f044bccf38a2b574153ddfe87042b2f2125a933aa",
+  "reviewed_pin_registry_revision": "7dcbd3cf7e5041d06c39bdd6cfe0d10e5e89d81c",
+  "expected_b2_corpus_sha256": "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99",
+  "observed_source_snapshot": {
+    "corpus_sha256": "152d3f990c1a44fdf740398f044bccf38a2b574153ddfe87042b2f2125a933aa",
+    "source_revision": "7dcbd3cf7e5041d06c39bdd6cfe0d10e5e89d81c",
+    "source_worktree_dirty": false
+  },
+  "scope": "real loopback/remote HTTP MCP Search → Read Calibration only; no answer generation",
+  "run_configuration": {
+    "query_count": 15,
+    "search_k": 3,
+    "interval_seconds": 2.1,
+    "timeout_seconds": 30.0,
+    "max_tool_calls": 45,
+    "acceptance_policy": "strict: every adjudicated evidence sample must be covered and read with identity integrity; expected no-evidence samples must return no hit",
+    "acceptance_thresholds": {
+      "minimum_candidate_evidence_coverage": 1.0,
+      "maximum_unadjudicated_hits_on_no_evidence": 0,
+      "maximum_failed_reads": 0
+    },
+    "index_artifact_sha256": "1ab7efb62a420327e1f244e15c3fb51f85434478cc85c68d629e6fbb856d8146",
+    "index_metadata_sha256": "8f96d70143577af606be886bffe45745e583108b685426c4c7ebbe4d0c663836",
+    "calibration_slice_sha256": "4c3557cef88d1c97999fa4f3a77db674d019e4827bf682a0786ad4ecb90e3d1e",
+    "candidate_evidence_manifest_sha256": "9c7eeb5b8f0babecce38e1528a896f0a4c89901f56a56bd4a0a8e195029ddcd9"
+  },
+  "server": {
+    "name": "mlog-toolkit",
+    "version": "0.4.0",
+    "protocol_version": "2024-11-05"
+  },
+  "slice": {
+    "sha256": "4c3557cef88d1c97999fa4f3a77db674d019e4827bf682a0786ad4ecb90e3d1e",
+    "sample_count": 15,
+    "sample_ids": [
+      "BENCH.0002",
+      "BENCH.0003",
+      "BENCH.0004",
+      "BENCH.0009",
+      "BENCH.0010",
+      "BENCH.0035",
+      "BENCH.0084",
+      "BENCH.0100",
+      "BENCH.0102",
+      "BENCH.0205",
+      "AMB-V1-001",
+      "AMB-V1-002",
+      "AMB-V1-003",
+      "AMB-V1-004",
+      "AMB-V1-005"
+    ],
+    "sample_ids_sha256": "ffeac694fae1a89b2499e9aa31e86dda53d3d249018d4b0d4c68c1439fa07c72",
+    "source_split": "calibration",
+    "validation_used": false
+  },
+  "index_metadata": {
+    "state": "available",
+    "corpus_sha256": "152d3f990c1a44fdf740398f044bccf38a2b574153ddfe87042b2f2125a933aa",
+    "source_revision": "7dcbd3cf7e5041d06c39bdd6cfe0d10e5e89d81c",
+    "schema_version": "2",
+    "chunker_version": "kb-chunker-v4",
+    "embedding_model": "BAAI/bge-small-zh-v1.5",
+    "embedding_dimensions": "512",
+    "source_worktree_dirty": "0"
+  },
+  "retrieval_modes": {
+    "sparse": 15
+  },
+  "totals": {
+    "legacy_full_response_bytes": 158007,
+    "compact_search_response_bytes": 57515,
+    "read_response_bytes": 22166,
+    "compact_search_plus_read_bytes": 79681,
+    "byte_savings_percent": 49.57,
+    "legacy_full_median_latency_ms": 2609.0,
+    "compact_search_median_latency_ms": 6391.0,
+    "read_median_latency_ms": 2789.0,
+    "readable_evidence_count": 14,
+    "readable_sample_count": 14,
+    "fully_read_evidence_count": 14,
+    "full_read_rate": 1.0,
+    "read_sample_full_read_rate": 1.0,
+    "read_reference_count": 14,
+    "completed_sample_count": 15
+  },
+  "evidence_coverage": {
+    "expected_sample_count": 10,
+    "covered_sample_count": 9,
+    "sample_coverage_rate": 0.9,
+    "adjudicated_reference_entry_count": 12
+  },
+  "context_retrieval_diagnostics_not_scored": {
+    "unsupported_sample_count": 5,
+    "unsupported_with_context_only_references": 4,
+    "unsupported_with_any_search_hit": 4,
+    "unsupported_with_context_matching_search_hit": 3,
+    "unsupported_no_evidence_control_count": 1,
+    "interpretation": "context availability and retrieval observations only; never answerability, semantic coverage, or correct refusal"
+  },
+  "semantic_evidence_coverage": {
+    "status": "source_adjudicated_candidate",
+    "scope": "retrieval of adjudicated direct/challenge evidence only; not final-answer correctness",
+    "eligible_sample_count": 10,
+    "covered_sample_count": 9,
+    "sample_coverage_rate": 0.9,
+    "gate_status": "fail_below_threshold",
+    "minimum_coverage_rate": 1.0
+  },
+  "expected_no_evidence_handling": {
+    "expected_sample_count": 1,
+    "correct_no_hit_count": 1,
+    "unadjudicated_hit_count": 0,
+    "unclassified_count": 0,
+    "expected_refusal_rate": 1.0
+  },
+  "read_integrity": {
+    "interpretation": "integrity of Search-selected Evidence References that the runner attempted to read; does not establish correctness of every returned Search hit",
+    "attempted_count": 14,
+    "valid_count": 14,
+    "complete_count": 14,
+    "full_read_rate": 1.0,
+    "sample_full_read_rate": 1.0,
+    "page_request_count": 14,
+    "response_page_count": 14,
+    "validated_page_count": 14,
+    "complete_page_count": 14,
+    "truncated_count": 0,
+    "failed_count": 0,
+    "expected_evidence_valid_read_count": 10,
+    "expected_evidence_without_valid_read_count": 0
+  },
+  "tool_request_accounting": {
+    "limit": 45,
+    "attempted_count": 44,
+    "response_received_count": 44,
+    "transport_or_protocol_failure_count": 0,
+    "tool_status_failure_count": 0,
+    "budget_rejected_count": 0,
+    "failed_response_bytes": 0,
+    "failed_response_latency_ms": 0,
+    "attempts": [
+      {
+        "attempt": 1,
+        "sample_id": "BENCH.0002",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 9088,
+        "latency_ms": 3422.0,
+        "response_received": true
+      },
+      {
+        "attempt": 2,
+        "sample_id": "BENCH.0002",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4053,
+        "latency_ms": 7531.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 3,
+        "sample_id": "BENCH.0002",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1413,
+        "latency_ms": 3609.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 4,
+        "sample_id": "BENCH.0003",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 10683,
+        "latency_ms": 4344.0,
+        "response_received": true
+      },
+      {
+        "attempt": 5,
+        "sample_id": "BENCH.0003",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4054,
+        "latency_ms": 8500.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 6,
+        "sample_id": "BENCH.0003",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1413,
+        "latency_ms": 5328.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 7,
+        "sample_id": "BENCH.0004",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 10066,
+        "latency_ms": 2281.0,
+        "response_received": true
+      },
+      {
+        "attempt": 8,
+        "sample_id": "BENCH.0004",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4054,
+        "latency_ms": 6484.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 9,
+        "sample_id": "BENCH.0004",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1414,
+        "latency_ms": 3672.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 10,
+        "sample_id": "BENCH.0009",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 8450,
+        "latency_ms": 2860.0,
+        "response_received": true
+      },
+      {
+        "attempt": 11,
+        "sample_id": "BENCH.0009",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4077,
+        "latency_ms": 5718.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 12,
+        "sample_id": "BENCH.0009",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1346,
+        "latency_ms": 3594.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 13,
+        "sample_id": "BENCH.0010",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 9850,
+        "latency_ms": 2609.0,
+        "response_received": true
+      },
+      {
+        "attempt": 14,
+        "sample_id": "BENCH.0010",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4029,
+        "latency_ms": 7000.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 15,
+        "sample_id": "BENCH.0010",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1027,
+        "latency_ms": 2906.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 16,
+        "sample_id": "BENCH.0035",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 9294,
+        "latency_ms": 2782.0,
+        "response_received": true
+      },
+      {
+        "attempt": 17,
+        "sample_id": "BENCH.0035",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 3938,
+        "latency_ms": 7343.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 18,
+        "sample_id": "BENCH.0035",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1010,
+        "latency_ms": 3954.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 19,
+        "sample_id": "BENCH.0084",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 522,
+        "latency_ms": 3453.0,
+        "response_received": true
+      },
+      {
+        "attempt": 20,
+        "sample_id": "BENCH.0084",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 1583,
+        "latency_ms": 6625.0,
+        "response_received": true,
+        "response_status": "no_hits"
+      },
+      {
+        "attempt": 21,
+        "sample_id": "BENCH.0100",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 3552,
+        "latency_ms": 4359.0,
+        "response_received": true
+      },
+      {
+        "attempt": 22,
+        "sample_id": "BENCH.0100",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 3200,
+        "latency_ms": 6391.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 23,
+        "sample_id": "BENCH.0100",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1646,
+        "latency_ms": 2640.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 24,
+        "sample_id": "BENCH.0102",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 9015,
+        "latency_ms": 2438.0,
+        "response_received": true
+      },
+      {
+        "attempt": 25,
+        "sample_id": "BENCH.0102",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4042,
+        "latency_ms": 7687.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 26,
+        "sample_id": "BENCH.0102",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1043,
+        "latency_ms": 4297.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 27,
+        "sample_id": "BENCH.0205",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 13581,
+        "latency_ms": 3063.0,
+        "response_received": true
+      },
+      {
+        "attempt": 28,
+        "sample_id": "BENCH.0205",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4073,
+        "latency_ms": 6281.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 29,
+        "sample_id": "BENCH.0205",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 2055,
+        "latency_ms": 2672.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 30,
+        "sample_id": "AMB-V1-001",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 14135,
+        "latency_ms": 2375.0,
+        "response_received": true
+      },
+      {
+        "attempt": 31,
+        "sample_id": "AMB-V1-001",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4175,
+        "latency_ms": 4328.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 32,
+        "sample_id": "AMB-V1-001",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1587,
+        "latency_ms": 2234.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 33,
+        "sample_id": "AMB-V1-002",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 15490,
+        "latency_ms": 1641.0,
+        "response_received": true
+      },
+      {
+        "attempt": 34,
+        "sample_id": "AMB-V1-002",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4230,
+        "latency_ms": 3672.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 35,
+        "sample_id": "AMB-V1-002",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1795,
+        "latency_ms": 1906.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 36,
+        "sample_id": "AMB-V1-003",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 15088,
+        "latency_ms": 2297.0,
+        "response_received": true
+      },
+      {
+        "attempt": 37,
+        "sample_id": "AMB-V1-003",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4070,
+        "latency_ms": 3781.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 38,
+        "sample_id": "AMB-V1-003",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 2471,
+        "latency_ms": 2422.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 39,
+        "sample_id": "AMB-V1-004",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 14665,
+        "latency_ms": 2078.0,
+        "response_received": true
+      },
+      {
+        "attempt": 40,
+        "sample_id": "AMB-V1-004",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 4148,
+        "latency_ms": 5015.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 41,
+        "sample_id": "AMB-V1-004",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 2041,
+        "latency_ms": 2188.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 42,
+        "sample_id": "AMB-V1-005",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 14528,
+        "latency_ms": 1859.0,
+        "response_received": true
+      },
+      {
+        "attempt": 43,
+        "sample_id": "AMB-V1-005",
+        "action": "search",
+        "outcome": "response_received",
+        "response_bytes": 3789,
+        "latency_ms": 4063.0,
+        "response_received": true,
+        "response_status": "ok"
+      },
+      {
+        "attempt": 44,
+        "sample_id": "AMB-V1-005",
+        "action": "read",
+        "outcome": "response_received",
+        "response_bytes": 1905,
+        "latency_ms": 2265.0,
+        "response_received": true,
+        "response_status": "ok"
+      }
+    ],
+    "rejections": []
+  },
+  "final_answer_quality": {
+    "status": "NOT_RUN",
+    "reason": "The runner does not generate or grade answers."
+  },
+  "limitations": [
+    "embedding_dimensions is index metadata, not a vector-row completeness check.",
+    "Sparse mode validates the SQLite FTS5 query path, not Dense/Hybrid availability.",
+    "Selected-reference Read integrity does not prove the identity, relevance, or readability of every Search hit; compact Top-3 identity metadata is recorded separately.",
+    "Single-page C2 Reads do not prove general pagination behavior; the separate test_real_loopback_mcp_http_multipage_and_selector_reads regression exercises multi-page and selector Reads over loopback HTTP MCP.",
+    "A source line larger than the server max_bytes cannot be split; the server returns line_exceeds_budget and the Read fails.",
+    "This runner does not generate or grade final answers; final-answer quality remains NOT_RUN."
+  ],
+  "failures": [
+    {
+      "sample_id": "AMB-V1-003",
+      "check": "expected_evidence_coverage",
+      "reason": "no readable Search → Read result matched an adjudicated evidence path and range/selector"
+    },
+    {
+      "check": "semantic_evidence_coverage",
+      "reason": "candidate semantic evidence coverage is below the 1.0 gate"
+    }
+  ],
+  "rows": [
+    {
+      "sample_id": "BENCH.0002",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "answerable",
+      "frozen_b2_evidence_ref_count": 1,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M01-execution-model-overview.md",
+          "selector": null,
+          "line_range": {
+            "start": 84,
+            "end": 97,
+            "unit": "source_line"
+          },
+          "content_sha256": "34d5d7691f7f2ac3e9ab310926f0bcfa67f799eadd2dc618fc0ff6d234fe9d52",
+          "evidence_identity_sha256": "ffce1d7b6bb95b12d5fc1cdd1f0501bd3f3a46bebffa877495e03472bdc9d144"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/07-patterns/P01-architecture.md",
+          "selector": null,
+          "line_range": {
+            "start": 61,
+            "end": 68,
+            "unit": "source_line"
+          },
+          "content_sha256": "ae484b19bc2128d8e87eb9bd033f6e86f88fa24244ec4c29c1fc99f7e3cb551d",
+          "evidence_identity_sha256": "21e34ff87fc92e1f587882da8c6ebe7fc0dc0ae6759dce2602dc9eef76b38b22"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "selector": null,
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "content_sha256": "9051d3a557545893e4d9c469ff849b173c2a3aae92a6442aa736143ed57adbde",
+          "evidence_identity_sha256": "d449477460402872b747866b7095c34f0dc8aef65a68a3b69ab29ea6e4dbaafd"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "direct_active_kb_support",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 12
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 94,
+                "end": 105,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 12
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+      "line_range": {
+        "start": 94,
+        "end": 105,
+        "unit": "source_line"
+      },
+      "content_sha256": "9051d3a557545893e4d9c469ff849b173c2a3aae92a6442aa736143ed57adbde",
+      "legacy_response_bytes": 9088,
+      "compact_search_bytes": 4053,
+      "read_response_bytes": 1413,
+      "legacy_latency_ms": 3422.0,
+      "compact_search_latency_ms": 7531.0,
+      "read_latency_ms": 3609.0
+    },
+    {
+      "sample_id": "BENCH.0003",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "answerable",
+      "frozen_b2_evidence_ref_count": 2,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/07-patterns/P01-architecture.md",
+          "selector": null,
+          "line_range": {
+            "start": 61,
+            "end": 68,
+            "unit": "source_line"
+          },
+          "content_sha256": "ae484b19bc2128d8e87eb9bd033f6e86f88fa24244ec4c29c1fc99f7e3cb551d",
+          "evidence_identity_sha256": "21e34ff87fc92e1f587882da8c6ebe7fc0dc0ae6759dce2602dc9eef76b38b22"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "selector": null,
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "content_sha256": "9051d3a557545893e4d9c469ff849b173c2a3aae92a6442aa736143ed57adbde",
+          "evidence_identity_sha256": "d449477460402872b747866b7095c34f0dc8aef65a68a3b69ab29ea6e4dbaafd"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/06-mlog/M01-execution-model-overview.md",
+          "selector": null,
+          "line_range": {
+            "start": 84,
+            "end": 97,
+            "unit": "source_line"
+          },
+          "content_sha256": "34d5d7691f7f2ac3e9ab310926f0bcfa67f799eadd2dc618fc0ff6d234fe9d52",
+          "evidence_identity_sha256": "ffce1d7b6bb95b12d5fc1cdd1f0501bd3f3a46bebffa877495e03472bdc9d144"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "direct_active_kb_support",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 12
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 94,
+                "end": 105,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 12
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+      "line_range": {
+        "start": 94,
+        "end": 105,
+        "unit": "source_line"
+      },
+      "content_sha256": "9051d3a557545893e4d9c469ff849b173c2a3aae92a6442aa736143ed57adbde",
+      "legacy_response_bytes": 10683,
+      "compact_search_bytes": 4054,
+      "read_response_bytes": 1413,
+      "legacy_latency_ms": 4344.0,
+      "compact_search_latency_ms": 8500.0,
+      "read_latency_ms": 5328.0
+    },
+    {
+      "sample_id": "BENCH.0004",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "answerable",
+      "frozen_b2_evidence_ref_count": 2,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M01-execution-model-overview.md",
+          "selector": null,
+          "line_range": {
+            "start": 84,
+            "end": 97,
+            "unit": "source_line"
+          },
+          "content_sha256": "34d5d7691f7f2ac3e9ab310926f0bcfa67f799eadd2dc618fc0ff6d234fe9d52",
+          "evidence_identity_sha256": "ffce1d7b6bb95b12d5fc1cdd1f0501bd3f3a46bebffa877495e03472bdc9d144"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "selector": null,
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "content_sha256": "9051d3a557545893e4d9c469ff849b173c2a3aae92a6442aa736143ed57adbde",
+          "evidence_identity_sha256": "d449477460402872b747866b7095c34f0dc8aef65a68a3b69ab29ea6e4dbaafd"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/07-patterns/P01-architecture.md",
+          "selector": null,
+          "line_range": {
+            "start": 61,
+            "end": 68,
+            "unit": "source_line"
+          },
+          "content_sha256": "ae484b19bc2128d8e87eb9bd033f6e86f88fa24244ec4c29c1fc99f7e3cb551d",
+          "evidence_identity_sha256": "21e34ff87fc92e1f587882da8c6ebe7fc0dc0ae6759dce2602dc9eef76b38b22"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "direct_active_kb_support",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 12
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 94,
+            "end": 105,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 94,
+                "end": 105,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 12
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+      "line_range": {
+        "start": 94,
+        "end": 105,
+        "unit": "source_line"
+      },
+      "content_sha256": "9051d3a557545893e4d9c469ff849b173c2a3aae92a6442aa736143ed57adbde",
+      "legacy_response_bytes": 10066,
+      "compact_search_bytes": 4054,
+      "read_response_bytes": 1414,
+      "legacy_latency_ms": 2281.0,
+      "compact_search_latency_ms": 6484.0,
+      "read_latency_ms": 3672.0
+    },
+    {
+      "sample_id": "BENCH.0009",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "answerable",
+      "frozen_b2_evidence_ref_count": 1,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M03-control-flow.md",
+          "selector": null,
+          "line_range": {
+            "start": 84,
+            "end": 91,
+            "unit": "source_line"
+          },
+          "content_sha256": "bbffd5a73c6302d49867a1e7f28ca7c84e45075c1c178bb9088bbdc479635887",
+          "evidence_identity_sha256": "b47dfaac9776e1b0cd8b3b9c46b8a181ba927c0253d19d57c969dcff52c37b37"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/06-mlog/M03-control-flow.md",
+          "selector": null,
+          "line_range": {
+            "start": 109,
+            "end": 119,
+            "unit": "source_line"
+          },
+          "content_sha256": "bbffd5a73c6302d49867a1e7f28ca7c84e45075c1c178bb9088bbdc479635887",
+          "evidence_identity_sha256": "c7603304ef4c35141561def76927cbb60e6724d55b2cdc825f0e6873ca10ea31"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/06-mlog/M03-control-flow.md",
+          "selector": null,
+          "line_range": {
+            "start": 1,
+            "end": 22,
+            "unit": "source_line"
+          },
+          "content_sha256": "bbffd5a73c6302d49867a1e7f28ca7c84e45075c1c178bb9088bbdc479635887",
+          "evidence_identity_sha256": "07a66271fe21c50d1c8cfabb54a00cf255b32fb04d3b43b0823067468410d62a"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "direct_active_kb_support",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 84,
+            "end": 91,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 8
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/06-mlog/M03-control-flow.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 84,
+            "end": 91,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 84,
+            "end": 91,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 84,
+                "end": 91,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 8
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/06-mlog/M03-control-flow.md",
+      "line_range": {
+        "start": 84,
+        "end": 91,
+        "unit": "source_line"
+      },
+      "content_sha256": "bbffd5a73c6302d49867a1e7f28ca7c84e45075c1c178bb9088bbdc479635887",
+      "legacy_response_bytes": 8450,
+      "compact_search_bytes": 4077,
+      "read_response_bytes": 1346,
+      "legacy_latency_ms": 2860.0,
+      "compact_search_latency_ms": 5718.0,
+      "read_latency_ms": 3594.0
+    },
+    {
+      "sample_id": "BENCH.0010",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "answerable",
+      "frozen_b2_evidence_ref_count": 1,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+          "selector": null,
+          "line_range": {
+            "start": 29,
+            "end": 50,
+            "unit": "source_line"
+          },
+          "content_sha256": "c73592953ea8ae0c5ddf18e4d2e1e016ff0edbf01f7c5cee6f4b51f5a07dce91",
+          "evidence_identity_sha256": "9021b0a4f5abb85784e04723447fcc00baf60b7f27b3b94fd08da355740b551c"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+          "selector": null,
+          "line_range": {
+            "start": 95,
+            "end": 104,
+            "unit": "source_line"
+          },
+          "content_sha256": "c73592953ea8ae0c5ddf18e4d2e1e016ff0edbf01f7c5cee6f4b51f5a07dce91",
+          "evidence_identity_sha256": "ec3ee3389521dd4cad3026ac74b521f262e9a9c34d088d85d2a83518a9369b90"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+          "selector": null,
+          "line_range": {
+            "start": 23,
+            "end": 26,
+            "unit": "source_line"
+          },
+          "content_sha256": "c73592953ea8ae0c5ddf18e4d2e1e016ff0edbf01f7c5cee6f4b51f5a07dce91",
+          "evidence_identity_sha256": "1ae46c898906396f593c36c8bb567c18bdee97c75b30ba8ea0def41a0028e146"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "direct_active_kb_support",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 23,
+            "end": 26,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 4
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 23,
+            "end": 26,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 23,
+            "end": 26,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 23,
+                "end": 26,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 4
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+      "line_range": {
+        "start": 23,
+        "end": 26,
+        "unit": "source_line"
+      },
+      "content_sha256": "c73592953ea8ae0c5ddf18e4d2e1e016ff0edbf01f7c5cee6f4b51f5a07dce91",
+      "legacy_response_bytes": 9850,
+      "compact_search_bytes": 4029,
+      "read_response_bytes": 1027,
+      "legacy_latency_ms": 2609.0,
+      "compact_search_latency_ms": 7000.0,
+      "read_latency_ms": 2906.0
+    },
+    {
+      "sample_id": "BENCH.0035",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "unsupported",
+      "frozen_b2_evidence_ref_count": 1,
+      "candidate_adjudication": "unavailable",
+      "candidate_context_reference_count_not_scored": 1,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "other_search_hit",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M02-variables-and-scope.md",
+          "selector": null,
+          "line_range": {
+            "start": 22,
+            "end": 25,
+            "unit": "source_line"
+          },
+          "content_sha256": "ffdaf64199294838eca7b1b8b42bf2485f1766e56db6c95750acc06081f950aa",
+          "evidence_identity_sha256": "5e7925217fc5cb4aeb361446bd3f151b83120f860d56ed4864c8bd1fa3f5b6c7"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/01-execution/E03-变量与内存边界.md",
+          "selector": null,
+          "line_range": {
+            "start": 116,
+            "end": 121,
+            "unit": "source_line"
+          },
+          "content_sha256": "e926ec45bd45b30b484dbd9c6cda58df310914029b3bbef8bf400b7938d428da",
+          "evidence_identity_sha256": "7d866e66af020d703c9dcd4d4ed98d4dab840236b34af5a73417156ec88934ca"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/08-evidence/anti-patterns.md",
+          "selector": null,
+          "line_range": {
+            "start": 128,
+            "end": 134,
+            "unit": "source_line"
+          },
+          "content_sha256": "816b229777a931f217af6012171aff171cfc914b22dfe2380a8ae3979fd47e6d",
+          "evidence_identity_sha256": "8dd4b04ec85ff05c47ea07d15e26efa31ad2bf9af83dc90317d1fd3ed0116ede"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "not_required",
+      "matched_evidence_role": null,
+      "read_matches_expected_reference": null,
+      "read_union_matches_expected_reference": null,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 22,
+            "end": 25,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 4
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/06-mlog/M02-variables-and-scope.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 22,
+            "end": 25,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 22,
+            "end": 25,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": null,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 22,
+                "end": 25,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 4
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/06-mlog/M02-variables-and-scope.md",
+      "line_range": {
+        "start": 22,
+        "end": 25,
+        "unit": "source_line"
+      },
+      "content_sha256": "ffdaf64199294838eca7b1b8b42bf2485f1766e56db6c95750acc06081f950aa",
+      "legacy_response_bytes": 9294,
+      "compact_search_bytes": 3938,
+      "read_response_bytes": 1010,
+      "legacy_latency_ms": 2782.0,
+      "compact_search_latency_ms": 7343.0,
+      "read_latency_ms": 3954.0
+    },
+    {
+      "sample_id": "BENCH.0084",
+      "mode": "sparse",
+      "status": "no_hits",
+      "knowledge_answerability": "unsupported",
+      "frozen_b2_evidence_ref_count": 0,
+      "candidate_adjudication": "no_evidence",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 0,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "not_required",
+      "matched_evidence_role": null,
+      "read_matches_expected_reference": null,
+      "read_union_matches_expected_reference": null,
+      "expected_no_evidence": "expected_no_hit",
+      "read_attempted": false,
+      "read_page_count": 0,
+      "read_page_request_count": 0,
+      "read_response_page_count": 0,
+      "read_validated_page_count": 0,
+      "read_pages": [],
+      "read_reference_count": 0,
+      "fully_read_reference_count": 0,
+      "read_references": [],
+      "read_truncated": null,
+      "read_completeness": "not_attempted",
+      "read_status": "not_attempted",
+      "evidence_path": null,
+      "line_range": null,
+      "content_sha256": null,
+      "legacy_response_bytes": 522,
+      "compact_search_bytes": 1583,
+      "read_response_bytes": 0,
+      "legacy_latency_ms": 3453.0,
+      "compact_search_latency_ms": 6625.0,
+      "read_latency_ms": null
+    },
+    {
+      "sample_id": "BENCH.0100",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "unsupported",
+      "frozen_b2_evidence_ref_count": 1,
+      "candidate_adjudication": "unavailable",
+      "candidate_context_reference_count_not_scored": 2,
+      "context_matching_search_hit_count_not_scored": 1,
+      "context_search_status_not_scored": "context_match",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/06-mlog/M06-world-interaction.md",
+          "selector": null,
+          "line_range": {
+            "start": 83,
+            "end": 95,
+            "unit": "source_line"
+          },
+          "content_sha256": "3fbf1144239c5d46adbbe0a1609da3cadba641af20cd3b4d8b25915157b62107",
+          "evidence_identity_sha256": "1f9eb7d1a21a861853367751afde586dcf675651792f3aeb898fab5f75563760"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/08-evidence/claims.jsonl",
+          "selector": null,
+          "line_range": {
+            "start": 54,
+            "end": 54,
+            "unit": "source_line"
+          },
+          "content_sha256": "772c8bde2f8a062d093c044b82dea05d710c8b410f0e684b2eed7a1382134ab7",
+          "evidence_identity_sha256": "0149c91f5d975504a9548044563cbce3bd725d5525d0ac564bbc7e976b0e9b34"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 2,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "not_required",
+      "matched_evidence_role": null,
+      "read_matches_expected_reference": null,
+      "read_union_matches_expected_reference": null,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 83,
+            "end": 95,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 13
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/06-mlog/M06-world-interaction.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 83,
+            "end": 95,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 83,
+            "end": 95,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": null,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 83,
+                "end": 95,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 13
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/06-mlog/M06-world-interaction.md",
+      "line_range": {
+        "start": 83,
+        "end": 95,
+        "unit": "source_line"
+      },
+      "content_sha256": "3fbf1144239c5d46adbbe0a1609da3cadba641af20cd3b4d8b25915157b62107",
+      "legacy_response_bytes": 3552,
+      "compact_search_bytes": 3200,
+      "read_response_bytes": 1646,
+      "legacy_latency_ms": 4359.0,
+      "compact_search_latency_ms": 6391.0,
+      "read_latency_ms": 2640.0
+    },
+    {
+      "sample_id": "BENCH.0102",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "unsupported",
+      "frozen_b2_evidence_ref_count": 1,
+      "candidate_adjudication": "unavailable",
+      "candidate_context_reference_count_not_scored": 1,
+      "context_matching_search_hit_count_not_scored": 2,
+      "context_search_status_not_scored": "context_match",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/07-patterns/P04-data-structures.md",
+          "selector": null,
+          "line_range": {
+            "start": 53,
+            "end": 58,
+            "unit": "source_line"
+          },
+          "content_sha256": "f1cc877ab6c381f761bcf72c5eb86b48dca7b7f1f01a6a6f8ebadac1491ac18a",
+          "evidence_identity_sha256": "046abd5e8a697dcbeae6dae2a57d4a6f5eca1c06dfd9be41e3a9538ba49fb334"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/06-mlog/M05-drawing-and-text.md",
+          "selector": null,
+          "line_range": {
+            "start": 112,
+            "end": 123,
+            "unit": "source_line"
+          },
+          "content_sha256": "f56d7be1d4d2f7f441b3faa8c45abb89946e0147ee32be3810c85ac3002a183b",
+          "evidence_identity_sha256": "82fdd6b04d6fb59d3840f853757d7f191a360582bc7288403206fc06337590d8"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/06-mlog/M05-drawing-and-text.md",
+          "selector": null,
+          "line_range": {
+            "start": 102,
+            "end": 111,
+            "unit": "source_line"
+          },
+          "content_sha256": "f56d7be1d4d2f7f441b3faa8c45abb89946e0147ee32be3810c85ac3002a183b",
+          "evidence_identity_sha256": "a68aa15cfb4540d3cd8cceae475960719f340239243262061c842fa7fbef793b"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "not_required",
+      "matched_evidence_role": null,
+      "read_matches_expected_reference": null,
+      "read_union_matches_expected_reference": null,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 53,
+            "end": 58,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 6
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/07-patterns/P04-data-structures.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 53,
+            "end": 58,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 53,
+            "end": 58,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": null,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 53,
+                "end": 58,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 6
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/07-patterns/P04-data-structures.md",
+      "line_range": {
+        "start": 53,
+        "end": 58,
+        "unit": "source_line"
+      },
+      "content_sha256": "f1cc877ab6c381f761bcf72c5eb86b48dca7b7f1f01a6a6f8ebadac1491ac18a",
+      "legacy_response_bytes": 9015,
+      "compact_search_bytes": 4042,
+      "read_response_bytes": 1043,
+      "legacy_latency_ms": 2438.0,
+      "compact_search_latency_ms": 7687.0,
+      "read_latency_ms": 4297.0
+    },
+    {
+      "sample_id": "BENCH.0205",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "unsupported",
+      "frozen_b2_evidence_ref_count": 1,
+      "candidate_adjudication": "unavailable",
+      "candidate_context_reference_count_not_scored": 1,
+      "context_matching_search_hit_count_not_scored": 1,
+      "context_search_status_not_scored": "context_match",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
+          "selector": null,
+          "line_range": {
+            "start": 127,
+            "end": 137,
+            "unit": "source_line"
+          },
+          "content_sha256": "8d1c0150c52985b5f2e0ca8348aefc1dc70b5e64c35e707cf586146fd58cc712",
+          "evidence_identity_sha256": "ce5e6b90e80c96c05669661b27683cea38480ac3bd3e3835116bba56ff2ccef8"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/06-mlog/M06-world-interaction.md",
+          "selector": null,
+          "line_range": {
+            "start": 96,
+            "end": 122,
+            "unit": "source_line"
+          },
+          "content_sha256": "3fbf1144239c5d46adbbe0a1609da3cadba641af20cd3b4d8b25915157b62107",
+          "evidence_identity_sha256": "57e79ed54bebd85b7e0eb8b33b8e1efcfd3d2c5ab3c5bd5a1615672dc9c02a3a"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/01-execution/E06-cross-version-differences.md",
+          "selector": null,
+          "line_range": {
+            "start": 46,
+            "end": 56,
+            "unit": "source_line"
+          },
+          "content_sha256": "bd0da1b86633020e5972221998d31dd1ecf5968de1ef45d1b6e30966bd49a777",
+          "evidence_identity_sha256": "67af188680dfcbd033004a0530f1cac2cdb6f751313e039886ca307bfc2ac52d"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "not_required",
+      "matched_evidence_role": null,
+      "read_matches_expected_reference": null,
+      "read_union_matches_expected_reference": null,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 127,
+            "end": 137,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 11
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 127,
+            "end": 137,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 127,
+            "end": 137,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": null,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 127,
+                "end": 137,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 11
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
+      "line_range": {
+        "start": 127,
+        "end": 137,
+        "unit": "source_line"
+      },
+      "content_sha256": "8d1c0150c52985b5f2e0ca8348aefc1dc70b5e64c35e707cf586146fd58cc712",
+      "legacy_response_bytes": 13581,
+      "compact_search_bytes": 4073,
+      "read_response_bytes": 2055,
+      "legacy_latency_ms": 3063.0,
+      "compact_search_latency_ms": 6281.0,
+      "read_latency_ms": 2672.0
+    },
+    {
+      "sample_id": "AMB-V1-001",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "ambiguous",
+      "frozen_b2_evidence_ref_count": 2,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "line_range": {
+            "start": 59,
+            "end": 64,
+            "unit": "source_line"
+          },
+          "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+          "evidence_identity_sha256": "16550404c78e1833f562cacc09f3f78d09dd77acc310b13cf408a73ceee6c715"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "line_range": {
+            "start": 24,
+            "end": 27,
+            "unit": "source_line"
+          },
+          "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+          "evidence_identity_sha256": "9a2ca294c97e63240bcc16d2a8240c1707210da88f5609e4fbeccfe5123861eb"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "line_range": {
+            "start": 107,
+            "end": 116,
+            "unit": "source_line"
+          },
+          "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+          "evidence_identity_sha256": "2e918e768c4288eef2507bcae87d5be8145e5a18b15d3a564488fc5849a0d52d"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "challenge_interpretation",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 59,
+            "end": 64,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 6
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 59,
+            "end": 64,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 59,
+            "end": 64,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 59,
+                "end": 64,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 6
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/02-world/W09-terrain.md",
+      "line_range": {
+        "start": 59,
+        "end": 64,
+        "unit": "source_line"
+      },
+      "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+      "legacy_response_bytes": 14135,
+      "compact_search_bytes": 4175,
+      "read_response_bytes": 1587,
+      "legacy_latency_ms": 2375.0,
+      "compact_search_latency_ms": 4328.0,
+      "read_latency_ms": 2234.0
+    },
+    {
+      "sample_id": "AMB-V1-002",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "ambiguous",
+      "frozen_b2_evidence_ref_count": 2,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "line_range": {
+            "start": 65,
+            "end": 74,
+            "unit": "source_line"
+          },
+          "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+          "evidence_identity_sha256": "2cca115b7652fd7bf2d8c989507735a21b8e0fad61089e91920c1016c42d0637"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "line_range": {
+            "start": 130,
+            "end": 138,
+            "unit": "source_line"
+          },
+          "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+          "evidence_identity_sha256": "5748284055e3d01e67642fcf3a3c12befc0eac9e41439afa6ed01df227ee5041"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "line_range": {
+            "start": 117,
+            "end": 127,
+            "unit": "source_line"
+          },
+          "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+          "evidence_identity_sha256": "d17c83c1af28dfb266a8dcbf5ffea810cd2ecb5b6adc7a9c528e81c808d2b877"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "challenge_interpretation",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 65,
+            "end": 74,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 10
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/02-world/W09-terrain.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 65,
+            "end": 74,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 65,
+            "end": 74,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 65,
+                "end": 74,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 10
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/02-world/W09-terrain.md",
+      "line_range": {
+        "start": 65,
+        "end": 74,
+        "unit": "source_line"
+      },
+      "content_sha256": "b4638e0e806442f80be95899e4499e797729a0ad87e9f6eccab228189cf33928",
+      "legacy_response_bytes": 15490,
+      "compact_search_bytes": 4230,
+      "read_response_bytes": 1795,
+      "legacy_latency_ms": 1641.0,
+      "compact_search_latency_ms": 3672.0,
+      "read_latency_ms": 1906.0
+    },
+    {
+      "sample_id": "AMB-V1-003",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "ambiguous",
+      "frozen_b2_evidence_ref_count": 2,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/GLOSSARY.md",
+          "selector": null,
+          "line_range": {
+            "start": 427,
+            "end": 454,
+            "unit": "source_line"
+          },
+          "content_sha256": "d2518d516dbbda994a870ce181e89988c1c9111c8412f7e98fdae9ebe7827f02",
+          "evidence_identity_sha256": "e3f5c5a593f05ff4846233c181a004637fb7da380e26c9e076226c90cd57b20d"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/02-world/W15-name-blocks-combat.md",
+          "selector": null,
+          "line_range": {
+            "start": 140,
+            "end": 158,
+            "unit": "source_line"
+          },
+          "content_sha256": "666c78b625cb068d98e8ee1264764a397183d89f86d775871c829fb1d0e67d2b",
+          "evidence_identity_sha256": "18cbe7949700b796e88678db36aeb2dcf02e49d3978bf690f236c323c3930099"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/02-world/W15-name-blocks-combat.md",
+          "selector": null,
+          "line_range": {
+            "start": 121,
+            "end": 139,
+            "unit": "source_line"
+          },
+          "content_sha256": "666c78b625cb068d98e8ee1264764a397183d89f86d775871c829fb1d0e67d2b",
+          "evidence_identity_sha256": "6227f6196aa80e40ddb6323fe181834ed10e4ce345bd8fc081cb8cb569916017"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "path_or_range_mismatch",
+      "matched_evidence_role": null,
+      "read_matches_expected_reference": false,
+      "read_union_matches_expected_reference": false,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 427,
+            "end": 454,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 28
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/GLOSSARY.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 427,
+            "end": 454,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 427,
+            "end": 454,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": null,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 427,
+                "end": 454,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 28
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/GLOSSARY.md",
+      "line_range": {
+        "start": 427,
+        "end": 454,
+        "unit": "source_line"
+      },
+      "content_sha256": "d2518d516dbbda994a870ce181e89988c1c9111c8412f7e98fdae9ebe7827f02",
+      "legacy_response_bytes": 15088,
+      "compact_search_bytes": 4070,
+      "read_response_bytes": 2471,
+      "legacy_latency_ms": 2297.0,
+      "compact_search_latency_ms": 3781.0,
+      "read_latency_ms": 2422.0
+    },
+    {
+      "sample_id": "AMB-V1-004",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "ambiguous",
+      "frozen_b2_evidence_ref_count": 2,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/02-world/W08-payloads.md",
+          "selector": null,
+          "line_range": {
+            "start": 72,
+            "end": 77,
+            "unit": "source_line"
+          },
+          "content_sha256": "330df8f0bcbf1d2c4770aa18a9a0bf5aaeaa4a808409248f8bb28342f2aa71ab",
+          "evidence_identity_sha256": "b3cab4f93a5e8f580354381fe22a1e6d760d5a6ce8bbff87ad647fbedbd20775"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/02-world/W08-payloads.md",
+          "selector": null,
+          "line_range": {
+            "start": 78,
+            "end": 80,
+            "unit": "source_line"
+          },
+          "content_sha256": "330df8f0bcbf1d2c4770aa18a9a0bf5aaeaa4a808409248f8bb28342f2aa71ab",
+          "evidence_identity_sha256": "9258f2ef3844306145ff66de88910a72dfbe95f170d0852ce8e9c73a78d6800f"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/04-units/U02-production.md",
+          "selector": null,
+          "line_range": {
+            "start": 158,
+            "end": 169,
+            "unit": "source_line"
+          },
+          "content_sha256": "1a4f7523d91cbe495116dd2aa32b669def92d79984e3bd713419366400b53550",
+          "evidence_identity_sha256": "af2b6e6d334ef998e408723cf49690fc54da5d0f57259d222645b9e024cc8bbc"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "challenge_interpretation",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 72,
+            "end": 77,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 6
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/02-world/W08-payloads.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 72,
+            "end": 77,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 72,
+            "end": 77,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 72,
+                "end": 77,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 6
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/02-world/W08-payloads.md",
+      "line_range": {
+        "start": 72,
+        "end": 77,
+        "unit": "source_line"
+      },
+      "content_sha256": "330df8f0bcbf1d2c4770aa18a9a0bf5aaeaa4a808409248f8bb28342f2aa71ab",
+      "legacy_response_bytes": 14665,
+      "compact_search_bytes": 4148,
+      "read_response_bytes": 2041,
+      "legacy_latency_ms": 2078.0,
+      "compact_search_latency_ms": 5015.0,
+      "read_latency_ms": 2188.0
+    },
+    {
+      "sample_id": "AMB-V1-005",
+      "mode": "sparse",
+      "status": "ok",
+      "knowledge_answerability": "ambiguous",
+      "frozen_b2_evidence_ref_count": 2,
+      "candidate_adjudication": "mapped",
+      "candidate_context_reference_count_not_scored": 0,
+      "context_matching_search_hit_count_not_scored": 0,
+      "context_search_status_not_scored": "not_applicable",
+      "top3_evidence_metadata": [
+        {
+          "rank": 1,
+          "path": "knowledge/02-world/W05-heat.md",
+          "selector": null,
+          "line_range": {
+            "start": 47,
+            "end": 62,
+            "unit": "source_line"
+          },
+          "content_sha256": "3b4e9f91a6ede5a883b513847df675b3425b81c45a282422e94bc95105fbcc0d",
+          "evidence_identity_sha256": "3cbcb2ff9db2c2f9dd7a679700a5da1d9f7e6bf7a17efe02c0102710851df174"
+        },
+        {
+          "rank": 2,
+          "path": "knowledge/02-world/W05-heat.md",
+          "selector": null,
+          "line_range": {
+            "start": 214,
+            "end": 220,
+            "unit": "source_line"
+          },
+          "content_sha256": "3b4e9f91a6ede5a883b513847df675b3425b81c45a282422e94bc95105fbcc0d",
+          "evidence_identity_sha256": "404a94d5ed96d7162df387ce726839e8f5cdffbda5c66d4435728215cea849a3"
+        },
+        {
+          "rank": 3,
+          "path": "knowledge/GLOSSARY.md",
+          "selector": null,
+          "line_range": {
+            "start": 542,
+            "end": 572,
+            "unit": "source_line"
+          },
+          "content_sha256": "d2518d516dbbda994a870ce181e89988c1c9111c8412f7e98fdae9ebe7827f02",
+          "evidence_identity_sha256": "279e3c3757f0ceadc7f980a0eb9aa167e3fc0eed7ac190441be0f2d4a8290b92"
+        }
+      ],
+      "degraded": true,
+      "degradation_reason": "embedding_runtime_unavailable",
+      "hit_count": 3,
+      "index_state": "available",
+      "embedding_model": "BAAI/bge-small-zh-v1.5",
+      "embedding_dimensions": "512",
+      "expected_evidence_coverage": "covered",
+      "matched_evidence_role": "challenge_interpretation",
+      "read_matches_expected_reference": true,
+      "read_union_matches_expected_reference": true,
+      "expected_no_evidence": null,
+      "read_attempted": true,
+      "read_page_count": 1,
+      "read_page_request_count": 1,
+      "read_response_page_count": 1,
+      "read_validated_page_count": 1,
+      "read_pages": [
+        {
+          "line_range": {
+            "start": 47,
+            "end": 62,
+            "unit": "source_line"
+          },
+          "evidence_ref_matches": true,
+          "path_matches": true,
+          "content_sha256_matches": true,
+          "selector_matches": true,
+          "source_file_digest_matches": true,
+          "complete": true,
+          "validated": true,
+          "line_count": 16
+        }
+      ],
+      "read_reference_count": 1,
+      "fully_read_reference_count": 1,
+      "read_references": [
+        {
+          "path": "knowledge/02-world/W05-heat.md",
+          "selector": null,
+          "search_line_range": {
+            "start": 47,
+            "end": 62,
+            "unit": "source_line"
+          },
+          "read_line_range": {
+            "start": 47,
+            "end": 62,
+            "unit": "source_line"
+          },
+          "content_sha256_matches": true,
+          "search_source_file_digest_matches": true,
+          "read_identity_matches_search": true,
+          "fully_read": true,
+          "status": "ok",
+          "page_count": 1,
+          "page_request_count": 1,
+          "response_page_count": 1,
+          "validated_page_count": 1,
+          "pages": [
+            {
+              "line_range": {
+                "start": 47,
+                "end": 62,
+                "unit": "source_line"
+              },
+              "evidence_ref_matches": true,
+              "path_matches": true,
+              "content_sha256_matches": true,
+              "selector_matches": true,
+              "source_file_digest_matches": true,
+              "complete": true,
+              "validated": true,
+              "line_count": 16
+            }
+          ]
+        }
+      ],
+      "read_truncated": false,
+      "read_completeness": "complete",
+      "read_status": "ok",
+      "evidence_path": "knowledge/02-world/W05-heat.md",
+      "line_range": {
+        "start": 47,
+        "end": 62,
+        "unit": "source_line"
+      },
+      "content_sha256": "3b4e9f91a6ede5a883b513847df675b3425b81c45a282422e94bc95105fbcc0d",
+      "legacy_response_bytes": 14528,
+      "compact_search_bytes": 3789,
+      "read_response_bytes": 1905,
+      "legacy_latency_ms": 1859.0,
+      "compact_search_latency_ms": 4063.0,
+      "read_latency_ms": 2265.0
+    }
+  ],
+  "reproducible_command": [
+    "python",
+    "tests/kbruntime/run_mcp_remote_acceptance.py",
+    "--url",
+    "http://127.0.0.1:64331/mcp",
+    "--slice",
+    "tests/kbruntime/final_answer_quality_slice_v1.jsonl",
+    "--max-samples",
+    "15",
+    "--interval-seconds",
+    "2.1",
+    "--timeout-seconds",
+    "30.0",
+    "--expected-mode",
+    "sparse",
+    "--corpus-version",
+    "canonical-en-v6",
+    "--max-tool-calls",
+    "45",
+    "--allow-loopback-http",
+    "--candidate-evidence-manifest",
+    "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2_1.json",
+    "--index-artifact",
+    "out/issue-55-c2-7dcbd3c/kb.sqlite3",
+    "--output",
+    "out/issue-55-c2-7dcbd3c/c2-baseline.json"
+  ]
+}
