@@ -44,7 +44,7 @@ FROZEN_SAMPLE_COUNT = 15
 FROZEN_SAMPLE_IDS_SHA256 = "ffeac694fae1a89b2499e9aa31e86dda53d3d249018d4b0d4c68c1439fa07c72"
 EXPECTED_MODE = "sparse"
 CANDIDATE_EVIDENCE_SCHEMA = "issue55-c2-candidate-evidence-manifest/v2"
-CANDIDATE_EVIDENCE_PATH = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json"
+CANDIDATE_EVIDENCE_PATH = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2_1.json"
 
 
 class RemoteMCPError(RuntimeError):
@@ -1081,8 +1081,8 @@ def _validate_candidate_reference(reference: dict, *, context_only: bool = False
         ranged = _range_bytes(source, line_range["start"], line_range["end"])
         if reference.get("content_sha256") != _sha256(ranged):
             raise ValueError("candidate evidence range digest does not match v6 source")
-    if reference.get("source_verified_before_ranking") is not True:
-        raise ValueError("candidate evidence was not marked source-first adjudicated")
+    if reference.get("source_range_verified_for_candidate_manifest") is not True:
+        raise ValueError("candidate evidence source range was not verified for this manifest")
     if context_only and reference.get("evidence_role") != "related_active_kb_context_not_sufficient":
         raise ValueError("candidate context reference must be explicitly non-supporting")
     return reference
@@ -1090,7 +1090,7 @@ def _validate_candidate_reference(reference: dict, *, context_only: bool = False
 
 def load_candidate_evidence_manifest(path: Path, samples: list[dict],
                                      slice_bytes: bytes) -> tuple[list[dict], dict, bytes]:
-    """Load and source-validate the separately versioned v6 evidence contract."""
+    """Load and source-validate the v2.1 historical correction contract."""
     raw = path.read_bytes()
     try:
         manifest = json.loads(raw.decode("utf-8"))
@@ -1098,14 +1098,38 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
         raise ValueError("candidate evidence manifest is not valid UTF-8 JSON") from None
     if not isinstance(manifest, dict) or manifest.get("schema") != CANDIDATE_EVIDENCE_SCHEMA:
         raise ValueError("candidate evidence manifest has an unknown schema")
-    if manifest.get("manifest_version") != "canonical-en-v6-c2-evidence-v2.0.0":
-        raise ValueError("candidate evidence manifest version is not the reviewed v2 v6 contract")
+    if manifest.get("manifest_version") != "canonical-en-v6-c2-evidence-v2.1.0":
+        raise ValueError("candidate evidence manifest version is not the reviewed v2.1 v6 contract")
     if manifest.get("evaluation_role") != "calibration" or manifest.get("validation_used") is not False:
         raise ValueError("candidate evidence contract must remain Calibration-only")
-    if manifest.get("adjudication_method") != "single_primary_reviewer_source_first":
-        raise ValueError("candidate evidence contract must use the reviewed single-reviewer method")
-    if manifest.get("retrieval_ranks_inspected_before_adjudication") is not False:
-        raise ValueError("candidate evidence was not adjudicated before ranking inspection")
+    if manifest.get("adjudication_method") != "source_based_correction_preserving_prior_v1_results":
+        raise ValueError("candidate evidence contract must disclose source-based correction after prior results")
+    if manifest.get("prior_v1_retrieval_results_available_before_source_correction") is not True:
+        raise ValueError("candidate evidence contract must disclose prior v1 retrieval results")
+    if manifest.get("candidate_rank_blinding_claimed") is not False:
+        raise ValueError("candidate evidence contract cannot claim a blind ranking experiment")
+    expected_prior_artifacts = {
+        "v1": {
+            "manifest_path": "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence.json",
+            "manifest_sha256": "57c4f942e68ac30d47a73a8618af1af580c76697600b1c80deba3a770075d07b",
+            "report_path": "docs/issue-55-c2-canonical-en-v6-report-v1.json",
+            "report_sha256": "595991f76193f2c7018ea5e996b2c6e8e5d57141e1de7daed5b7e106e11a1642",
+        },
+        "v2": {
+            "manifest_path": "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json",
+            "manifest_sha256": "ff28946594bc699e70f3a0d0fb531b4146207602b42f27a7a61269354c5adbf3",
+            "report_path": "docs/issue-55-c2-canonical-en-v6-report-v2.json",
+            "report_sha256": "cd2049a8c2446d92378c212ef5af469e7af2b5cc6137096c2fa9d7014a553515",
+        },
+    }
+    if manifest.get("preserved_prior_artifacts") != expected_prior_artifacts:
+        raise ValueError("candidate evidence contract changed preserved v1/v2 artifact identities")
+    for prior in expected_prior_artifacts.values():
+        for path_key, digest_key in (("manifest_path", "manifest_sha256"),
+                                     ("report_path", "report_sha256")):
+            prior_path = ROOT / prior[path_key]
+            if not prior_path.is_file() or _sha256(prior_path.read_bytes()) != prior[digest_key]:
+                raise ValueError("preserved prior v1/v2 evidence artifact digest does not match")
     baseline = manifest.get("baseline") or {}
     if (_sha256(slice_bytes) != baseline.get("slice_sha256")
             or baseline.get("slice_sha256") != FROZEN_SLICE_SHA256

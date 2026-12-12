@@ -46,7 +46,7 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
         self.assertEqual(registry_revision, "c" * 40)
         self.assertEqual(samples[0]["b2_corpus_sha256"], remote.FROZEN_B2_CORPUS_SHA256)
 
-    def test_candidate_v6_manifest_is_source_verified_and_separate_from_b2_labels(self):
+    def test_candidate_v6_v21_manifest_is_source_verified_and_separate_from_b2_labels(self):
         samples, raw = remote.load_samples(remote.DEFAULT_SLICE, 15)
         enriched, manifest, manifest_bytes = remote.load_candidate_evidence_manifest(
             remote.CANDIDATE_EVIDENCE_PATH, samples, raw)
@@ -59,16 +59,31 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
         self.assertEqual(enriched[5]["evidence_refs"], [])
         self.assertGreater(len(manifest_bytes), 0)
         self.assertEqual(manifest["schema"], "issue55-c2-candidate-evidence-manifest/v2")
-        self.assertEqual(manifest["manifest_version"], "canonical-en-v6-c2-evidence-v2.0.0")
+        self.assertEqual(manifest["manifest_version"], "canonical-en-v6-c2-evidence-v2.1.0")
+        self.assertEqual(manifest["adjudication_method"],
+                         "source_based_correction_preserving_prior_v1_results")
+        self.assertTrue(manifest["prior_v1_retrieval_results_available_before_source_correction"])
+        self.assertFalse(manifest["candidate_rank_blinding_claimed"])
         self.assertEqual(manifest["baseline"]["source_revision"],
                          remote.FROZEN_B2_SOURCE_REVISION)
         bench_0004 = next(row for row in manifest["rows"] if row["sample_id"] == "BENCH.0004")
         self.assertEqual(bench_0004["baseline_reference_dispositions"], [
             {"baseline_ref_index": 0, "status": "mapped", "candidate_reference_indexes": [0],
-             "rationale": "Mapped to source-verified candidate evidence reference(s)."},
+             "rationale": "Mapped to source-range-verified candidate evidence reference(s)."},
             {"baseline_ref_index": 1, "status": "mapped", "candidate_reference_indexes": [1],
-             "rationale": "Mapped to source-verified candidate evidence reference(s)."},
+             "rationale": "Mapped to source-range-verified candidate evidence reference(s)."},
         ])
+
+    def test_candidate_manifest_rejects_false_blinding_or_changed_prior_hashes(self):
+        with self.assertRaisesRegex(ValueError, "prior v1 retrieval results"):
+            self._load_mutated_candidate_manifest(lambda data: data.update(
+                prior_v1_retrieval_results_available_before_source_correction=False))
+        with self.assertRaisesRegex(ValueError, "preserved v1/v2 artifact identities"):
+            self._load_mutated_candidate_manifest(lambda data: data[
+                "preserved_prior_artifacts"]["v1"].update(manifest_sha256="0" * 64))
+        with self.assertRaisesRegex(ValueError, "blind ranking experiment"):
+            self._load_mutated_candidate_manifest(lambda data: data.update(
+                candidate_rank_blinding_claimed=True))
 
     def _load_mutated_candidate_manifest(self, mutate):
         import tempfile

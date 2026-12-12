@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build the source-first, single-reviewer v6 C2 evidence adjudication manifest.
+"""Build the v2.1 source-based correction for the v6 C2 evidence manifest.
 
-The explicit mapping below was adjudicated against the candidate source before
-retrieval ranks were inspected. B2 references remain embedded unchanged as
+This correction preserves the prior v1/v2 evidence history. The prior v1
+retrieval results were available before this source review, so this is not a
+blind ranking experiment. B2 references remain embedded unchanged as
 historical provenance, with their file and exact source-range digests.
 """
 from __future__ import annotations
@@ -15,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SLICE = ROOT / "tests/kbruntime/final_answer_quality_slice_v1.jsonl"
-OUTPUT = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json"
+OUTPUT = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2_1.json"
 B2_SOURCE_REVISION = "50fafb40beecf8caff48fe90d84fb8b8b57dd058"
 CANDIDATE_SOURCE_REVISION = "5f8cbf4bc915780c3235c944a69babed0ee0d1fc"
 B2_CORPUS_SHA256 = "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99"
@@ -23,6 +24,20 @@ CANDIDATE_CORPUS_VERSION = "canonical-en-v6"
 CANDIDATE_CORPUS_SHA256 = "152d3f990c1a44fdf740398f044bccf38a2b574153ddfe87042b2f2125a933aa"
 CANDIDATE_RETRIEVAL_INPUT_SHA256 = "98b8a63067bf3dccd55d79b3cd55a16ce56ad15d59e87082dcb9099f82f62153"
 REVIEWER = "reviewer-01"
+PRIOR_ARTIFACTS = {
+    "v1": {
+        "manifest_path": "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence.json",
+        "manifest_sha256": "57c4f942e68ac30d47a73a8618af1af580c76697600b1c80deba3a770075d07b",
+        "report_path": "docs/issue-55-c2-canonical-en-v6-report-v1.json",
+        "report_sha256": "595991f76193f2c7018ea5e996b2c6e8e5d57141e1de7daed5b7e106e11a1642",
+    },
+    "v2": {
+        "manifest_path": "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json",
+        "manifest_sha256": "ff28946594bc699e70f3a0d0fb531b4146207602b42f27a7a61269354c5adbf3",
+        "report_path": "docs/issue-55-c2-canonical-en-v6-report-v2.json",
+        "report_sha256": "cd2049a8c2446d92378c212ef5af469e7af2b5cc6137096c2fa9d7014a553515",
+    },
+}
 
 
 def _sha(data: bytes) -> str:
@@ -82,7 +97,7 @@ def _candidate_reference(*, path: str, document_id: str, line_range: tuple[int, 
         "content_sha256": _sha(_line_bytes(source, start, end)),
         "evidence_role": role,
         "baseline_ref_indexes": baseline_ref_indexes,
-        "source_verified_before_ranking": True,
+        "source_range_verified_for_candidate_manifest": True,
         "adjudication_rationale": rationale,
     }
 
@@ -196,7 +211,7 @@ def main() -> int:
                     "baseline_ref_index": baseline_ref_index,
                     "status": "mapped",
                     "candidate_reference_indexes": candidate_reference_indexes,
-                    "rationale": "Mapped to source-verified candidate evidence reference(s).",
+                    "rationale": "Mapped to source-range-verified candidate evidence reference(s).",
                 }
             else:
                 disposition = {
@@ -216,7 +231,7 @@ def main() -> int:
         ]
         adjudication = UNAVAILABLE.get(sid)
         if adjudication is None:
-            status, reason = "mapped", "All candidate evidence ranges were checked against v6 source bytes before retrieval ranking was inspected."
+            status, reason = "mapped", "Candidate evidence ranges were checked against v6 source bytes for this source-based correction; prior v1 retrieval results were already available."
         else:
             status, reason = adjudication["status"], adjudication["reason"]
         rows.append({
@@ -232,12 +247,14 @@ def main() -> int:
         })
     result = {
         "schema": "issue55-c2-candidate-evidence-manifest/v2",
-        "manifest_version": "canonical-en-v6-c2-evidence-v2.0.0",
+        "manifest_version": "canonical-en-v6-c2-evidence-v2.1.0",
         "evaluation_role": "calibration",
         "validation_used": False,
-        "adjudication_method": "single_primary_reviewer_source_first",
+        "adjudication_method": "source_based_correction_preserving_prior_v1_results",
         "single_reviewer_id": REVIEWER,
-        "retrieval_ranks_inspected_before_adjudication": False,
+        "prior_v1_retrieval_results_available_before_source_correction": True,
+        "candidate_rank_blinding_claimed": False,
+        "preserved_prior_artifacts": PRIOR_ARTIFACTS,
         "baseline": {
             "slice_path": "tests/kbruntime/final_answer_quality_slice_v1.jsonl",
             "slice_sha256": _sha(raw_slice),

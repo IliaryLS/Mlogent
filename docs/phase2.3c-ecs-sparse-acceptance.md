@@ -45,11 +45,14 @@ It does not record query text, evidence bodies, generated answers, or
 credentials. It does not call a model and does not evaluate final-answer
 correctness.
 
-Candidate C2 runs use a separately frozen v2 evidence manifest. It dispositions
-every B2 reference, including alternatives, and binds the B2 source revision.
-The runner enforces candidate roles against the original answerability labels.
-Context-only retrieval diagnostics are reported apart from semantic coverage
-and no-evidence controls.
+Candidate C2 runs use the separately versioned v2.1 evidence manifest. It
+dispositions every B2 reference, including alternatives, and binds the B2
+source revision. The v1 and v2 manifests and reports remain preserved and
+hash-bound by v2.1. The v2.1 source review took place after v1 retrieval results
+were available; it is a source-based correction preserving prior evidence,
+not a blind ranking experiment. The runner enforces candidate roles against the
+original answerability labels. Context-only retrieval diagnostics are reported
+apart from semantic coverage and no-evidence controls.
 
 The reader profile defaults to 30 requests/minute for mlog_kb. The runner
 therefore enforces a minimum 2-second interval between tool calls; the default
@@ -104,8 +107,10 @@ and exact source lines; legitimate blank physical lines are accepted when
 their range and contents match. A single source line larger than the server's
 `max_bytes` cannot be split and returns `line_exceeds_budget`, which is a failed
 Read. The C2 sample's single-page Reads do not establish general pagination
-behavior; a separate loopback HTTP MCP regression covers multi-page and
-selector Reads.
+behavior. A separate loopback HTTP MCP regression covers multi-page and
+selector Reads using server-issued fixture references with a patched fixture
+snapshot. This is real HTTP Read coverage, not an end-to-end live-index Search
+demonstration.
 
 ## Interpretation and limits
 
