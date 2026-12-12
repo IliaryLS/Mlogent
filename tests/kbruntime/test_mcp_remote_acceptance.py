@@ -46,8 +46,53 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
         self.assertEqual(registry_revision, "c" * 40)
         self.assertEqual(samples[0]["b2_corpus_sha256"], remote.FROZEN_B2_CORPUS_SHA256)
 
+    def test_candidate_v6_manifest_is_source_verified_and_separate_from_b2_labels(self):
+        samples, raw = remote.load_samples(remote.DEFAULT_SLICE, 15)
+        enriched, manifest, manifest_bytes = remote.load_candidate_evidence_manifest(
+            remote.CANDIDATE_EVIDENCE_PATH, samples, raw)
+        self.assertEqual(len(enriched), 15)
+        self.assertEqual(manifest["candidate"]["corpus_version"], "canonical-en-v6")
+        self.assertEqual(enriched[0]["knowledge_answerability"], "answerable")
+        self.assertEqual(enriched[0]["evidence_refs"][0]["path"],
+                         "knowledge/01-execution/E01-execution-model-and-budget.md")
+        self.assertEqual(enriched[5]["_candidate_adjudication"], "unavailable")
+        self.assertEqual(enriched[5]["evidence_refs"], [])
+        self.assertGreater(len(manifest_bytes), 0)
+
+    def _load_mutated_candidate_manifest(self, mutate):
+        import tempfile
+        samples, raw = remote.load_samples(remote.DEFAULT_SLICE, 15)
+        data = json.loads(remote.CANDIDATE_EVIDENCE_PATH.read_text(encoding="utf-8"))
+        mutate(data)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "candidate.json"
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            return remote.load_candidate_evidence_manifest(path, samples, raw)
+
+    def test_candidate_manifest_rejects_cross_version_pins_and_old_path_substitution(self):
+        with self.assertRaisesRegex(ValueError, "does not target canonical-en-v6"):
+            self._load_mutated_candidate_manifest(lambda data: data["candidate"].update(
+                corpus_version="b2-v1", corpus_sha256=remote.FROZEN_B2_CORPUS_SHA256))
+
+        def old_path(data):
+            reference = data["rows"][0]["candidate_evidence_refs"][0]
+            reference["path"] = "knowledge/01-execution/E01-执行模型与预算.md"
+        with self.assertRaisesRegex(ValueError, "candidate evidence source is missing"):
+            self._load_mutated_candidate_manifest(old_path)
+
+    def test_candidate_manifest_rejects_unresolved_rows_and_digest_drift(self):
+        with self.assertRaisesRegex(ValueError, "row is unresolved"):
+            self._load_mutated_candidate_manifest(lambda data: data["rows"][0][
+                "candidate_adjudication"].update(status="unresolved"))
+
+        def corrupt_digest(data):
+            data["rows"][0]["candidate_evidence_refs"][0]["content_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "range digest"):
+            self._load_mutated_candidate_manifest(corrupt_digest)
+
     def _run_sparse_sample(self, read_result=None, *, evidence=None, snapshot_overrides=None,
-                           index_overrides=None, sample=None, compact_overrides=None):
+                           index_overrides=None, sample=None, compact_overrides=None,
+                           max_tool_calls=90):
         corpus = "a" * 64
         snapshot = {
             "corpus_sha256": corpus,
@@ -138,8 +183,18 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
         client = Client()
         with patch.object(remote, "_expected_corpus_pin",
                           return_value=("b2-v1", corpus, None)):
-            report = remote.run(client, [expected], b"slice", "sparse")
+            report = remote.run(client, [expected], b"slice", "sparse",
+                                max_tool_calls=max_tool_calls)
         return report, client
+
+    def test_tool_request_budget_accounts_attempted_and_rejected_calls(self):
+        report, client = self._run_sparse_sample(max_tool_calls=1)
+        accounting = report["tool_request_accounting"]
+        self.assertEqual(accounting["limit"], 1)
+        self.assertEqual(accounting["attempted_count"], 1)
+        self.assertEqual(accounting["response_received_count"], 1)
+        self.assertEqual(accounting["budget_rejected_count"], 1)
+        self.assertEqual(len(client.read_arguments), 0)
 
     def test_normalize_mcp_url_adds_endpoint_path(self):
         self.assertEqual(remote.normalize_mcp_url("https://example.test"),
@@ -828,6 +883,10 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
                             for item in report["failures"]))
         self.assertTrue(any(item["check"] == "pin_registry_revision"
                             for item in report["failures"]))
+        self.assertEqual(report["evaluation_contract"]["name"],
+                         "legacy cross-version historical-reference mismatch diagnostic")
+        self.assertEqual(report["semantic_evidence_coverage"]["eligible_sample_count"], 0)
+        self.assertEqual(report["semantic_evidence_coverage"]["sample_coverage_rate"], None)
 
 
 if __name__ == "__main__":

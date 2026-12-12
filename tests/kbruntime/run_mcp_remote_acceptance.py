@@ -16,6 +16,7 @@ import json
 import os
 import re
 import statistics
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -28,8 +29,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 try:
     import knowledge_corpus
+    import kb as knowledge_kb
 except ModuleNotFoundError:  # main can precede the reviewed version registry PR
     knowledge_corpus = None
+    knowledge_kb = None
 
 DEFAULT_SLICE = ROOT / "tests/kbruntime/final_answer_quality_slice_v1.jsonl"
 SLICE_MANIFEST = ROOT / "tests/kbruntime/final_answer_quality_slice_v1_manifest.json"
@@ -39,6 +42,8 @@ FROZEN_B2_CORPUS_SHA256 = "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b71
 FROZEN_SAMPLE_COUNT = 15
 FROZEN_SAMPLE_IDS_SHA256 = "ffeac694fae1a89b2499e9aa31e86dda53d3d249018d4b0d4c68c1439fa07c72"
 EXPECTED_MODE = "sparse"
+CANDIDATE_EVIDENCE_SCHEMA = "issue55-c2-candidate-evidence-manifest/v1"
+CANDIDATE_EVIDENCE_PATH = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence.json"
 
 
 class RemoteMCPError(RuntimeError):
@@ -244,6 +249,87 @@ def _search_evidence_items(result: dict) -> list[dict]:
     return items
 
 
+def _top3_evidence_metadata(result: dict) -> list[dict]:
+    """Keep ranked Search identity metadata without retaining evidence text or refs."""
+    hits = result.get("hits")
+    if not isinstance(hits, list):
+        return []
+    output = []
+    for rank, hit in enumerate((item for item in hits if isinstance(item, dict)), 1):
+        if rank > 3:
+            break
+        identity = {
+            "path": hit.get("path"),
+            "selector": hit.get("selector"),
+            "line_range": hit.get("line_range"),
+            "content_sha256": hit.get("content_sha256"),
+        }
+        output.append({
+            "rank": rank,
+            **identity,
+            "evidence_identity_sha256": _sha256(json.dumps(
+                identity, ensure_ascii=False, sort_keys=True,
+                separators=(",", ":")).encode("utf-8")),
+        })
+    return output
+
+
+class ToolCallBudget:
+    """Count every attempted mlog_kb action and stop at the run's hard ceiling."""
+
+    def __init__(self, limit: int):
+        if type(limit) is not int or limit < 1:
+            raise ValueError("max_tool_calls must be a positive integer")
+        self.limit = limit
+        self.attempts: list[dict] = []
+        self.rejections: list[dict] = []
+        self.budget_rejected_count = 0
+        self.transport_failed_count = 0
+        self.tool_status_failed_count = 0
+
+    def call(self, client, arguments: dict, sample_id: str):
+        if len(self.attempts) >= self.limit:
+            self.budget_rejected_count += 1
+            self.rejections.append({"sample_id": sample_id,
+                                    "action": arguments.get("action", "search"),
+                                    "reason": "configured mlog_kb request budget exhausted"})
+            raise RemoteMCPError("configured mlog_kb request budget exhausted")
+        attempt = {"attempt": len(self.attempts) + 1,
+                   "sample_id": sample_id,
+                   "action": arguments.get("action", "search"),
+                   "outcome": "pending"}
+        self.attempts.append(attempt)
+        try:
+            result = client.call_kb(arguments)
+        except Exception:
+            attempt["outcome"] = "transport_or_protocol_failure"
+            self.transport_failed_count += 1
+            raise
+        payload = result[0] if isinstance(result, tuple) and result else None
+        status = payload.get("status") if isinstance(payload, dict) else None
+        if status in {"error", "failed", "invalid", "unavailable"}:
+            attempt["outcome"] = "tool_status_failure"
+            self.tool_status_failed_count += 1
+        else:
+            attempt["outcome"] = "response_received"
+        if isinstance(status, str):
+            attempt["response_status"] = status
+        return result
+
+    def report(self) -> dict:
+        return {
+            "limit": self.limit,
+            "attempted_count": len(self.attempts),
+            "response_received_count": sum(
+                item["outcome"] == "response_received" for item in self.attempts),
+            "transport_or_protocol_failure_count": self.transport_failed_count,
+            "tool_status_failure_count": self.tool_status_failed_count,
+            "budget_rejected_count": self.budget_rejected_count,
+            "attempts": self.attempts,
+            "rejections": self.rejections,
+        }
+
+
 def _expected_evidence_references(sample: dict) -> list[dict]:
     refs = sample.get("evidence_refs")
     if not isinstance(refs, list):
@@ -393,7 +479,8 @@ def _read_union_matches_expected_reference(reads: list[dict], reference: dict) -
 _READ_PAGE_LINE_LIMIT = 120
 
 
-def _read_full_reference(client, evidence: dict) -> dict:
+def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget | None = None,
+                         sample_id: str = "unknown") -> dict:
     """Read and validate every page for one Search-issued Evidence Reference."""
     ref = evidence.get("evidence_ref")
     expected_path = evidence.get("path")
@@ -406,8 +493,10 @@ def _read_full_reference(client, evidence: dict) -> dict:
                 "fully_read": False, "issue": "Search evidence lacks a valid identity"}
 
     base_args = {"action": "read", "evidence_ref": ref}
+    call = (lambda arguments: call_budget.call(client, arguments, sample_id)
+            if call_budget is not None else client.call_kb(arguments))
     if selector is not None:
-        read, response_bytes, latency_ms = client.call_kb(base_args)
+        read, response_bytes, latency_ms = call(base_args)
         page = {
             "line_range": read.get("line_range"),
             "evidence_ref_matches": read.get("evidence_ref") == ref,
@@ -456,7 +545,7 @@ def _read_full_reference(client, evidence: dict) -> dict:
         requested_end = min(expected_end, next_start + _READ_PAGE_LINE_LIMIT - 1)
         if not first:
             arguments.update({"start_line": next_start, "end_line": requested_end})
-        read, size, elapsed = client.call_kb(arguments)
+        read, size, elapsed = call(arguments)
         response_bytes += size
         latency_ms += elapsed
         first = False
@@ -734,6 +823,220 @@ def _sample_ids_sha256(sample_ids: list[str]) -> str:
     return _sha256(("\n".join(sample_ids) + "\n").encode("utf-8"))
 
 
+def _range_bytes(raw: bytes, start: int, end: int) -> bytes:
+    lines = raw.splitlines(keepends=True)
+    if type(start) is not int or type(end) is not int or start < 1 or end < start or end > len(lines):
+        raise ValueError("evidence manifest contains an invalid source line range")
+    return b"".join(lines[start - 1:end])
+
+
+def _stable_document_id(text: str) -> str | None:
+    match = re.search(r"(?m)^id:\s*['\"]?([A-Za-z0-9._-]+)['\"]?\s*$", text)
+    return match.group(1) if match else None
+
+
+def _validate_candidate_reference(reference: dict, *, context_only: bool = False,
+                                  candidate_source_revision: str) -> dict:
+    """Verify candidate evidence identity and byte selectors against the v6 source tree."""
+    if not isinstance(reference, dict):
+        raise ValueError("candidate evidence reference must be an object")
+    path_value = reference.get("path")
+    if not isinstance(path_value, str) or not path_value.startswith("knowledge/"):
+        raise ValueError("candidate evidence path must identify a pinned Knowledge source")
+    source_path = ROOT / Path(path_value)
+    if not source_path.is_file() or source_path.resolve() != source_path.absolute():
+        raise ValueError("candidate evidence source is missing or aliases another file")
+    source = source_path.read_bytes()
+    source_sha = _sha256(source)
+    if reference.get("source_file_sha256") != source_sha:
+        raise ValueError("candidate evidence source file digest does not match v6")
+    try:
+        reviewed_source = subprocess.check_output([
+            "git", "-C", str(ROOT), "show",
+            f"{candidate_source_revision}:{path_value}"])
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError("candidate evidence source revision does not contain the cited file") from None
+    if _sha256(reviewed_source) != source_sha:
+        raise ValueError("candidate evidence source revision differs from the current v6 source bytes")
+    try:
+        source_text = source.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("candidate evidence source is not UTF-8") from None
+    if reference.get("document_id") != _stable_document_id(source_text):
+        raise ValueError("candidate evidence stable document ID does not match its source")
+    selector = reference.get("selector")
+    line_range = reference.get("line_range")
+    if (selector is None) == (line_range is None):
+        raise ValueError("candidate evidence must use exactly one line range or record selector")
+    if selector is not None:
+        if (not isinstance(selector, str)
+                or re.fullmatch(r"(?:id|name)=([A-Za-z0-9_.-]{1,128})", selector) is None):
+            raise ValueError("candidate evidence record selector is invalid")
+        field, value = selector.split("=", 1)
+        selected = []
+        if source_path.suffix.lower() == ".jsonl":
+            for raw_line in source.splitlines(keepends=True):
+                try:
+                    record = json.loads(raw_line.decode("utf-8"))
+                except (UnicodeDecodeError, ValueError):
+                    continue
+                if isinstance(record, dict) and str(record.get(field)) == value:
+                    selected.append(raw_line)
+        else:
+            try:
+                parsed = json.loads(source_text)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, dict):
+                records = parsed.get("records", parsed.get("items", parsed.get("entries", parsed)))
+                record = records.get(value) if isinstance(records, dict) else next(
+                    (item for item in records if isinstance(item, dict)
+                     and str(item.get(field)) == value), None) if isinstance(records, list) else None
+                if isinstance(record, dict) and str(record.get(field, value)) == value:
+                    selected.append(json.dumps(record, ensure_ascii=False,
+                                               sort_keys=True, separators=(",", ":")).encode("utf-8"))
+        if len(selected) != 1 or reference.get("content_sha256") != _sha256(selected[0]):
+            raise ValueError("candidate evidence record selector or content digest is unresolved")
+    else:
+        if (not isinstance(line_range, dict) or line_range.get("unit") != "source_line"
+                or type(line_range.get("start")) is not int
+                or type(line_range.get("end")) is not int):
+            raise ValueError("candidate evidence line range is invalid")
+        ranged = _range_bytes(source, line_range["start"], line_range["end"])
+        if reference.get("content_sha256") != _sha256(ranged):
+            raise ValueError("candidate evidence range digest does not match v6 source")
+    if reference.get("source_verified_before_ranking") is not True:
+        raise ValueError("candidate evidence was not marked source-first adjudicated")
+    if context_only and reference.get("evidence_role") != "related_active_kb_context_not_sufficient":
+        raise ValueError("candidate context reference must be explicitly non-supporting")
+    return reference
+
+
+def load_candidate_evidence_manifest(path: Path, samples: list[dict],
+                                     slice_bytes: bytes) -> tuple[list[dict], dict, bytes]:
+    """Load and source-validate the separately versioned v6 evidence contract."""
+    raw = path.read_bytes()
+    try:
+        manifest = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise ValueError("candidate evidence manifest is not valid UTF-8 JSON") from None
+    if not isinstance(manifest, dict) or manifest.get("schema") != CANDIDATE_EVIDENCE_SCHEMA:
+        raise ValueError("candidate evidence manifest has an unknown schema")
+    if manifest.get("manifest_version") != "canonical-en-v6-c2-evidence-v1.0.0":
+        raise ValueError("candidate evidence manifest version is not the reviewed v6 contract")
+    if manifest.get("evaluation_role") != "calibration" or manifest.get("validation_used") is not False:
+        raise ValueError("candidate evidence contract must remain Calibration-only")
+    if manifest.get("adjudication_method") != "single_primary_reviewer_source_first":
+        raise ValueError("candidate evidence contract must use the reviewed single-reviewer method")
+    if manifest.get("retrieval_ranks_inspected_before_adjudication") is not False:
+        raise ValueError("candidate evidence was not adjudicated before ranking inspection")
+    baseline = manifest.get("baseline") or {}
+    if (_sha256(slice_bytes) != baseline.get("slice_sha256")
+            or baseline.get("slice_sha256") != FROZEN_SLICE_SHA256
+            or baseline.get("corpus_sha256") != FROZEN_B2_CORPUS_SHA256
+            or baseline.get("answerability_labels_unchanged") is not True):
+        raise ValueError("candidate evidence contract is not bound to the frozen B2 Calibration slice")
+    candidate = manifest.get("candidate") or {}
+    candidate_version = candidate.get("corpus_version")
+    if candidate_version != "canonical-en-v6":
+        raise ValueError("candidate evidence contract does not target canonical-en-v6")
+    if knowledge_corpus is None or knowledge_kb is None:
+        raise ValueError("candidate evidence validation requires the reviewed local corpus registry")
+    pin = knowledge_corpus.select(candidate_version)
+    if (candidate.get("corpus_sha256") != pin.sha256
+            or candidate.get("retrieval_input_sha256") != pin.retrieval_sha256):
+        raise ValueError("candidate evidence contract uses a mismatched corpus or retrieval-input pin")
+    source_revision = candidate.get("source_revision")
+    if not _valid_source_revision(source_revision):
+        raise ValueError("candidate evidence source revision must be a full Git object ID")
+    try:
+        subprocess.check_output(["git", "-C", str(ROOT), "cat-file", "-e",
+                                 f"{source_revision}^{{commit}}"])
+    except (OSError, subprocess.CalledProcessError):
+        raise ValueError("candidate evidence source revision is not available in this repository") from None
+    try:
+        records = knowledge_kb.corpus_records(ROOT)
+        pin.validate(records)
+        pin.validate_retrieval_inputs(ROOT)
+    except (OSError, ValueError, SystemExit) as exc:
+        raise ValueError("current source tree does not validate as the reviewed v6 corpus") from exc
+
+    manifest_rows = manifest.get("rows")
+    ids = [sample.get("sample_id") for sample in samples]
+    if (not isinstance(manifest_rows, list)
+            or [row.get("sample_id") if isinstance(row, dict) else None for row in manifest_rows] != ids):
+        raise ValueError("candidate evidence rows must exactly match the frozen sample order")
+    enriched = []
+    b2_revision = baseline.get("source_revision")
+    if not _valid_source_revision(b2_revision):
+        raise ValueError("candidate evidence manifest lacks the frozen B2 source revision")
+    for sample, row in zip(samples, manifest_rows):
+        if (row.get("b2_knowledge_answerability") != sample.get("knowledge_answerability")
+                or row.get("b2_expected_dispositions") != sample.get("expected_dispositions")):
+            raise ValueError("candidate evidence manifest changed a frozen B2 answerability label")
+        originals = row.get("b2_evidence_refs")
+        source_refs = _expected_evidence_references(sample)
+        if not isinstance(originals, list) or len(originals) != len(source_refs):
+            raise ValueError("candidate evidence manifest changed frozen B2 evidence references")
+        for original, source_ref in zip(originals, source_refs):
+            if (original.get("path") != source_ref.get("path")
+                    or original.get("evidence_role") != source_ref.get("evidence_role")
+                    or original.get("game_version") != source_ref.get("game_version")
+                    or original.get("interpretation_index") != source_ref.get("interpretation_index")
+                    or original.get("source_revision") != b2_revision):
+                raise ValueError("candidate evidence manifest changed an original B2 reference")
+            try:
+                original_raw = subprocess.check_output(
+                    ["git", "-C", str(ROOT), "show", f"{b2_revision}:{original['path']}"])
+            except (OSError, subprocess.CalledProcessError, KeyError):
+                raise ValueError("frozen B2 reference source cannot be verified") from None
+            if original.get("file_sha256") != _sha256(original_raw):
+                raise ValueError("frozen B2 source file digest does not match its historical revision")
+            ranges = source_ref.get("line_ranges")
+            original_ranges = original.get("source_ranges")
+            if not isinstance(ranges, list) or not isinstance(original_ranges, list) or len(ranges) != len(original_ranges):
+                raise ValueError("frozen B2 source ranges are incomplete")
+            for expected_range, pinned_range in zip(ranges, original_ranges):
+                if (pinned_range.get("start") != expected_range[0]
+                        or pinned_range.get("end") != expected_range[1]
+                        or pinned_range.get("content_sha256") != _sha256(
+                            _range_bytes(original_raw, expected_range[0], expected_range[1]))):
+                    raise ValueError("frozen B2 source range digest does not match its historical revision")
+
+        adjudication = row.get("candidate_adjudication") or {}
+        status = adjudication.get("status")
+        candidate_refs = row.get("candidate_evidence_refs")
+        contexts = row.get("candidate_context_refs_not_scored")
+        if (status not in ("mapped", "unavailable", "no_evidence")
+                or not isinstance(adjudication.get("reason"), str)
+                or not adjudication["reason"].strip()
+                or adjudication.get("reviewer_id") != manifest.get("single_reviewer_id")):
+            raise ValueError("candidate evidence row is unresolved or lacks a single-reviewer disposition")
+        if not isinstance(candidate_refs, list) or not isinstance(contexts, list):
+            raise ValueError("candidate evidence and context references must be explicit lists")
+        if (status == "mapped") != bool(candidate_refs):
+            raise ValueError("candidate evidence disposition and mapped references disagree")
+        for reference in candidate_refs:
+            _validate_candidate_reference(reference,
+                                          candidate_source_revision=source_revision)
+        for reference in contexts:
+            _validate_candidate_reference(reference, context_only=True,
+                                          candidate_source_revision=source_revision)
+        candidate_sample = dict(sample)
+        candidate_sample["evidence_refs"] = [{
+            "path": ref["path"],
+            "line_ranges": ([[ref["line_range"]["start"], ref["line_range"]["end"]]]
+                            if ref.get("line_range") else []),
+            "selector": ref.get("selector"),
+            "evidence_role": ref["evidence_role"],
+            "document_id": ref["document_id"],
+        } for ref in candidate_refs]
+        candidate_sample["_candidate_adjudication"] = status
+        candidate_sample["_candidate_context_count"] = len(contexts)
+        enriched.append(candidate_sample)
+    return enriched, manifest, raw
+
+
 def _load_frozen_manifest() -> dict:
     try:
         manifest = json.loads(SLICE_MANIFEST.read_text(encoding="utf-8"))
@@ -802,10 +1105,22 @@ def med(values: list[float]) -> float | None:
 
 def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         expected_mode: str | None = EXPECTED_MODE,
-        corpus_version: str = "b2-v1") -> dict:
+        corpus_version: str = "b2-v1",
+        candidate_manifest: dict | None = None,
+        candidate_manifest_bytes: bytes | None = None,
+        max_tool_calls: int = 90,
+        index_artifact_sha256: str | None = None) -> dict:
     expected_mode = expected_mode or EXPECTED_MODE
     if expected_mode != EXPECTED_MODE:
         raise ValueError("ECS Sparse acceptance requires expected_mode=sparse")
+    if candidate_manifest is not None:
+        candidate_version = (candidate_manifest.get("candidate") or {}).get("corpus_version")
+        if candidate_version != corpus_version:
+            raise ValueError("candidate evidence contract and tested corpus version differ")
+    elif corpus_version != "b2-v1":
+        # Cross-version runs without candidate adjudication remain available as
+        # diagnostics, but their historical-reference nature is explicit below.
+        pass
     expected_corpus_version, expected_corpus_sha256, pin_registry_revision = _expected_corpus_pin(
         samples, corpus_version)
     expected_b2_corpus_sha256 = samples[0]["b2_corpus_sha256"]
@@ -818,6 +1133,7 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         raise RemoteMCPError("remote mlog_kb is missing Search/Read schema fields")
 
     rows, failures, modes = [], [], {}
+    call_budget = ToolCallBudget(max_tool_calls)
     full_bytes = search_bytes = read_bytes = 0
     full_ms, search_ms, read_ms = [], [], []
     index_meta = None
@@ -827,10 +1143,11 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
     for sample in samples:
         sid, query = sample["sample_id"], sample["query"]
         try:
-            legacy, n_full, t_full = client.call_kb({"query": query, "kind": "knowledge"})
-            compact, n_search, t_search = client.call_kb({
+            legacy, n_full, t_full = call_budget.call(
+                client, {"query": query, "kind": "knowledge"}, sid)
+            compact, n_search, t_search = call_budget.call(client, {
                 "query": query, "kind": "knowledge", "response_mode": "compact", "k": 3,
-            })
+            }, sid)
         except RemoteMCPError as exc:
             failures.append({"sample_id": sid, "check": "search", "reason": str(exc)})
             continue
@@ -908,6 +1225,7 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         expected_refs = _expected_evidence_references(sample)
         expected_no_evidence = _expected_no_evidence(sample, expected_refs)
         evidence_items = _search_evidence_items(compact)
+        top3_metadata = _top3_evidence_metadata(compact)
         matching_items = [item for item in evidence_items
                           if any(_search_overlaps_expected_reference(item, target)
                                  for target in expected_refs)]
@@ -978,7 +1296,8 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                                        "latency_ms": 0.0, "fully_read": False,
                                        "issue": payload_issue, "failure_check": "evidence_payload"}
                         else:
-                            summary = _read_full_reference(client, candidate)
+                            summary = _read_full_reference(
+                                client, candidate, call_budget=call_budget, sample_id=sid)
                     candidate_statuses.append(summary["status"])
                     result = summary.get("result")
                     if isinstance(result, dict):
@@ -1069,6 +1388,9 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             unavailable_hits = 0
         rows.append({
             "sample_id": sid, "mode": mode, "status": compact.get("status"),
+            "candidate_adjudication": sample.get("_candidate_adjudication"),
+            "candidate_context_reference_count_not_scored": sample.get("_candidate_context_count", 0),
+            "top3_evidence_metadata": top3_metadata,
             "degraded": compact.get("degraded"),
             "degradation_reason": compact.get("degradation_reason"),
             "hit_count": len(compact.get("hits") or []) + unavailable_hits,
@@ -1112,6 +1434,26 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
     evidence_rows = [row for row in rows if row["expected_evidence_coverage"] != "not_required"]
     covered_rows = [row for row in evidence_rows
                     if row["expected_evidence_coverage"] == "covered"]
+    semantic_roles = {"direct_active_kb_support", "challenge_interpretation"}
+    if candidate_manifest:
+        semantic_rows = [sample for sample in samples
+                         if sample.get("_candidate_adjudication") == "mapped"]
+        semantic_scope_status = "source_adjudicated_candidate"
+    elif expected_corpus_version == "b2-v1":
+        semantic_rows = [sample for sample in samples if any(
+            (ref.get("evidence_role") or ref.get("role")) in semantic_roles
+            for ref in _expected_evidence_references(sample))]
+        semantic_scope_status = "frozen_b2_contract"
+    else:
+        # Historical B2 line references cannot support semantic hit claims on
+        # another corpus version, even when a path happens to remain present.
+        semantic_rows = []
+        semantic_scope_status = "not_applicable_cross_version_historical_diagnostic"
+    semantic_row_ids = {sample["sample_id"] for sample in semantic_rows}
+    semantic_covered_ids = {row["sample_id"] for row in rows
+                            if row["sample_id"] in semantic_row_ids
+                            and row["expected_evidence_coverage"] == "covered"
+                            and row.get("matched_evidence_role") in semantic_roles}
     expected_no_evidence_rows = [row for row in rows if row["expected_no_evidence"] is not None]
     correct_no_hit_rows = [row for row in expected_no_evidence_rows
                            if row["expected_no_evidence"] == "expected_no_hit"]
@@ -1137,17 +1479,58 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
     complete = len(rows) == len(samples)
     status = ("FAIL" if failures or not complete else
               "PASS" if len(samples) == 15 else "PARTIAL")
+    manifest_sha256 = (_sha256(candidate_manifest_bytes)
+                       if candidate_manifest_bytes is not None else None)
+    candidate_mode = candidate_manifest is not None
+    if candidate_mode:
+        contract_name = "canonical-en-v6 source-adjudicated Calibration evidence"
+    elif expected_corpus_version == "b2-v1":
+        contract_name = "frozen B2 Calibration evidence contract"
+    else:
+        contract_name = "legacy cross-version historical-reference mismatch diagnostic"
+    metadata_sha256 = (_sha256(json.dumps(index_meta, ensure_ascii=False, sort_keys=True,
+                                         separators=(",", ":")).encode("utf-8"))
+                       if isinstance(index_meta, dict) else None)
+    adjudication_counts = {}
+    if candidate_mode:
+        for sample in samples:
+            label = sample.get("_candidate_adjudication") or "missing"
+            adjudication_counts[label] = adjudication_counts.get(label, 0) + 1
     return {
-        "schema": "mlogent-remote-mcp-c2/v2",
+        "schema": "mlogent-remote-mcp-c2/v3",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "status": status,
+        "evaluation_contract": {
+            "name": contract_name,
+            "candidate_evidence_manifest_sha256": manifest_sha256,
+            "candidate_manifest_version": ((candidate_manifest or {}).get("manifest_version")),
+            "b2_answerability_labels_unchanged": True,
+            "historical_b2_ranges_used_for_candidate_scoring": False if candidate_mode else None,
+            "candidate_adjudication_counts": adjudication_counts,
+            "context_only_references_excluded_from_scoring": candidate_mode,
+        },
         "expected_mode": expected_mode,
         "expected_corpus_version": expected_corpus_version,
         "expected_corpus_sha256": expected_corpus_sha256,
         "reviewed_pin_registry_revision": pin_registry_revision,
         "expected_b2_corpus_sha256": expected_b2_corpus_sha256,
         "observed_source_snapshot": source_snapshot,
-        "scope": "real remote HTTP MCP retrieval only; no answer generation",
+        "scope": "real loopback/remote HTTP MCP Search → Read Calibration only; no answer generation",
+        "run_configuration": {
+            "query_count": len(samples),
+            "search_k": 3,
+            "interval_seconds": getattr(client, "interval", None),
+            "timeout_seconds": getattr(client, "timeout", None),
+            "max_tool_calls": max_tool_calls,
+            "acceptance_policy": "strict: every adjudicated evidence sample must be covered and read with identity integrity; expected no-evidence samples must return no hit",
+            "acceptance_thresholds": {"minimum_candidate_evidence_coverage": 1.0,
+                                      "maximum_unadjudicated_hits_on_no_evidence": 0,
+                                      "maximum_failed_reads": 0},
+            "index_artifact_sha256": index_artifact_sha256,
+            "index_metadata_sha256": metadata_sha256,
+            "calibration_slice_sha256": _sha256(slice_bytes),
+            "candidate_evidence_manifest_sha256": manifest_sha256,
+        },
         "server": {"name": (server.get("serverInfo") or {}).get("name"),
                    "version": (server.get("serverInfo") or {}).get("version"),
                    "protocol_version": server.get("protocolVersion")},
@@ -1187,6 +1570,14 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "adjudicated_reference_entry_count": sum(
                 len(_expected_evidence_references(sample)) for sample in samples),
         },
+        "semantic_evidence_coverage": {
+            "status": semantic_scope_status,
+            "scope": "retrieval of adjudicated direct/challenge evidence only; not final-answer correctness",
+            "eligible_sample_count": len(semantic_rows),
+            "covered_sample_count": len(semantic_covered_ids),
+            "sample_coverage_rate": (len(semantic_covered_ids) / len(semantic_rows)
+                                     if semantic_rows else None),
+        },
         "expected_no_evidence_handling": {
             "expected_sample_count": len(expected_no_evidence_samples),
             "correct_no_hit_count": len(correct_no_hit_rows),
@@ -1197,6 +1588,7 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                                       if expected_no_evidence_samples else None),
         },
         "read_integrity": {
+            "interpretation": "integrity of Search-selected Evidence References that the runner attempted to read; does not establish correctness of every returned Search hit",
             "attempted_count": read_reference_count,
             "valid_count": len(valid_reads),
             "complete_count": len(complete_reads),
@@ -1213,9 +1605,13 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "expected_evidence_without_valid_read_count": (
                 len(expected_evidence_samples) - len(valid_reads_for_expected_evidence)),
         },
+        "tool_request_accounting": call_budget.report(),
+        "final_answer_quality": {"status": "NOT_RUN",
+                                 "reason": "The runner does not generate or grade answers."},
         "limitations": [
             "embedding_dimensions is index metadata, not a vector-row completeness check.",
             "Sparse mode validates the SQLite FTS5 query path, not Dense/Hybrid availability.",
+            "Selected-reference Read integrity does not prove the identity, relevance, or readability of every Search hit; compact Top-3 identity metadata is recorded separately.",
             "This runner does not generate or grade final answers; final-answer quality remains NOT_RUN.",
         ],
         "failures": failures, "rows": rows,
@@ -1230,8 +1626,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--interval-seconds", type=float, default=2.1)
     parser.add_argument("--timeout-seconds", type=float, default=30.0)
     parser.add_argument("--expected-mode", choices=(EXPECTED_MODE,), default=EXPECTED_MODE)
-    parser.add_argument("--corpus-version", default="b2-v1",
-                        help="reviewed version from tools/knowledge_corpus.py; the C2 labels stay B2-bound")
+    parser.add_argument("--corpus-version",
+                        help="reviewed version from tools/knowledge_corpus.py")
+    parser.add_argument("--candidate-evidence-manifest", type=Path,
+                        help="source-adjudicated candidate evidence contract (required for candidate quality C2)")
+    parser.add_argument("--legacy-cross-version-diagnostic", action="store_true",
+                        help="explicitly run frozen B2 references against another corpus as a historical-mismatch diagnostic")
+    parser.add_argument("--max-tool-calls", type=int, default=90,
+                        help="hard ceiling for all attempted mlog_kb Search/Read calls")
+    parser.add_argument("--index-artifact", type=Path,
+                        help="optional local index file whose SHA-256 is included in the report")
     parser.add_argument("--allow-loopback-http", action="store_true",
                         help="allow plain HTTP only for localhost or a loopback IP (local tests)")
     parser.add_argument("--output", type=Path)
@@ -1254,9 +1658,58 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--timeout-seconds must be positive")
     try:
         samples, raw = load_samples(args.slice, args.max_samples)
+        candidate_manifest = None
+        candidate_manifest_bytes = None
+        if args.candidate_evidence_manifest is not None:
+            samples, candidate_manifest, candidate_manifest_bytes = load_candidate_evidence_manifest(
+                args.candidate_evidence_manifest, samples, raw)
+            candidate_version = candidate_manifest["candidate"]["corpus_version"]
+            if args.corpus_version is not None and args.corpus_version != candidate_version:
+                parser.error("--corpus-version must match the candidate evidence manifest")
+            corpus_version = candidate_version
+        else:
+            corpus_version = args.corpus_version or "b2-v1"
+        if corpus_version != "b2-v1" and candidate_manifest is None:
+            if not args.legacy_cross_version_diagnostic:
+                parser.error("cross-version runs require --candidate-evidence-manifest or the explicit diagnostic flag")
+        elif args.legacy_cross_version_diagnostic and candidate_manifest is not None:
+            parser.error("the legacy diagnostic flag cannot be combined with candidate adjudication")
+        elif args.legacy_cross_version_diagnostic and corpus_version == "b2-v1":
+            parser.error("the legacy cross-version diagnostic requires a non-B2 corpus version")
+        if args.max_tool_calls < 1:
+            parser.error("--max-tool-calls must be positive")
+        index_artifact_sha256 = None
+        if args.index_artifact is not None:
+            index_artifact_sha256 = _sha256(args.index_artifact.read_bytes())
         report = run(HTTPMCPClient(args.url, token, args.timeout_seconds, args.interval_seconds,
                                    allow_loopback_http=args.allow_loopback_http),
-                     samples, raw, args.expected_mode, args.corpus_version)
+                     samples, raw, args.expected_mode, corpus_version,
+                     candidate_manifest=candidate_manifest,
+                     candidate_manifest_bytes=candidate_manifest_bytes,
+                     max_tool_calls=args.max_tool_calls,
+                     index_artifact_sha256=index_artifact_sha256)
+        report["reproducible_command"] = [
+            "python", "tests/kbruntime/run_mcp_remote_acceptance.py",
+            "--url", normalize_mcp_url(args.url,
+                                       allow_loopback_http=args.allow_loopback_http),
+            "--slice", args.slice.as_posix(),
+            "--max-samples", str(args.max_samples),
+            "--interval-seconds", str(args.interval_seconds),
+            "--timeout-seconds", str(args.timeout_seconds),
+            "--expected-mode", args.expected_mode,
+            "--corpus-version", corpus_version,
+            "--max-tool-calls", str(args.max_tool_calls),
+        ]
+        if args.allow_loopback_http:
+            report["reproducible_command"].append("--allow-loopback-http")
+        if args.candidate_evidence_manifest is not None:
+            report["reproducible_command"].extend([
+                "--candidate-evidence-manifest", args.candidate_evidence_manifest.as_posix()])
+        if args.index_artifact is not None:
+            report["reproducible_command"].extend([
+                "--index-artifact", args.index_artifact.as_posix()])
+        if args.output is not None:
+            report["reproducible_command"].extend(["--output", args.output.as_posix()])
     except (OSError, ValueError, RemoteMCPError) as exc:
         print("remote C2 acceptance failed: {}".format(exc), file=sys.stderr)
         return 1
