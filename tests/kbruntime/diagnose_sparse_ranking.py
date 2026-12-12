@@ -14,15 +14,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-import cjken  # noqa: E402
 import kb  # noqa: E402
-import official_terms  # noqa: E402
+from search_query import prepare_search_query  # noqa: E402
 from sparse_ranking_experiment import rank_candidates  # noqa: E402
 
 
 POLICIES = ("baseline", "numeric", "bundle", "numeric_bundle")
 QUERY_COUNT = 24
-CANDIDATE_LIMIT = 40
 PAIRED_ABLATION_K = 6
 
 
@@ -44,13 +42,11 @@ def _load_queries(path: Path, expected_sha256: str) -> list[dict]:
 
 
 def _expand_query(query: str) -> dict:
-    include_turrets = any(term in query for term in ("炮台", "炮塔"))
-    terms = official_terms.lookup(query, include_turrets=include_turrets)
-    extra_ids = [row["id"] for row in terms
-                 if row.get("id") and (row["id"] in query or row.get("zh_CN") in query)]
-    expanded, aliases = cjken.expand(" ".join([query, *extra_ids]))
-    return {"official_terms": terms, "official_identifier_expansions": extra_ids,
-            "cjken_expanded_query": expanded, "cjken_alias_matches": aliases}
+    prepared = prepare_search_query(query, include_official_terms=True)
+    return {"official_terms": prepared.official_terms,
+            "official_identifier_expansions": prepared.official_identifier_expansions,
+            "cjken_expanded_query": prepared.expanded_query,
+            "cjken_alias_matches": prepared.cjken_alias_matches}
 
 
 def _fixed_candidate_pool(database: Path, query: str) -> tuple[list[dict], dict]:
@@ -60,18 +56,12 @@ def _fixed_candidate_pool(database: Path, query: str) -> tuple[list[dict], dict]
     with closing(sqlite3.connect(uri, uri=True)) as conn:
         index_metadata = dict(conn.execute("SELECT key,value FROM index_meta"))
         columns = {row[1] for row in conn.execute("PRAGMA table_info(chunks)")}
-        required = {"id", "path", "start", "end", "kind", "heading", "text",
-                    "meta_json", "content_hash"}
+        required = {"meta_json", "content_hash"}
         if not required <= columns:
-            raise ValueError("the pinned index lacks required Search metadata columns")
-        where, args = kb._scope_clause(None, "knowledge")
-        rows = conn.execute(
-            "SELECT id,path,start,end,kind,heading,text,vec,meta_json,content_hash "
-            "FROM chunks" + where, args).fetchall()
-        allowed_ids = {int(row[0]) for row in rows
-                       if row[1].startswith(("knowledge/", "00-data/"))}
-        sparse = kb._sparse(conn, effective_query, CANDIDATE_LIMIT,
-                            allowed_ids=allowed_ids, with_scores=True)
+            raise ValueError("the pinned index lacks required Search evidence metadata columns")
+        rows = kb._candidate_rows(conn, scope="knowledge")
+        sparse = kb._sparse_candidate_pool(
+            conn, effective_query, kb.CANDIDATES, rows, with_scores=True)
 
     by_id = {int(row[0]): row for row in rows}
     source_snapshot = "|".join(index_metadata.get(key, "") for key in (
@@ -204,7 +194,7 @@ def evaluate(database: Path, query_file: Path, *, expected_source_revision: str,
             "corpus_sha256": expected_corpus_sha256,
             "index_sha256": expected_index_sha256,
             "query_set_sha256": expected_query_sha256,
-            "candidate_limit": CANDIDATE_LIMIT, "paired_ablation_k": PAIRED_ABLATION_K,
+            "candidate_limit": kb.CANDIDATES, "paired_ablation_k": PAIRED_ABLATION_K,
             "formal_c2_k": 3, "chunk_count": chunk_count, "fts_row_count": fts_count,
         },
         "remote_mcp_calls": 0,

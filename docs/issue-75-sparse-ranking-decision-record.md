@@ -4,7 +4,11 @@
 
 This draft adds an opt-in ranking experiment inside the existing Knowledge Runtime. The normal Search path keeps its current ranking unless a caller explicitly selects an experiment policy in Python. The MCP tool surface does not enable an experiment policy.
 
+MCP Search and the offline diagnostic share `prepare_search_query`, `_candidate_rows`, and `_sparse_candidate_pool`. The diagnostic opens the pinned database read-only, but delegates candidate-row filtering and ordered Sparse retrieval to those production helpers. Its candidate limit comes from `kb.CANDIDATES`. Tests compare all 24 fixture expansions and compare diagnostic candidate IDs with the production MCP path on a temporary SQLite fixture.
+
 The numeric parser retains signed and decimal values, ranges, percentages, recognized units, and ignored identifier or version-like tokens. It applies only two reviewed conversions: milliseconds to seconds and percentages to a unit interval. Pixels and tiles remain separate dimensions. A bare matching value receives a bounded signal only when query and candidate share nonnumeric context. A contradictory value or unit can reduce the candidate's score.
+
+Known English and Chinese unit aliases use canonical identities; unknown suffix tokens retain their exact spelling and only match the same unknown token. Numeric matches use bounded, sentence-local context around each fact so a value in a separate sentence cannot inherit the chunk's unrelated keywords.
 
 Evidence bundles use only retrieved candidates with the same document ID, path, source snapshot, source digest, content kind, domain, and version metadata. Source ranges must overlap or touch. A bundle can occupy only the number of normal result slots used by its member chunks. The returned items retain each original chunk ID, range, and digest. Adjacent near duplicates receive a soft ranking penalty.
 
@@ -62,5 +66,6 @@ Before selecting a policy, rerun the frozen 15-row Calibration C2 through the ex
 ## Local checks
 
 - `python tests/kbruntime/test_sparse_ranking_experiment.py`
+- `python tests/kbruntime/test_mcp_knowledge_access.py`
 - `python -m py_compile tools/kb.py tools/sparse_ranking_experiment.py tests/kbruntime/test_sparse_ranking_experiment.py tests/kbruntime/diagnose_sparse_ranking.py`
 - `git diff --check`

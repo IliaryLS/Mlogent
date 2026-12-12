@@ -13,8 +13,11 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests" / "kbruntime"))
 
 from sparse_ranking_experiment import parse_numeric_facts, rank_candidates
+from search_query import prepare_search_query
 import kb
+import kb_mode
 import diagnose_sparse_ranking
+from mlogent.mcp import queries as mcp_queries
 
 
 def candidate(candidate_id: int, *, start: int, end: int, text: str,
@@ -56,6 +59,58 @@ class NumericParsingTests(unittest.TestCase):
             (1.25, None), (1.5, "s"),
         ])
 
+    def test_unknown_units_are_preserved_and_chinese_aliases_are_normalized(self):
+        facts, _ignored = parse_numeric_facts(
+            "24 V; 24 Hz; 24 px; 24 tile; 24 像素; 24 格子; 50%; 50 比例")
+
+        self.assertEqual([(fact.start, fact.unit, fact.raw_unit, fact.unit_known)
+                          for fact in facts], [
+            (24.0, "V", "V", False), (24.0, "Hz", "Hz", False),
+            (24.0, "px", "px", True), (24.0, "tile", "tile", True),
+            (24.0, "px", "像素", True), (24.0, "tile", "格子", True),
+            (0.5, "ratio", "%", True), (50.0, "proportion", "比例", True),
+        ])
+
+    def test_unknown_units_only_match_the_same_exact_unit_token(self):
+        volts = candidate(1, start=1, end=2, text="电路电压为 24 V", base_score=0.01)
+        hertz = candidate(2, start=3, end=4, text="电路电压为 24 Hz", base_score=0.01,
+                          document_id="DOC.B", path="knowledge/b.md")
+        unitless = candidate(3, start=5, end=6, text="电路电压为 24", base_score=0.01,
+                             document_id="DOC.C", path="knowledge/c.md")
+
+        _selected, trace = rank_candidates("电路电压为 24 V", [volts, hertz, unitless],
+                                           k=3, policy="numeric")
+
+        deltas = {item["candidate_id"]: item["numeric_score_delta"]
+                  for item in trace["candidates"]}
+        self.assertGreater(deltas[1], 0)
+        self.assertLess(deltas[2], 0)
+        self.assertEqual(deltas[3], 0)
+
+        _selected, bare_trace = rank_candidates("电路电压为 24", [volts],
+                                                k=1, policy="numeric")
+        self.assertEqual(bare_trace["candidates"][0]["numeric_score_delta"], 0)
+
+
+class SearchParityTests(unittest.TestCase):
+    def test_diagnostic_uses_the_shared_preparation_for_all_frozen_queries(self):
+        query_file = ROOT / "tests" / "kbruntime" / "issue55_multilingual_queries_v1.jsonl"
+        rows = diagnose_sparse_ranking._load_queries(
+            query_file, "b09ad387c0fc892055e8942f8c2b9bc520dee006474fe54264ea9b5463e4c984")
+
+        for row in rows:
+            prepared = prepare_search_query(row["query"], include_official_terms=True)
+            diagnostic = diagnose_sparse_ranking._expand_query(row["query"])
+            with self.subTest(sample_id=row["sample_id"]):
+                self.assertEqual(diagnostic["official_terms"], prepared.official_terms)
+                self.assertEqual(diagnostic["official_identifier_expansions"],
+                                 prepared.official_identifier_expansions)
+                self.assertEqual(diagnostic["cjken_expanded_query"], prepared.expanded_query)
+                self.assertEqual(diagnostic["cjken_alias_matches"], prepared.cjken_alias_matches)
+                self.assertEqual(diagnose_sparse_ranking.kb._fts_query(prepared.expanded_query),
+                                 diagnose_sparse_ranking.kb._fts_query(
+                                     diagnostic["cjken_expanded_query"]))
+
 
 class SparseRankingTests(unittest.TestCase):
     def test_bare_matching_number_needs_context_and_has_a_bounded_boost(self):
@@ -93,6 +148,42 @@ class SparseRankingTests(unittest.TestCase):
         decisions = {item["decision"] for item in trace["candidates"][0]["numeric_feature_decisions"]}
         self.assertIn("value_matches_but_units_conflict", decisions)
         self.assertLess(trace["candidates"][0]["numeric_score_delta"], 0)
+
+    def test_chinese_dimension_aliases_match_only_their_own_known_unit(self):
+        px = candidate(1, start=1, end=2, text="宽度为 24 px", base_score=0.01)
+        tile = candidate(2, start=3, end=4, text="宽度为 24 tile", base_score=0.01,
+                         document_id="DOC.B", path="knowledge/b.md")
+        _selected, px_trace = rank_candidates("宽度为 24 像素", [px, tile], k=2,
+                                              policy="numeric")
+        px_deltas = {item["candidate_id"]: item["numeric_score_delta"]
+                     for item in px_trace["candidates"]}
+        self.assertGreater(px_deltas[1], 0)
+        self.assertLess(px_deltas[2], 0)
+
+        tiles = candidate(3, start=5, end=6, text="格子容量为 3 tiles", base_score=0.01,
+                          document_id="DOC.C", path="knowledge/c.md")
+        _selected, tile_trace = rank_candidates("格子容量为 3 格子", [tiles], k=1,
+                                                policy="numeric")
+        self.assertGreater(tile_trace["candidates"][0]["numeric_score_delta"], 0)
+
+    def test_numeric_match_stays_inside_the_fact_sentence(self):
+        split_facts = candidate(
+            1, start=1, end=3,
+            text="载荷容量为 48 kg。贴图宽度为 24 px。", base_score=0.01)
+        together = candidate(
+            2, start=4, end=5, text="载荷容量为 24 px。", base_score=0.009,
+            document_id="DOC.B", path="knowledge/b.md")
+
+        _selected, trace = rank_candidates("载荷容量为 24 px", [split_facts, together],
+                                           k=2, policy="numeric")
+
+        by_id = {item["candidate_id"]: item for item in trace["candidates"]}
+        self.assertEqual(by_id[1]["numeric_feature_decisions"], [])
+        self.assertEqual(by_id[1]["numeric_score_delta"], 0)
+        self.assertGreater(by_id[2]["numeric_score_delta"], 0)
+        self.assertEqual(
+            by_id[2]["numeric_feature_decisions"][0]["decision"],
+            "value_range_and_unit_match")
 
     def test_adjacent_chunks_bundle_into_individual_top_k_slots(self):
         left = candidate(1, start=41, end=47, text="unit hitSize 24 px on payload blocks",
@@ -193,13 +284,39 @@ class SparseRankingTests(unittest.TestCase):
             self.assertTrue(query_details["fts_query"])
             self.assertTrue(all(candidate["bm25_score"] <= 0 for candidate in pool))
 
+            captured = []
+            retrieve_pool = kb._sparse_candidate_pool
+            hits = []
+
+            def capture_pool(conn, query, candidate_limit, rows, *, with_scores=False):
+                result = retrieve_pool(conn, query, candidate_limit, rows,
+                                       with_scores=with_scores)
+                captured.append({"query": query, "candidate_limit": candidate_limit,
+                                 "candidate_ids": [int(item[0]) for item in result]})
+                return result
+
             with patch.object(kb, "DB_PATH", database), \
                     patch.object(kb, "ASCII_BOOST", False), \
-                    patch.object(kb, "DEDUPE_FILE", True):
+                    patch.object(kb, "ONLY_KNOWLEDGE", True), \
+                    patch.object(kb, "DEDUPE_FILE", True), \
+                    patch.object(kb, "_sparse_candidate_pool", side_effect=capture_pool), \
+                    patch.object(kb_mode, "configured_mode", return_value="sparse"):
+                response = mcp_queries._knowledge_legacy(
+                    {"query": "payload conveyor unit 24", "k": 2, "kind": "knowledge"})
                 hits = kb._search_unlocked(
                     "payload conveyor unit 24", k=2, scope="knowledge", mode="sparse",
                     sparse_experiment="bundle")
 
+            self.assertNotEqual(response.get("mode"), "structured")
+            mcp_candidate_pool = captured[0]
+            self.assertEqual(mcp_candidate_pool["query"], query_details["effective_query"])
+            self.assertEqual(mcp_candidate_pool["candidate_limit"], kb.CANDIDATES)
+            self.assertEqual(mcp_candidate_pool["candidate_ids"],
+                             [int(item["candidate_id"]) for item in pool])
+            self.assertEqual(query_details["fts_query"], kb._fts_query(mcp_candidate_pool["query"]))
+
+        self.assertEqual(response["mode"], "sparse")
+        self.assertEqual(response["mode_source"], "explicit")
         self.assertEqual([(hit["start"], hit["end"]) for hit in hits], [(41, 47), (48, 56)])
         self.assertTrue(all(hit["content_hash"] for hit in hits))
         self.assertLessEqual(len(hits), 2)

@@ -14,7 +14,8 @@ _NUMBER = re.compile(
     r"(?<![\w./:@-])"
     r"(?P<first>[+-]?\d+(?:\.\d+)?)"
     r"(?:\s*(?:-|–|—|to|至)\s*(?P<last>[+-]?\d+(?:\.\d+)?))?"
-    r"\s*(?P<unit>%|pixels?|px|tiles?|格子|格|seconds?|secs?|s|milliseconds?|msecs?|ms)?",
+    r"\s*(?P<unit>%|(?:pixels?|px|tiles?|格子|格|像素|比例|seconds?|secs?|s|"
+    r"milliseconds?|msecs?|ms)(?![A-Za-z0-9_])|[A-Za-zµμ°][A-Za-z0-9_µμ°./^+-]*)?",
     re.IGNORECASE,
 )
 _DATE = re.compile(r"\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b")
@@ -36,14 +37,22 @@ _LINE_CONTEXT = re.compile(
     r"\s*(?:no\.?\s*)?#?\s*[:=]?\s*$|第\s*$)", re.IGNORECASE,
 )
 _VERSION_CONTEXT = re.compile(r"\b(?:version|release|build)\s*[:=#]?\s*$", re.IGNORECASE)
+_SENTENCE_BOUNDARIES = ".!?。！？;；\n"
+_NON_UNIT_SUFFIXES = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "can", "could", "should", "would", "may", "might", "will", "and", "or",
+    "but", "if", "then", "than", "of", "in", "on", "at", "by", "from", "to",
+    "as", "for", "with", "has", "have", "had", "which", "that", "whose",
+}
 
 _UNIT_ALIASES = {
-    "px": "px", "pixel": "px", "pixels": "px",
+    "px": "px", "pixel": "px", "pixels": "px", "像素": "px",
     "tile": "tile", "tiles": "tile", "格": "tile", "格子": "tile",
     "s": "s", "sec": "s", "secs": "s", "second": "s", "seconds": "s",
     "ms": "ms", "msec": "ms", "millisecond": "ms", "milliseconds": "ms",
-    "%": "ratio",
+    "%": "ratio", "比例": "proportion",
 }
+_MILLISECOND_UNITS = {"ms", "msec", "msecs", "millisecond", "milliseconds"}
 
 
 @dataclass(frozen=True)
@@ -53,6 +62,8 @@ class NumericFact:
     end: float
     unit: str | None
     span: tuple[int, int]
+    raw_unit: str | None
+    unit_known: bool
 
     @property
     def is_range(self) -> bool:
@@ -79,20 +90,29 @@ def parse_numeric_facts(text: str) -> tuple[list[NumericFact], list[dict[str, st
             ignored.append({"raw": raw, "reason": reason})
             continue
 
-        unit_text = (match.group("unit") or "").casefold()
-        unit = _UNIT_ALIASES.get(unit_text) if unit_text else None
+        raw_unit = match.group("unit")
+        unit_text = (raw_unit or "").casefold()
+        if unit_text in _NON_UNIT_SUFFIXES:
+            raw_unit = None
+            unit_text = ""
+        unit_known = bool(unit_text and unit_text in _UNIT_ALIASES)
+        unit = _UNIT_ALIASES[unit_text] if unit_known else raw_unit
         first = float(match.group("first"))
         last_text = match.group("last")
         last = float(last_text) if last_text is not None else first
-        if unit == "ratio":
+        value_end = match.end("last") if last_text is not None else match.end("first")
+        fact_end = match.end("unit") if raw_unit else value_end
+        raw = text[match.start("first"):fact_end].strip()
+        if unit_text == "%":
             first /= 100.0
             last /= 100.0
-        elif unit == "ms":
+        elif unit_text in _MILLISECOND_UNITS:
             first /= 1000.0
             last /= 1000.0
             unit = "s"
 
-        facts.append(NumericFact(raw, first, last, unit, match.span()))
+        facts.append(NumericFact(raw, first, last, unit,
+                                 (match.start("first"), fact_end), raw_unit, unit_known))
 
     for match in _IDENTIFIER.finditer(text):
         token = match.group(0)
@@ -146,24 +166,42 @@ def _near_duplicate(left: dict, right: dict) -> bool:
     return bool(union) and len(left_terms & right_terms) / len(union) >= 0.9
 
 
+def _numeric_context(text: str, span: tuple[int, int], radius: int = 96) -> str:
+    """Return a bounded sentence-local context around one numeric fact."""
+    start, end = span
+    left_bound = max((text.rfind(mark, 0, start) for mark in _SENTENCE_BOUNDARIES), default=-1) + 1
+    right_candidates = [position for mark in _SENTENCE_BOUNDARIES
+                        if (position := text.find(mark, end)) >= 0]
+    right_bound = min(right_candidates) if right_candidates else len(text)
+    return text[max(left_bound, start - radius):min(right_bound, end + radius)].strip()
+
+
 def _numeric_signal(query_facts: list[NumericFact], candidate_facts: list[NumericFact],
-                    overlap: set[str], query_terms: set[str]) -> tuple[float, list[dict[str, Any]]]:
-    if not query_facts or not candidate_facts or not overlap or not query_terms:
+                    query_text: str, candidate_text: str) -> tuple[float, list[dict[str, Any]]]:
+    if not query_facts or not candidate_facts:
         return 0.0, []
 
     explanations: list[dict[str, Any]] = []
     best: float | None = None
     for wanted in query_facts:
+        query_context = _numeric_context(query_text, wanted.span)
+        query_context_terms, _ = _query_features(query_context)
         for found in candidate_facts:
+            candidate_context = _numeric_context(candidate_text, found.span)
+            overlap = query_context_terms & _terms(candidate_context)
+            if not overlap:
+                continue
             same_range = (wanted.start, wanted.end) == (found.start, found.end)
             same_value = wanted.start == found.start
-            unit_match = bool(wanted.unit and found.unit and wanted.unit == found.unit)
-            unit_conflict = bool(wanted.unit and found.unit and wanted.unit != found.unit)
+            unit_match = bool(wanted.unit and found.unit
+                              and wanted.unit_known == found.unit_known
+                              and wanted.unit == found.unit)
+            unit_conflict = bool(wanted.unit and found.unit and not unit_match)
             if same_range and unit_match:
                 signal, reason = 1.0, "value_range_and_unit_match"
             elif same_value and unit_match:
                 signal, reason = 0.8, "value_and_unit_match"
-            elif same_value and not wanted.unit and found.unit:
+            elif same_value and not wanted.unit and found.unit and found.unit_known:
                 signal, reason = 0.25, "value_only_query_with_candidate_unit"
             elif same_value and not wanted.unit and not found.unit:
                 signal, reason = 0.1, "value_only_match"
@@ -178,7 +216,9 @@ def _numeric_signal(query_facts: list[NumericFact], candidate_facts: list[Numeri
                 best = signal
             explanations.append({"query": wanted.raw, "candidate": found.raw,
                                  "decision": reason, "signal": signal,
-                                 "context_overlap": sorted(overlap)})
+                                 "context_overlap": sorted(overlap),
+                                 "query_context": query_context,
+                                 "candidate_context": candidate_context})
     return (best if best is not None else 0.0), explanations
 
 
@@ -205,8 +245,7 @@ def rank_candidates(query: str, candidates: list[dict], *, k: int,
     for item in candidates:
         text = str(item.get("text") or "")
         candidate_facts, ignored = parse_numeric_facts(text)
-        overlap = _terms(text) & query_terms
-        signal, evidence = _numeric_signal(query_facts, candidate_facts, overlap, query_terms)
+        signal, evidence = _numeric_signal(query_facts, candidate_facts, query, text)
         # RRF-derived scores remain ranking inputs. The bounded feature can move
         # a candidate only in proportion to its existing lexical contribution.
         numeric_delta = max(-0.25, min(0.25, signal * 0.25)) * float(item["base_score"])
@@ -221,7 +260,6 @@ def rank_candidates(query: str, candidates: list[dict], *, k: int,
             "bm25_score": item.get("bm25_score"),
             "numeric_facts": [fact.__dict__ for fact in candidate_facts],
             "ignored_numeric_tokens": ignored,
-            "query_term_overlap": sorted(overlap),
             "numeric_feature_decisions": evidence,
             "numeric_score_delta": numeric_delta,
             "adjacent_candidate_ids": [],
