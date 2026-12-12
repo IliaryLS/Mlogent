@@ -67,10 +67,7 @@ class NumericFact:
     span: tuple[int, int]
     raw_unit: str | None
     unit_known: bool
-
-    @property
-    def is_range(self) -> bool:
-        return self.start != self.end
+    is_range: bool
 
 
 def parse_numeric_facts(text: str) -> tuple[list[NumericFact], list[dict[str, str]]]:
@@ -114,8 +111,10 @@ def parse_numeric_facts(text: str) -> tuple[list[NumericFact], list[dict[str, st
             last /= 1000.0
             unit = "s"
 
-        facts.append(NumericFact(raw, first, last, unit,
-                                 (match.start("first"), fact_end), raw_unit, unit_known))
+        facts.append(NumericFact(
+            raw=raw, start=first, end=last, unit=unit,
+            span=(match.start("first"), fact_end), raw_unit=raw_unit,
+            unit_known=unit_known, is_range=last_text is not None))
 
     for match in _IDENTIFIER.finditer(text):
         token = match.group(0)

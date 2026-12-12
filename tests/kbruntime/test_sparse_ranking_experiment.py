@@ -43,6 +43,13 @@ class NumericParsingTests(unittest.TestCase):
         ])
         self.assertTrue(facts[3].is_range)
 
+    def test_degenerate_range_keeps_its_syntactic_shape(self):
+        facts, _ignored = parse_numeric_facts("3-3 tiles; 3 tiles")
+
+        self.assertEqual([(fact.start, fact.end, fact.is_range) for fact in facts], [
+            (3.0, 3.0, True), (3.0, 3.0, False),
+        ])
+
     def test_identifier_version_date_and_line_numbers_are_ignored(self):
         facts, ignored = parse_numeric_facts(
             "v160.7; release 1.2.3; BENCH.0004; E01:44; lines 44-53; date 2026-12-12")
@@ -243,6 +250,31 @@ class SparseRankingTests(unittest.TestCase):
                 by_id[candidate_id]["numeric_feature_decisions"][0]["decision"],
                 "range_value_conflict")
             self.assertLess(by_id[candidate_id]["numeric_score_delta"], 0)
+
+    def test_degenerate_ranges_match_only_other_ranges(self):
+        degenerate_range = candidate(
+            1, start=1, end=2, text="payload capacity is 3-3 tiles", base_score=0.01)
+        scalar = candidate(
+            2, start=3, end=4, text="payload capacity is 3 tiles", base_score=0.01,
+            document_id="DOC.B", path="knowledge/b.md")
+
+        _selected, range_query_trace = rank_candidates(
+            "payload capacity is 3-3 tiles", [degenerate_range, scalar],
+            k=2, policy="numeric")
+        by_id = {item["candidate_id"]: item for item in range_query_trace["candidates"]}
+        self.assertEqual(by_id[1]["numeric_feature_decisions"][0]["decision"],
+                         "value_range_and_unit_match")
+        self.assertGreater(by_id[1]["numeric_score_delta"], 0)
+        self.assertEqual(by_id[2]["numeric_feature_decisions"][0]["decision"],
+                         "range_value_conflict")
+        self.assertLess(by_id[2]["numeric_score_delta"], 0)
+
+        _selected, scalar_query_trace = rank_candidates(
+            "payload capacity is 3 tiles", [degenerate_range], k=1, policy="numeric")
+        self.assertEqual(
+            scalar_query_trace["candidates"][0]["numeric_feature_decisions"][0]["decision"],
+            "range_value_conflict")
+        self.assertLess(scalar_query_trace["candidates"][0]["numeric_score_delta"], 0)
 
     def test_adjacent_chunks_bundle_into_individual_top_k_slots(self):
         left = candidate(1, start=41, end=47, text="unit hitSize 24 px on payload blocks",
