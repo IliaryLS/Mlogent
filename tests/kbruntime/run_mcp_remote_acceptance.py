@@ -39,15 +39,25 @@ SLICE_MANIFEST = ROOT / "tests/kbruntime/final_answer_quality_slice_v1_manifest.
 B2_MANIFEST = ROOT / "tests/kbruntime/knowledge_quality_b2_manifest.json"
 FROZEN_SLICE_SHA256 = "4c3557cef88d1c97999fa4f3a77db674d019e4827bf682a0786ad4ecb90e3d1e"
 FROZEN_B2_CORPUS_SHA256 = "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99"
+FROZEN_B2_SOURCE_REVISION = "50fafb40beecf8caff48fe90d84fb8b8b57dd058"
 FROZEN_SAMPLE_COUNT = 15
 FROZEN_SAMPLE_IDS_SHA256 = "ffeac694fae1a89b2499e9aa31e86dda53d3d249018d4b0d4c68c1439fa07c72"
 EXPECTED_MODE = "sparse"
-CANDIDATE_EVIDENCE_SCHEMA = "issue55-c2-candidate-evidence-manifest/v1"
-CANDIDATE_EVIDENCE_PATH = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence.json"
+CANDIDATE_EVIDENCE_SCHEMA = "issue55-c2-candidate-evidence-manifest/v2"
+CANDIDATE_EVIDENCE_PATH = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json"
 
 
 class RemoteMCPError(RuntimeError):
     """Sanitized remote MCP failure."""
+
+    def __init__(self, message: str, *, response_bytes: int = 0,
+                 latency_ms: float = 0.0, response_received: bool = False,
+                 budget_rejected: bool = False):
+        super().__init__(message)
+        self.response_bytes = max(0, int(response_bytes))
+        self.latency_ms = max(0.0, float(latency_ms))
+        self.response_received = bool(response_received)
+        self.budget_rejected = bool(budget_rejected)
 
 
 def normalize_mcp_url(value: str, *, allow_loopback_http: bool = False) -> str:
@@ -109,9 +119,11 @@ def _read_sse_response(response, request_id) -> tuple[dict, int]:
         try:
             message = json.loads(data)
         except ValueError:
-            raise RemoteMCPError("SSE event contained invalid JSON") from None
+            raise RemoteMCPError("SSE event contained invalid JSON", response_bytes=size,
+                                 response_received=True) from None
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-            raise RemoteMCPError("SSE event was not a JSON-RPC message")
+            raise RemoteMCPError("SSE event was not a JSON-RPC message", response_bytes=size,
+                                 response_received=True)
         if (request_id is not None and message.get("id") == request_id
                 and ("result" in message or "error" in message)):
             return message
@@ -125,7 +137,8 @@ def _read_sse_response(response, request_id) -> tuple[dict, int]:
         try:
             line = raw_line.decode("utf-8")
         except UnicodeDecodeError:
-            raise RemoteMCPError("SSE response was not UTF-8") from None
+            raise RemoteMCPError("SSE response was not UTF-8", response_bytes=size,
+                                 response_received=True) from None
         line = line.rstrip("\r\n")
         if line == "":
             message = consume_event()
@@ -145,7 +158,8 @@ def _read_sse_response(response, request_id) -> tuple[dict, int]:
         return message, size
     if request_id is None:
         return {}, size
-    raise RemoteMCPError("SSE response omitted the matching JSON-RPC response")
+    raise RemoteMCPError("SSE response omitted the matching JSON-RPC response",
+                         response_bytes=size, response_received=True)
 
 
 def _valid_source_revision(value) -> bool:
@@ -210,8 +224,8 @@ def _read_payload_issue(search_evidence: dict, read: dict) -> str | None:
         return None
 
     text = read.get("text")
-    if not isinstance(text, str) or not text.strip():
-        return "Read text was missing or empty"
+    if not isinstance(text, str):
+        return "Read text was missing"
     expected = _source_line_bounds(search_evidence.get("line_range"))
     actual = _source_line_bounds(read.get("line_range"))
     if expected is None or actual is None:
@@ -293,7 +307,8 @@ class ToolCallBudget:
             self.rejections.append({"sample_id": sample_id,
                                     "action": arguments.get("action", "search"),
                                     "reason": "configured mlog_kb request budget exhausted"})
-            raise RemoteMCPError("configured mlog_kb request budget exhausted")
+            raise RemoteMCPError("configured mlog_kb request budget exhausted",
+                                 budget_rejected=True)
         attempt = {"attempt": len(self.attempts) + 1,
                    "sample_id": sample_id,
                    "action": arguments.get("action", "search"),
@@ -301,11 +316,17 @@ class ToolCallBudget:
         self.attempts.append(attempt)
         try:
             result = client.call_kb(arguments)
-        except Exception:
+        except Exception as exc:
             attempt["outcome"] = "transport_or_protocol_failure"
+            attempt["response_bytes"] = getattr(exc, "response_bytes", 0)
+            attempt["latency_ms"] = round(getattr(exc, "latency_ms", 0.0), 2)
+            attempt["response_received"] = bool(getattr(exc, "response_received", False))
             self.transport_failed_count += 1
             raise
         payload = result[0] if isinstance(result, tuple) and result else None
+        attempt["response_bytes"] = result[1] if isinstance(result, tuple) and len(result) > 1 else 0
+        attempt["latency_ms"] = round(result[2], 2) if isinstance(result, tuple) and len(result) > 2 else 0.0
+        attempt["response_received"] = True
         status = payload.get("status") if isinstance(payload, dict) else None
         if status in {"error", "failed", "invalid", "unavailable"}:
             attempt["outcome"] = "tool_status_failure"
@@ -325,6 +346,11 @@ class ToolCallBudget:
             "transport_or_protocol_failure_count": self.transport_failed_count,
             "tool_status_failure_count": self.tool_status_failed_count,
             "budget_rejected_count": self.budget_rejected_count,
+            "failed_response_bytes": sum(item.get("response_bytes", 0) for item in self.attempts
+                                          if item["outcome"] == "transport_or_protocol_failure"),
+            "failed_response_latency_ms": round(sum(item.get("latency_ms", 0.0)
+                                                    for item in self.attempts
+                                                    if item["outcome"] == "transport_or_protocol_failure"), 2),
             "attempts": self.attempts,
             "rejections": self.rejections,
         }
@@ -407,6 +433,15 @@ def _search_overlaps_expected_reference(evidence: dict, reference: dict) -> bool
     return False
 
 
+def _matching_candidate_source_digest(evidence: dict, references: list[dict]) -> str | None:
+    for reference in references:
+        if _search_overlaps_expected_reference(evidence, reference):
+            digest = reference.get("source_file_sha256")
+            if isinstance(digest, str):
+                return digest
+    return None
+
+
 def _read_matches_expected_reference(read: dict, reference: dict) -> bool:
     """Verify that the payload actually returned by Read contains the reviewed evidence."""
     read_evidence = {
@@ -434,6 +469,12 @@ def _read_matches_expected_reference(read: dict, reference: dict) -> bool:
     return _has_nonempty_content({key: value for key, value in record.items() if key != field})
 
 
+def _read_result_matches_search_identity(read: dict, evidence: dict) -> bool:
+    """Bind a completed Read result to the exact Search Evidence Reference identity."""
+    return all(read.get(key) == evidence.get(key)
+               for key in ("evidence_ref", "path", "selector", "content_sha256"))
+
+
 def _read_union_matches_expected_reference(reads: list[dict], reference: dict) -> bool:
     """Check frozen evidence coverage from a union of individually read chunks."""
     expected_path = reference.get("path")
@@ -450,7 +491,7 @@ def _read_union_matches_expected_reference(reads: list[dict], reference: dict) -
         if read.get("path") != expected_path:
             continue
         bounds = _source_line_bounds(read.get("line_range"))
-        if bounds is not None and _has_nonempty_content(read.get("text")):
+        if bounds is not None and isinstance(read.get("text"), str):
             actual_ranges.append(bounds)
     role = str(reference.get("evidence_role") or reference.get("role") or "")
     partial_context = any(label in role for label in ("partial", "related", "context"))
@@ -479,8 +520,25 @@ def _read_union_matches_expected_reference(reads: list[dict], reference: dict) -
 _READ_PAGE_LINE_LIMIT = 120
 
 
+def _source_text_matches_adjudicated_file(path: str, line_range: tuple[int, int],
+                                           text: str, expected_file_sha256: str) -> bool:
+    """Compare candidate Read text with exact local source lines and file digest."""
+    try:
+        source = (ROOT / Path(path)).read_bytes()
+        if _sha256(source) != expected_file_sha256:
+            return False
+        lines = source.decode("utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return False
+    start, end = line_range
+    if start < 1 or end < start or end > len(lines):
+        return False
+    return "\n".join(lines[start - 1:end]) == text
+
+
 def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget | None = None,
-                         sample_id: str = "unknown") -> dict:
+                         sample_id: str = "unknown",
+                         expected_source_file_sha256: str | None = None) -> dict:
     """Read and validate every page for one Search-issued Evidence Reference."""
     ref = evidence.get("evidence_ref")
     expected_path = evidence.get("path")
@@ -490,37 +548,95 @@ def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget 
             or not _valid_sha256(expected_digest)):
         return {"status": "invalid_search_evidence", "result": None, "pages": [],
                 "page_count": 0, "response_bytes": 0, "latency_ms": 0.0,
-                "fully_read": False, "issue": "Search evidence lacks a valid identity"}
+                "attempted_page_request_count": 0, "response_page_count": 0,
+                "validated_page_count": 0, "fully_read": False,
+                "issue": "Search evidence lacks a valid identity"}
+    if (expected_source_file_sha256 is not None
+            and (not _valid_sha256(expected_source_file_sha256)
+                 or expected_digest != expected_source_file_sha256)):
+        return {"status": "identity_mismatch", "result": None, "pages": [],
+                "page_count": 0, "response_bytes": 0, "latency_ms": 0.0,
+                "attempted_page_request_count": 0, "response_page_count": 0,
+                "validated_page_count": 0, "fully_read": False,
+                "issue": "Search file digest differs from adjudicated source file"}
 
     base_args = {"action": "read", "evidence_ref": ref}
     call = (lambda arguments: call_budget.call(client, arguments, sample_id)
             if call_budget is not None else client.call_kb(arguments))
+    attempted_page_request_count = 0
+    response_page_count = 0
+    validated_page_count = 0
+    response_bytes = 0
+    latency_ms = 0.0
+
+    def request_page(arguments):
+        nonlocal attempted_page_request_count, response_page_count
+        nonlocal response_bytes, latency_ms
+        attempted_page_request_count += 1
+        try:
+            read, size, elapsed = call(arguments)
+        except RemoteMCPError as exc:
+            response_bytes += exc.response_bytes
+            latency_ms += exc.latency_ms
+            if exc.response_received:
+                response_page_count += 1
+            return None, exc
+        except Exception as exc:
+            return None, RemoteMCPError(
+                "Read page call failed ({})".format(type(exc).__name__))
+        response_bytes += size
+        latency_ms += elapsed
+        response_page_count += 1
+        return (read, size, elapsed), None
+
     if selector is not None:
-        read, response_bytes, latency_ms = call(base_args)
+        response, call_error = request_page(base_args)
+        if call_error:
+            status = "budget_rejected" if call_error.budget_rejected else "transport_error"
+            page = {"complete": False, "validated": False,
+                    "response_received": call_error.response_received}
+            return {"status": status, "result": None, "pages": [page], "page_count": response_page_count,
+                    "response_bytes": response_bytes, "latency_ms": latency_ms,
+                    "attempted_page_request_count": attempted_page_request_count,
+                    "response_page_count": response_page_count,
+                    "validated_page_count": validated_page_count, "fully_read": False,
+                    "issue": str(call_error), "failure_check": "evidence_read"}
+        read, _size, _elapsed = response
         page = {
             "line_range": read.get("line_range"),
             "evidence_ref_matches": read.get("evidence_ref") == ref,
             "path_matches": read.get("path") == expected_path,
             "content_sha256_matches": read.get("content_sha256") == expected_digest,
+            "selector_matches": read.get("selector") == selector,
+            "source_file_digest_matches": (expected_source_file_sha256 is None
+                                            or read.get("content_sha256") == expected_source_file_sha256),
             "complete": False,
+            "validated": False,
         }
         issue = None
         failure_check = None
         if read.get("status") != "ok":
             issue = "Read status was " + str(read.get("status") or "missing")
             failure_check = "evidence_read"
-        elif not page["evidence_ref_matches"] or not page["path_matches"] or not page["content_sha256_matches"]:
+        elif (not page["evidence_ref_matches"] or not page["path_matches"]
+              or not page["content_sha256_matches"] or not page["selector_matches"]
+              or not page["source_file_digest_matches"]):
             issue = "Read identity changed for the Evidence Reference"
             failure_check = "evidence_read_identity"
         else:
             issue = _read_payload_issue(evidence, read)
             failure_check = "evidence_payload" if issue else None
         page["complete"] = issue is None
+        page["validated"] = issue is None
+        validated_page_count = int(issue is None)
         status = ("ok" if issue is None else
                   "identity_mismatch" if failure_check == "evidence_read_identity" else
                   "invalid_payload")
-        return {"status": status, "result": read, "pages": [page], "page_count": 1,
+        return {"status": status, "result": read, "pages": [page], "page_count": response_page_count,
                 "response_bytes": response_bytes, "latency_ms": latency_ms,
+                "attempted_page_request_count": attempted_page_request_count,
+                "response_page_count": response_page_count,
+                "validated_page_count": validated_page_count,
                 "fully_read": issue is None, "issue": issue,
                 "failure_check": failure_check}
 
@@ -528,13 +644,13 @@ def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget 
     if expected is None:
         return {"status": "invalid_search_evidence", "result": None, "pages": [],
                 "page_count": 0, "response_bytes": 0, "latency_ms": 0.0,
+                "attempted_page_request_count": 0, "response_page_count": 0,
+                "validated_page_count": 0,
                 "fully_read": False, "issue": "Search evidence has no valid source line range"}
     expected_start, expected_end = expected
     next_start = expected_start
     page_results = []
     page_manifest = []
-    response_bytes = 0
-    latency_ms = 0.0
     issue = None
     failure_check = None
     failure_status = "invalid_payload"
@@ -545,30 +661,44 @@ def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget 
         requested_end = min(expected_end, next_start + _READ_PAGE_LINE_LIMIT - 1)
         if not first:
             arguments.update({"start_line": next_start, "end_line": requested_end})
-        read, size, elapsed = call(arguments)
-        response_bytes += size
-        latency_ms += elapsed
+        response, call_error = request_page(arguments)
         first = False
+        if call_error:
+            issue = str(call_error)
+            failure_check = "evidence_read"
+            failure_status = "budget_rejected" if call_error.budget_rejected else "transport_error"
+            page_manifest.append({"complete": False, "validated": False,
+                                 "response_received": call_error.response_received})
+            break
+        read, _size, _elapsed = response
         if not isinstance(read, dict) or read.get("status") != "ok":
             issue = "Read page status was " + str(read.get("status") if isinstance(read, dict) else "missing")
             failure_check = "evidence_read"
+            page_manifest.append({"complete": False, "validated": False,
+                                 "response_received": True})
             break
         page = {
             "line_range": read.get("line_range"),
             "evidence_ref_matches": read.get("evidence_ref") == ref,
             "path_matches": read.get("path") == expected_path,
             "content_sha256_matches": read.get("content_sha256") == expected_digest,
+            "selector_matches": read.get("selector") == selector,
+            "source_file_digest_matches": (expected_source_file_sha256 is None
+                                            or read.get("content_sha256") == expected_source_file_sha256),
             "complete": False,
+            "validated": False,
         }
         page_manifest.append(page)
-        if not page["evidence_ref_matches"] or not page["path_matches"] or not page["content_sha256_matches"]:
+        if (not page["evidence_ref_matches"] or not page["path_matches"]
+                or not page["content_sha256_matches"] or not page["selector_matches"]
+                or not page["source_file_digest_matches"]):
             issue = "Read page identity changed for the Evidence Reference"
             failure_check = "evidence_read_identity"
             failure_status = "identity_mismatch"
             break
         actual = _source_line_bounds(read.get("line_range"))
         text_value = read.get("text")
-        if actual is None or not isinstance(text_value, str) or not text_value.strip():
+        if actual is None or not isinstance(text_value, str):
             issue = "Read page omitted source lines or text"
             failure_check = "evidence_payload"
             break
@@ -581,6 +711,13 @@ def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget 
             failure_check = "evidence_payload"
             break
         page["line_count"] = page_line_count
+        if (expected_source_file_sha256 is not None
+                and not _source_text_matches_adjudicated_file(
+                    expected_path, actual, text_value, expected_source_file_sha256)):
+            issue = "Read page text differs from the adjudicated source lines"
+            failure_check = "evidence_read_identity"
+            failure_status = "identity_mismatch"
+            break
         page_results.append(read)
         hint = read.get("next_start_line")
         if hint is not None:
@@ -604,8 +741,12 @@ def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget 
                 failure_check = "evidence_pagination"
                 break
             page["complete"] = True
+            page["validated"] = True
+            validated_page_count += 1
             break
         page["complete"] = True
+        page["validated"] = True
+        validated_page_count += 1
     else:
         issue = "Read pagination exceeded its bounded page count"
         failure_check = "evidence_pagination"
@@ -641,8 +782,12 @@ def _read_full_reference(client, evidence: dict, *, call_budget: ToolCallBudget 
             combined["next_start_line"] = next_start
     return {"status": "ok" if fully_read else failure_status,
             "result": combined, "pages": page_manifest,
-            "page_count": len(page_manifest), "response_bytes": response_bytes,
-            "latency_ms": latency_ms, "fully_read": fully_read, "issue": issue,
+            "page_count": response_page_count, "response_bytes": response_bytes,
+            "latency_ms": latency_ms,
+            "attempted_page_request_count": attempted_page_request_count,
+            "response_page_count": response_page_count,
+            "validated_page_count": validated_page_count,
+            "fully_read": fully_read, "issue": issue,
             "failure_check": failure_check}
 
 
@@ -755,24 +900,43 @@ class HTTPMCPClient:
                     raw = response.read()
                     response_size = len(raw)
         except HTTPError as exc:
-            raise RemoteMCPError("HTTP status {}".format(exc.code)) from None
+            try:
+                error_body = exc.read()
+            except Exception:
+                error_body = b""
+            elapsed = (time.monotonic() - started) * 1000
+            raise RemoteMCPError("HTTP status {}".format(exc.code),
+                                 response_bytes=len(error_body), latency_ms=elapsed,
+                                 response_received=True) from None
         except URLError as exc:
             reason = getattr(exc, "reason", None)
+            elapsed = (time.monotonic() - started) * 1000
             raise RemoteMCPError("HTTP transport failed ({})".format(
-                type(reason).__name__ if reason is not None else "connection error")) from None
+                type(reason).__name__ if reason is not None else "connection error"),
+                latency_ms=elapsed) from None
+        except RemoteMCPError as exc:
+            elapsed = (time.monotonic() - started) * 1000
+            raise RemoteMCPError(str(exc), response_bytes=exc.response_bytes,
+                                 latency_ms=elapsed,
+                                 response_received=exc.response_received) from None
         elapsed = (time.monotonic() - started) * 1000
         if raw is None:
             return reply, response_size, elapsed
         if not raw:
             return {}, 0, elapsed
         if content_type != "application/json":
-            raise RemoteMCPError("HTTP response Content-Type was unsupported")
+            raise RemoteMCPError("HTTP response Content-Type was unsupported",
+                                 response_bytes=response_size, latency_ms=elapsed,
+                                 response_received=True)
         try:
             reply = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
-            raise RemoteMCPError("HTTP response was not JSON") from None
+            raise RemoteMCPError("HTTP response was not JSON", response_bytes=response_size,
+                                 latency_ms=elapsed, response_received=True) from None
         if not isinstance(reply, dict):
-            raise RemoteMCPError("HTTP response was not a JSON-RPC object")
+            raise RemoteMCPError("HTTP response was not a JSON-RPC object",
+                                 response_bytes=response_size, latency_ms=elapsed,
+                                 response_received=True)
         return reply, response_size, elapsed
 
     def next_id(self) -> int:
@@ -810,8 +974,14 @@ class HTTPMCPClient:
             "params": {"name": "mlog_kb", "arguments": arguments},
         })
         if reply.get("id") != rid:
-            raise RemoteMCPError("JSON-RPC response id mismatch")
-        return decode_tool_result(reply), size, elapsed
+            raise RemoteMCPError("JSON-RPC response id mismatch", response_bytes=size,
+                                 latency_ms=elapsed, response_received=True)
+        try:
+            result = decode_tool_result(reply)
+        except RemoteMCPError as exc:
+            raise RemoteMCPError(str(exc), response_bytes=size, latency_ms=elapsed,
+                                 response_received=True) from None
+        return result, size, elapsed
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -928,8 +1098,8 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
         raise ValueError("candidate evidence manifest is not valid UTF-8 JSON") from None
     if not isinstance(manifest, dict) or manifest.get("schema") != CANDIDATE_EVIDENCE_SCHEMA:
         raise ValueError("candidate evidence manifest has an unknown schema")
-    if manifest.get("manifest_version") != "canonical-en-v6-c2-evidence-v1.0.0":
-        raise ValueError("candidate evidence manifest version is not the reviewed v6 contract")
+    if manifest.get("manifest_version") != "canonical-en-v6-c2-evidence-v2.0.0":
+        raise ValueError("candidate evidence manifest version is not the reviewed v2 v6 contract")
     if manifest.get("evaluation_role") != "calibration" or manifest.get("validation_used") is not False:
         raise ValueError("candidate evidence contract must remain Calibration-only")
     if manifest.get("adjudication_method") != "single_primary_reviewer_source_first":
@@ -940,6 +1110,7 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
     if (_sha256(slice_bytes) != baseline.get("slice_sha256")
             or baseline.get("slice_sha256") != FROZEN_SLICE_SHA256
             or baseline.get("corpus_sha256") != FROZEN_B2_CORPUS_SHA256
+            or baseline.get("source_revision") != FROZEN_B2_SOURCE_REVISION
             or baseline.get("answerability_labels_unchanged") is not True):
         raise ValueError("candidate evidence contract is not bound to the frozen B2 Calibration slice")
     candidate = manifest.get("candidate") or {}
@@ -974,7 +1145,7 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
         raise ValueError("candidate evidence rows must exactly match the frozen sample order")
     enriched = []
     b2_revision = baseline.get("source_revision")
-    if not _valid_source_revision(b2_revision):
+    if b2_revision != FROZEN_B2_SOURCE_REVISION or not _valid_source_revision(b2_revision):
         raise ValueError("candidate evidence manifest lacks the frozen B2 source revision")
     for sample, row in zip(samples, manifest_rows):
         if (row.get("b2_knowledge_answerability") != sample.get("knowledge_answerability")
@@ -989,6 +1160,7 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
                     or original.get("evidence_role") != source_ref.get("evidence_role")
                     or original.get("game_version") != source_ref.get("game_version")
                     or original.get("interpretation_index") != source_ref.get("interpretation_index")
+                    or original.get("selector") != source_ref.get("selector")
                     or original.get("source_revision") != b2_revision):
                 raise ValueError("candidate evidence manifest changed an original B2 reference")
             try:
@@ -1013,6 +1185,7 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
         status = adjudication.get("status")
         candidate_refs = row.get("candidate_evidence_refs")
         contexts = row.get("candidate_context_refs_not_scored")
+        baseline_dispositions = row.get("baseline_reference_dispositions")
         if (status not in ("mapped", "unavailable", "no_evidence")
                 or not isinstance(adjudication.get("reason"), str)
                 or not adjudication["reason"].strip()
@@ -1020,6 +1193,8 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
             raise ValueError("candidate evidence row is unresolved or lacks a single-reviewer disposition")
         if not isinstance(candidate_refs, list) or not isinstance(contexts, list):
             raise ValueError("candidate evidence and context references must be explicit lists")
+        if not isinstance(baseline_dispositions, list) or len(baseline_dispositions) != len(source_refs):
+            raise ValueError("every frozen B2 reference requires an explicit disposition")
         if (status == "mapped") != bool(candidate_refs):
             raise ValueError("candidate evidence disposition and mapped references disagree")
         for reference in candidate_refs:
@@ -1028,6 +1203,72 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
         for reference in contexts:
             _validate_candidate_reference(reference, context_only=True,
                                           candidate_source_revision=source_revision)
+        answerability = sample.get("knowledge_answerability")
+        roles = {reference.get("evidence_role") for reference in candidate_refs}
+        if answerability == "answerable":
+            if status != "mapped" or not candidate_refs or roles != {"direct_active_kb_support"}:
+                raise ValueError("answerable B2 samples require mapped direct-support evidence")
+        elif answerability == "ambiguous":
+            if (status != "mapped" or not candidate_refs
+                    or "challenge_interpretation" not in roles
+                    or not roles <= {"direct_active_kb_support", "challenge_interpretation"}):
+                raise ValueError("ambiguous B2 samples require mapped challenge_interpretation evidence")
+        elif answerability == "unsupported":
+            if status not in ("unavailable", "no_evidence") or candidate_refs:
+                raise ValueError("unsupported B2 samples cannot have mapped answer evidence")
+            if status == "no_evidence" and (source_refs or contexts):
+                raise ValueError("no_evidence is reserved for rows with no baseline or context references")
+            if any(reference.get("evidence_role") != "related_active_kb_context_not_sufficient"
+                   for reference in contexts):
+                raise ValueError("unsupported sample context references must remain context-only")
+        else:
+            raise ValueError("candidate evidence manifest has an unknown frozen answerability class")
+        if answerability != "unsupported" and contexts:
+            raise ValueError("scored samples cannot carry unsupported context references")
+
+        disposition_by_index = {}
+        for disposition in baseline_dispositions:
+            if not isinstance(disposition, dict):
+                raise ValueError("baseline reference disposition must be an object")
+            baseline_index = disposition.get("baseline_ref_index")
+            if type(baseline_index) is not int or not 0 <= baseline_index < len(source_refs):
+                raise ValueError("baseline reference disposition index is invalid")
+            if baseline_index in disposition_by_index:
+                raise ValueError("baseline reference disposition indexes must be unique")
+            if (disposition.get("status") not in ("mapped", "not_equivalent")
+                    or not isinstance(disposition.get("rationale"), str)
+                    or not disposition["rationale"].strip()):
+                raise ValueError("baseline reference disposition is unresolved")
+            candidate_indexes = disposition.get("candidate_reference_indexes")
+            if not isinstance(candidate_indexes, list):
+                raise ValueError("baseline reference disposition must list candidate references")
+            if any(type(index) is not int or not 0 <= index < len(candidate_refs)
+                   for index in candidate_indexes):
+                raise ValueError("baseline reference disposition has an invalid candidate reference index")
+            expected_indexes = [index for index, reference in enumerate(candidate_refs)
+                                if baseline_index in reference.get("baseline_ref_indexes", [])]
+            if candidate_indexes != expected_indexes:
+                raise ValueError("baseline reference disposition does not match candidate reference links")
+            if disposition["status"] == "mapped" and not candidate_indexes:
+                raise ValueError("mapped baseline reference disposition has no candidate evidence")
+            if disposition["status"] == "not_equivalent" and candidate_indexes:
+                raise ValueError("not_equivalent baseline reference cannot point to candidate evidence")
+            if ((answerability in ("answerable", "ambiguous")) !=
+                    (disposition["status"] == "mapped")):
+                raise ValueError("baseline reference disposition conflicts with frozen answerability")
+            disposition_by_index[baseline_index] = disposition
+        if sorted(disposition_by_index) != list(range(len(source_refs))):
+            raise ValueError("baseline reference dispositions are incomplete")
+        for reference in candidate_refs:
+            baseline_indexes = reference.get("baseline_ref_indexes")
+            if (not isinstance(baseline_indexes, list)
+                    or any(type(index) is not int or not 0 <= index < len(source_refs)
+                           for index in baseline_indexes)
+                    or len(set(baseline_indexes)) != len(baseline_indexes)):
+                raise ValueError("candidate evidence has invalid baseline reference links")
+            if any(disposition_by_index[index]["status"] != "mapped"
+                   for index in baseline_indexes):
+                raise ValueError("candidate evidence is linked to an unmapped baseline reference")
         candidate_sample = dict(sample)
         candidate_sample["evidence_refs"] = [{
             "path": ref["path"],
@@ -1036,8 +1277,20 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
             "selector": ref.get("selector"),
             "evidence_role": ref["evidence_role"],
             "document_id": ref["document_id"],
+            "source_file_sha256": ref["source_file_sha256"],
         } for ref in candidate_refs]
+        candidate_sample["_candidate_context_refs"] = [{
+            "path": ref["path"],
+            "line_ranges": ([[ref["line_range"]["start"], ref["line_range"]["end"]]]
+                            if ref.get("line_range") else []),
+            "selector": ref.get("selector"),
+            "evidence_role": ref["evidence_role"],
+            "document_id": ref["document_id"],
+            "source_file_sha256": ref["source_file_sha256"],
+        } for ref in contexts]
         candidate_sample["_candidate_adjudication"] = status
+        candidate_sample["_candidate_answerability"] = answerability
+        candidate_sample["_candidate_b2_evidence_ref_count"] = len(source_refs)
         candidate_sample["_candidate_context_count"] = len(contexts)
         enriched.append(candidate_sample)
     return enriched, manifest, raw
@@ -1063,6 +1316,8 @@ def _load_frozen_manifest() -> dict:
          "sample IDs SHA-256"),
         (b2_snapshot.get("corpus_sha256"),
          FROZEN_B2_CORPUS_SHA256, "B2 manifest corpus SHA-256"),
+        (b2_manifest.get("source_revision"),
+         FROZEN_B2_SOURCE_REVISION, "B2 manifest source revision"),
     )
     for actual, expected, label in frozen_values:
         if actual != expected:
@@ -1114,7 +1369,7 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         corpus_version: str = "b2-v1",
         candidate_manifest: dict | None = None,
         candidate_manifest_bytes: bytes | None = None,
-        max_tool_calls: int = 90,
+        max_tool_calls: int = 45,
         index_artifact_sha256: str | None = None) -> dict:
     expected_mode = expected_mode or EXPECTED_MODE
     if expected_mode != EXPECTED_MODE:
@@ -1232,22 +1487,38 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         expected_no_evidence = _expected_no_evidence(sample, expected_refs)
         evidence_items = _search_evidence_items(compact)
         top3_metadata = _top3_evidence_metadata(compact)
+        context_refs = sample.get("_candidate_context_refs", [])
         matching_items = [item for item in evidence_items
                           if any(_search_overlaps_expected_reference(item, target)
                                  for target in expected_refs)]
+        context_matching_items = [item for item in evidence_items
+                                  if any(_search_overlaps_expected_reference(item, target)
+                                         for target in context_refs)]
         preferred_items = matching_items + [item for item in evidence_items
                                              if item not in matching_items]
         read_candidates = []
+        source_digest_mismatch_items = []
         seen_refs = set()
         for item in matching_items:
             item_ref = item.get("evidence_ref")
             if isinstance(item_ref, str) and item_ref not in seen_refs:
-                read_candidates.append(item)
+                expected_source_digest = _matching_candidate_source_digest(item, expected_refs)
+                if (expected_source_digest is not None
+                        and item.get("content_sha256") != expected_source_digest):
+                    source_digest_mismatch_items.append(item)
+                    failures.append({"sample_id": sid, "check": "evidence_source_digest",
+                                     "reason": "Search file digest differs from the adjudicated candidate source file"})
+                    seen_refs.add(item_ref)
+                    continue
+                read_candidate = dict(item)
+                if expected_source_digest is not None:
+                    read_candidate["_expected_source_file_sha256"] = expected_source_digest
+                read_candidates.append(read_candidate)
                 seen_refs.add(item_ref)
         # Preserve the historical single-best-hit integrity probe when no
         # adjudicated path/range candidate exists. Never synthesize a merged
         # Evidence Reference or a non-contiguous Search range.
-        if not read_candidates:
+        if not read_candidates and not source_digest_mismatch_items:
             fallback = next((item for item in preferred_items if item.get("evidence_ref")),
                             preferred_items[0] if preferred_items else {})
             if fallback:
@@ -1260,9 +1531,13 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         read_truncated = None
         read_result = None
         read_results = []
+        read_result_records = []
         read_references = []
         read_pages = []
         read_page_count = 0
+        read_page_request_count = 0
+        read_response_page_count = 0
+        read_validated_page_count = 0
         read_matches_expected_reference = None
         read_union_matches_expected_reference = None
         read_path, line_range = evidence.get("path"), evidence.get("line_range")
@@ -1292,6 +1567,8 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                         summary = {"status": "invalid_search_evidence", "result": None,
                                    "pages": [], "page_count": 0, "response_bytes": 0,
                                    "latency_ms": 0.0, "fully_read": False,
+                                   "attempted_page_request_count": 0, "response_page_count": 0,
+                                   "validated_page_count": 0,
                                    "issue": "Search evidence lacks a path or valid content SHA-256",
                                    "failure_check": "evidence_identity"}
                     else:
@@ -1300,28 +1577,48 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                             summary = {"status": "invalid_search_evidence", "result": None,
                                        "pages": [], "page_count": 0, "response_bytes": 0,
                                        "latency_ms": 0.0, "fully_read": False,
+                                       "attempted_page_request_count": 0, "response_page_count": 0,
+                                       "validated_page_count": 0,
                                        "issue": payload_issue, "failure_check": "evidence_payload"}
                         else:
                             summary = _read_full_reference(
-                                client, candidate, call_budget=call_budget, sample_id=sid)
+                                client, candidate, call_budget=call_budget, sample_id=sid,
+                                expected_source_file_sha256=candidate.get(
+                                    "_expected_source_file_sha256"))
                     candidate_statuses.append(summary["status"])
                     result = summary.get("result")
                     if isinstance(result, dict):
                         read_results.append(result)
+                    read_result_records.append({"result": result,
+                                                "search_identity": candidate,
+                                                "fully_read": summary.get("fully_read") is True})
                     detail = {
                         "path": candidate_path,
+                        "selector": candidate.get("selector"),
                         "search_line_range": candidate.get("line_range"),
                         "read_line_range": (result.get("line_range") if isinstance(result, dict) else None),
                         "content_sha256_matches": (isinstance(result, dict)
                                                     and result.get("content_sha256") == candidate_digest),
+                        "search_source_file_digest_matches": (
+                            None if candidate.get("_expected_source_file_sha256") is None else
+                            candidate.get("content_sha256") == candidate.get(
+                                "_expected_source_file_sha256")),
+                        "read_identity_matches_search": (isinstance(result, dict)
+                            and _read_result_matches_search_identity(result, candidate)),
                         "fully_read": summary.get("fully_read") is True,
                         "status": summary["status"],
                         "page_count": summary.get("page_count", 0),
+                        "page_request_count": summary.get("attempted_page_request_count", 0),
+                        "response_page_count": summary.get("response_page_count", 0),
+                        "validated_page_count": summary.get("validated_page_count", 0),
                         "pages": summary.get("pages", []),
                     }
                     read_references.append(detail)
                     read_pages.extend(summary.get("pages", []))
                     read_page_count += summary.get("page_count", 0)
+                    read_page_request_count += summary.get("attempted_page_request_count", 0)
+                    read_response_page_count += summary.get("response_page_count", 0)
+                    read_validated_page_count += summary.get("validated_page_count", 0)
                     n_read += summary.get("response_bytes", 0)
                     t_read = (t_read or 0.0) + summary.get("latency_ms", 0.0)
                     if summary.get("status") != "ok":
@@ -1349,10 +1646,11 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                 read_truncated = True
                 failures.append({"sample_id": sid, "check": "evidence_read", "reason": str(exc)})
 
-        complete_read_results = [item for item in read_results
-                                 if any(detail.get("fully_read") and detail.get("path") == item.get("path")
-                                        and detail.get("read_line_range") == item.get("line_range")
-                                        for detail in read_references)]
+        complete_read_results = [record["result"] for record in read_result_records
+                                 if record.get("fully_read")
+                                 and isinstance(record.get("result"), dict)
+                                 and _read_result_matches_search_identity(
+                                     record["result"], record["search_identity"])]
         if expected_refs and complete_read_results:
             read_matches_expected_reference = any(
                 _read_matches_expected_reference(result, target)
@@ -1366,9 +1664,13 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
         if expected_refs:
             if not evidence_items:
                 coverage_status = "no_search_hit"
+            elif source_digest_mismatch_items:
+                coverage_status = "source_file_digest_mismatch"
             elif not matching_items:
                 coverage_status = "path_or_range_mismatch"
-            elif not read_candidates or not any(item in matching_items for item in read_candidates):
+            elif not read_candidates or not any(
+                    _search_overlaps_expected_reference(item, target)
+                    for item in read_candidates for target in expected_refs):
                 coverage_status = "matching_hit_without_evidence_ref"
             elif read_status != "ok":
                 coverage_status = "read_integrity_failed"
@@ -1394,8 +1696,17 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             unavailable_hits = 0
         rows.append({
             "sample_id": sid, "mode": mode, "status": compact.get("status"),
+            "knowledge_answerability": sample.get("_candidate_answerability",
+                                                  sample.get("knowledge_answerability")),
+            "frozen_b2_evidence_ref_count": sample.get("_candidate_b2_evidence_ref_count",
+                                                       len(_expected_evidence_references(sample))),
             "candidate_adjudication": sample.get("_candidate_adjudication"),
             "candidate_context_reference_count_not_scored": sample.get("_candidate_context_count", 0),
+            "context_matching_search_hit_count_not_scored": len(context_matching_items),
+            "context_search_status_not_scored": (
+                "not_applicable" if not context_refs else
+                "context_match" if context_matching_items else
+                "other_search_hit" if evidence_items else "no_hit"),
             "top3_evidence_metadata": top3_metadata,
             "degraded": compact.get("degraded"),
             "degradation_reason": compact.get("degradation_reason"),
@@ -1410,6 +1721,9 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "expected_no_evidence": no_evidence_status,
             "read_attempted": read_attempted,
             "read_page_count": read_page_count,
+            "read_page_request_count": read_page_request_count,
+            "read_response_page_count": read_response_page_count,
+            "read_validated_page_count": read_validated_page_count,
             "read_pages": read_pages,
             "read_reference_count": len(read_references),
             "fully_read_reference_count": sum(item["fully_read"] for item in read_references),
@@ -1460,6 +1774,20 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                             if row["sample_id"] in semantic_row_ids
                             and row["expected_evidence_coverage"] == "covered"
                             and row.get("matched_evidence_role") in semantic_roles}
+    semantic_coverage_rate = (len(semantic_covered_ids) / len(semantic_rows)
+                              if semantic_rows else None)
+    semantic_gate_status = "not_applicable"
+    if candidate_manifest:
+        if not semantic_rows:
+            semantic_gate_status = "fail_empty_denominator"
+            failures.append({"check": "semantic_evidence_coverage",
+                             "reason": "candidate semantic coverage denominator is empty"})
+        elif semantic_coverage_rate < 1.0:
+            semantic_gate_status = "fail_below_threshold"
+            failures.append({"check": "semantic_evidence_coverage",
+                             "reason": "candidate semantic evidence coverage is below the 1.0 gate"})
+        else:
+            semantic_gate_status = "pass"
     expected_no_evidence_rows = [row for row in rows if row["expected_no_evidence"] is not None]
     correct_no_hit_rows = [row for row in expected_no_evidence_rows
                            if row["expected_no_evidence"] == "expected_no_hit"]
@@ -1477,7 +1805,9 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                       if item.get("fully_read")]
     truncated_reads = [item for row in read_attempts for item in row.get("read_references", [])
                        if item.get("status") == "ok" and not item.get("fully_read")]
-    page_request_count = sum(row.get("read_page_count", 0) for row in read_attempts)
+    page_request_count = sum(row.get("read_page_request_count", 0) for row in read_attempts)
+    response_page_count = sum(row.get("read_response_page_count", 0) for row in read_attempts)
+    validated_page_count = sum(row.get("read_validated_page_count", 0) for row in read_attempts)
     complete_page_count = sum(
         bool(page.get("complete")) for row in read_attempts for page in row.get("read_pages", []))
     valid_reads_for_expected_evidence = [row for row in evidence_rows
@@ -1498,10 +1828,35 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                                          separators=(",", ":")).encode("utf-8"))
                        if isinstance(index_meta, dict) else None)
     adjudication_counts = {}
+    answerability_counts = {}
     if candidate_mode:
         for sample in samples:
             label = sample.get("_candidate_adjudication") or "missing"
             adjudication_counts[label] = adjudication_counts.get(label, 0) + 1
+    for sample in samples:
+        label = sample.get("_candidate_answerability", sample.get("knowledge_answerability"))
+        if isinstance(label, str):
+            answerability_counts[label] = answerability_counts.get(label, 0) + 1
+    frozen_b2_evidence_bearing_sample_count = sum(
+        sample.get("_candidate_b2_evidence_ref_count",
+                   len(_expected_evidence_references(sample))) > 0 for sample in samples)
+    frozen_b2_reference_entry_count = sum(
+        sample.get("_candidate_b2_evidence_ref_count",
+                   len(_expected_evidence_references(sample))) for sample in samples)
+    semantic_target_sample_count = sum(
+        sample.get("_candidate_answerability", sample.get("knowledge_answerability"))
+        in ("answerable", "ambiguous") for sample in samples)
+    unsupported_rows = [row for row in rows if row.get("knowledge_answerability") == "unsupported"]
+    unsupported_context_only_sample_count = sum(
+        row.get("candidate_adjudication") == "unavailable"
+        and row.get("candidate_context_reference_count_not_scored", 0) > 0
+        for row in unsupported_rows)
+    unsupported_with_search_hit_count = sum(row.get("hit_count", 0) > 0 for row in unsupported_rows)
+    unsupported_with_context_match_count = sum(
+        row.get("context_matching_search_hit_count_not_scored", 0) > 0
+        for row in unsupported_rows)
+    unsupported_no_evidence_control_count = sum(
+        row.get("candidate_adjudication") == "no_evidence" for row in unsupported_rows)
     return {
         "schema": "mlogent-remote-mcp-c2/v3",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -1514,6 +1869,12 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "historical_b2_ranges_used_for_candidate_scoring": False if candidate_mode else None,
             "candidate_adjudication_counts": adjudication_counts,
             "context_only_references_excluded_from_scoring": candidate_mode,
+            "b2_answerability_counts": answerability_counts,
+            "frozen_b2_evidence_bearing_sample_count": frozen_b2_evidence_bearing_sample_count,
+            "frozen_b2_reference_entry_count": frozen_b2_reference_entry_count,
+            "semantic_answerable_or_ambiguous_target_count": semantic_target_sample_count,
+            "unsupported_context_only_sample_count": unsupported_context_only_sample_count,
+            "unsupported_no_evidence_control_count": unsupported_no_evidence_control_count,
         },
         "expected_mode": expected_mode,
         "expected_corpus_version": expected_corpus_version,
@@ -1576,13 +1937,22 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "adjudicated_reference_entry_count": sum(
                 len(_expected_evidence_references(sample)) for sample in samples),
         },
+        "context_retrieval_diagnostics_not_scored": {
+            "unsupported_sample_count": len(unsupported_rows),
+            "unsupported_with_context_only_references": unsupported_context_only_sample_count,
+            "unsupported_with_any_search_hit": unsupported_with_search_hit_count,
+            "unsupported_with_context_matching_search_hit": unsupported_with_context_match_count,
+            "unsupported_no_evidence_control_count": unsupported_no_evidence_control_count,
+            "interpretation": "context availability and retrieval observations only; never answerability, semantic coverage, or correct refusal",
+        },
         "semantic_evidence_coverage": {
             "status": semantic_scope_status,
             "scope": "retrieval of adjudicated direct/challenge evidence only; not final-answer correctness",
             "eligible_sample_count": len(semantic_rows),
             "covered_sample_count": len(semantic_covered_ids),
-            "sample_coverage_rate": (len(semantic_covered_ids) / len(semantic_rows)
-                                     if semantic_rows else None),
+            "sample_coverage_rate": semantic_coverage_rate,
+            "gate_status": semantic_gate_status,
+            "minimum_coverage_rate": 1.0 if candidate_mode else None,
         },
         "expected_no_evidence_handling": {
             "expected_sample_count": len(expected_no_evidence_samples),
@@ -1604,6 +1974,8 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
                                            for row in read_attempts) / len(read_attempts)
                                       if read_attempts else None),
             "page_request_count": page_request_count,
+            "response_page_count": response_page_count,
+            "validated_page_count": validated_page_count,
             "complete_page_count": complete_page_count,
             "truncated_count": len(truncated_reads),
             "failed_count": len(failed_reads),
@@ -1618,6 +1990,8 @@ def run(client: HTTPMCPClient, samples: list[dict], slice_bytes: bytes,
             "embedding_dimensions is index metadata, not a vector-row completeness check.",
             "Sparse mode validates the SQLite FTS5 query path, not Dense/Hybrid availability.",
             "Selected-reference Read integrity does not prove the identity, relevance, or readability of every Search hit; compact Top-3 identity metadata is recorded separately.",
+            "Single-page C2 Reads do not prove general pagination behavior; the separate test_real_loopback_mcp_http_multipage_and_selector_reads regression exercises multi-page and selector Reads over loopback HTTP MCP.",
+            "A source line larger than the server max_bytes cannot be split; the server returns line_exceeds_budget and the Read fails.",
             "This runner does not generate or grade final answers; final-answer quality remains NOT_RUN.",
         ],
         "failures": failures, "rows": rows,
@@ -1638,7 +2012,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="source-adjudicated candidate evidence contract (required for candidate quality C2)")
     parser.add_argument("--legacy-cross-version-diagnostic", action="store_true",
                         help="explicitly run frozen B2 references against another corpus as a historical-mismatch diagnostic")
-    parser.add_argument("--max-tool-calls", type=int, default=90,
+    parser.add_argument("--max-tool-calls", type=int, default=45,
                         help="hard ceiling for all attempted mlog_kb Search/Read calls")
     parser.add_argument("--index-artifact", type=Path,
                         help="optional local index file whose SHA-256 is included in the report")

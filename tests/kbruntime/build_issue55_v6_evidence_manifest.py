@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SLICE = ROOT / "tests/kbruntime/final_answer_quality_slice_v1.jsonl"
-OUTPUT = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence.json"
+OUTPUT = ROOT / "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json"
 B2_SOURCE_REVISION = "50fafb40beecf8caff48fe90d84fb8b8b57dd058"
 CANDIDATE_SOURCE_REVISION = "5f8cbf4bc915780c3235c944a69babed0ee0d1fc"
 B2_CORPUS_SHA256 = "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99"
@@ -101,6 +101,8 @@ MAPPED = {
     "BENCH.0004": [
         ("knowledge/01-execution/E01-execution-model-and-budget.md", "EXEC.MODEL.001", (68, 74),
          "direct_active_kb_support", "The model table gives normal/world maxInstructionsPerTick values and the adjacent note explains its setrate ceiling.", [0]),
+        ("knowledge/01-execution/E01-execution-model-and-budget.md", "EXEC.MODEL.001", (98, 98),
+         "direct_active_kb_support", "The source-anchor row states the normal LogicBlock default maxInstructionsPerTick=40; this is separate from the world override.", [1]),
     ],
     "BENCH.0009": [
         ("knowledge/06-mlog/M03-control-flow.md", "MLOG.FLOW.001", (89, 89),
@@ -183,6 +185,28 @@ def main() -> int:
             for path, document_id, line_range, role, rationale, baseline_indexes
             in MAPPED.get(sid, [])
         ]
+        baseline_reference_dispositions = []
+        for baseline_ref_index, original_reference in enumerate(original_refs):
+            candidate_reference_indexes = [
+                candidate_index for candidate_index, candidate_reference in enumerate(candidate_refs)
+                if baseline_ref_index in candidate_reference["baseline_ref_indexes"]
+            ]
+            if candidate_reference_indexes:
+                disposition = {
+                    "baseline_ref_index": baseline_ref_index,
+                    "status": "mapped",
+                    "candidate_reference_indexes": candidate_reference_indexes,
+                    "rationale": "Mapped to source-verified candidate evidence reference(s).",
+                }
+            else:
+                disposition = {
+                    "baseline_ref_index": baseline_ref_index,
+                    "status": "not_equivalent",
+                    "candidate_reference_indexes": [],
+                    "rationale": UNAVAILABLE.get(sid, {}).get(
+                        "reason", "No source-verified candidate evidence reference preserves this historical reference."),
+                }
+            baseline_reference_dispositions.append(disposition)
         context_refs = [
             _candidate_reference(path=path, document_id=document_id, line_range=line_range,
                                  role="related_active_kb_context_not_sufficient",
@@ -200,14 +224,15 @@ def main() -> int:
             "b2_knowledge_answerability": sample["knowledge_answerability"],
             "b2_expected_dispositions": sample["expected_dispositions"],
             "b2_evidence_refs": original_refs,
+            "baseline_reference_dispositions": baseline_reference_dispositions,
             "candidate_adjudication": {"status": status, "reason": reason,
                                        "reviewer_id": REVIEWER},
             "candidate_evidence_refs": candidate_refs,
             "candidate_context_refs_not_scored": context_refs,
         })
     result = {
-        "schema": "issue55-c2-candidate-evidence-manifest/v1",
-        "manifest_version": "canonical-en-v6-c2-evidence-v1.0.0",
+        "schema": "issue55-c2-candidate-evidence-manifest/v2",
+        "manifest_version": "canonical-en-v6-c2-evidence-v2.0.0",
         "evaluation_role": "calibration",
         "validation_used": False,
         "adjudication_method": "single_primary_reviewer_source_first",

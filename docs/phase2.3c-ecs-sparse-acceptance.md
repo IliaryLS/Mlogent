@@ -45,6 +45,12 @@ It does not record query text, evidence bodies, generated answers, or
 credentials. It does not call a model and does not evaluate final-answer
 correctness.
 
+Candidate C2 runs use a separately frozen v2 evidence manifest. It dispositions
+every B2 reference, including alternatives, and binds the B2 source revision.
+The runner enforces candidate roles against the original answerability labels.
+Context-only retrieval diagnostics are reported apart from semantic coverage
+and no-evidence controls.
+
 The reader profile defaults to 30 requests/minute for mlog_kb. The runner
 therefore enforces a minimum 2-second interval between tool calls; the default
 is 2.1 seconds. A full run makes up to 45 mlog_kb calls and takes approximately
@@ -92,6 +98,15 @@ allowed, but at least one of the 15 rows must exercise sparse retrieval and
 all non-structured results must be sparse. A successful run with fewer than
 15 samples is marked PARTIAL rather than PASS.
 
+Read accounting separates requested pages, received response pages, and
+validated pages. Candidate Reads are bound to the adjudicated source file digest
+and exact source lines; legitimate blank physical lines are accepted when
+their range and contents match. A single source line larger than the server's
+`max_bytes` cannot be split and returns `line_exceeds_budget`, which is a failed
+Read. The C2 sample's single-page Reads do not establish general pagination
+behavior; a separate loopback HTTP MCP regression covers multi-page and
+selector Reads.
+
 ## Interpretation and limits
 
 A successful run establishes the real ECS HTTP MCP Sparse/FTS5 evidence
@@ -103,6 +118,7 @@ Calibration development slice. It does not establish:
   exposes embedding metadata but not vector-row counts.
 - Full retrieval quality or answer relevance beyond the adjudicated path/range
   checks recorded by this C2 runner, or retrieval quality against Validation.
+- General pagination behavior beyond the dedicated loopback HTTP MCP regression.
 - Final-answer correctness, citation faithfulness, or unsupported-claim rate.
 - Production index publication or rollback acceptance.
 
