@@ -37,6 +37,10 @@ try:                          # Chinese question -> its English names
     import cjken
 except Exception:             # used as a single file, outside the repo
     cjken = None
+try:
+    from search_query import prepare_search_query
+except Exception:             # preserve standalone use outside the repository
+    prepare_search_query = None
 
 _MEMO: dict[tuple, list[dict]] = {}
 _INDEX: dict[tuple, tuple] = {}
@@ -192,9 +196,13 @@ def _index(root: str, include_docs: bool) -> tuple:
 
 
 def search(query: str, k: int = 6, *, root: str = DEFAULT_KNOWLEDGE,
-           include_docs: bool = False) -> list[dict]:
-    if cjken is not None:
-        query = cjken.expand(query)[0]
+           include_docs: bool = False,
+           query_prepared: bool = False) -> list[dict]:
+    if not query_prepared:
+        if prepare_search_query is not None:
+            query = prepare_search_query(query).expanded_query
+        elif cjken is not None:
+            query = cjken.expand(query)[0]
     q = terms(query)
     if not q:
         return []

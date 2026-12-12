@@ -129,10 +129,11 @@ class NoDependencies(unittest.TestCase):
         banned = {"fastembed", "onnxruntime", "numpy", "requests", "sqlite3",
                   "yaml", "httpx"}
         self.assertEqual(used & banned, set(), "kb_grep must stay dependency-free")
-        # stdlib only: `cjken` is a sibling module in tools/ (the Chinese ->
-        # English bridge), so importing it costs no dependency.
+        # stdlib plus sibling modules: `cjken` supplies the Chinese -> English
+        # bridge, and `search_query` shares the query preparation path with KB.
         self.assertLessEqual(used, {"os", "re", "sys", "json", "hashlib", "__future__",
-                                    "collections", "math", "typing", "cjken"},
+                                    "collections", "math", "typing", "cjken",
+                                    "search_query"},
                              "unexpected import: %s" % sorted(used))
 
     def test_the_cli_answers_without_a_built_index(self):

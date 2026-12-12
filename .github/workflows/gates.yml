@@ -117,6 +117,9 @@ jobs:
       - name: Knowledge Runtime regressions (24 tests)
         run: python tests/kbruntime/run_kb_runtime_tests.py
 
+      - name: Sparse numeric ranking and evidence bundle experiments
+        run: python tests/kbruntime/test_sparse_ranking_experiment.py
+
       - name: MCP knowledge Search → Read regressions
         run: python tests/kbruntime/test_mcp_knowledge_access.py
 

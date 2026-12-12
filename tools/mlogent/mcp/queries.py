@@ -68,6 +68,7 @@ def _knowledge_legacy(args):
     import kb_grep
     import kb_mode
     import official_terms
+    from search_query import prepare_search_query
     # Validate before structured lookup or the optional-runtime fallback can
     # turn an invalid explicit setting into a successful keyword response.
     requested_mode = kb_mode.configured_mode()
@@ -99,9 +100,9 @@ def _knowledge_legacy(args):
                     "field": fact.get("field"), "message": "精确数值数据状态为 active，不符合请求的状态过滤。"}
         return fact
 
-    names = official_terms.lookup(query, include_turrets=any(w in query for w in ("炮台", "炮塔")))
-    extra_ids = [row['id'] for row in names if row['id'] in query or row['zh_CN'] in query]
-    expanded = " ".join([query, *extra_ids])
+    prepared_query = prepare_search_query(query, include_official_terms=True)
+    names = prepared_query.official_terms
+    expanded = prepared_query.expanded_query
 
     # The product path uses the same scoped dense + FTS + RRF runtime as the
     # CLI whenever a built index is installed. Bare packages keep a stdlib-only
@@ -121,13 +122,15 @@ def _knowledge_legacy(args):
                     mode = "hybrid"
             try:
                 hits = kb.search(expanded, k=k, scope=kind, version=version,
-                                 domain=domain, status=status, mode=mode, rerank=rerank)
+                                 domain=domain, status=status, mode=mode, rerank=rerank,
+                                 query_prepared=True)
             except Exception:
                 if requested_mode is not None or mode != "hybrid":
                     raise
                 mode = "sparse"
                 hits = kb.search(expanded, k=k, scope=kind, version=version,
-                                 domain=domain, status=status, mode=mode, rerank=rerank)
+                                 domain=domain, status=status, mode=mode, rerank=rerank,
+                                 query_prepared=True)
             return {"count": len(hits), "mode": mode,
                     "mode_source": "explicit" if requested_mode is not None else "auto",
                     "note": ("Dense + SQLite FTS5 fused with RRF." if mode == "hybrid" else
@@ -148,7 +151,8 @@ def _knowledge_legacy(args):
         # A dependency-free Keyword fallback is valid only when the caller
         # left engine selection to automatic detection.
 
-    hits = kb_grep.search(expanded, k=max(k, 20), include_docs=(kind == "all"))
+    hits = kb_grep.search(expanded, k=max(k, 20), include_docs=(kind == "all"),
+                          query_prepared=True)
     # Apply the same version/domain/status filters to the no-index fallback.
     try:
         import kb

@@ -1,0 +1,24 @@
+{"sample_id":"MIG.0001.EN","pair_id":"MIG.PAIR.0001","locale":"en","query":"How is the instruction pool clipped during a lag spike?","target_path":"knowledge/01-execution/E01-execution-model-and-budget.md"}
+{"sample_id":"MIG.0001.ZH","pair_id":"MIG.PAIR.0001","locale":"zh","query":"卡顿时每 tick 的指令预算池会受到什么限制？","target_path":"knowledge/01-execution/E01-execution-model-and-budget.md"}
+{"sample_id":"MIG.0002.EN","pair_id":"MIG.PAIR.0002","locale":"en","query":"Why does op select leave its result unchanged on v160.7?","target_path":"knowledge/01-execution/E02-instruction-semantics-pitfalls.md"}
+{"sample_id":"MIG.0002.ZH","pair_id":"MIG.PAIR.0002","locale":"zh","query":"op select 在 v160.7 为什么不写入结果？","target_path":"knowledge/01-execution/E02-instruction-semantics-pitfalls.md"}
+{"sample_id":"MIG.0003.EN","pair_id":"MIG.PAIR.0003","locale":"en","query":"How many whole ticks does wait 0.05 take?","target_path":"knowledge/01-execution/E04-timing-and-wait-precision.md"}
+{"sample_id":"MIG.0003.ZH","pair_id":"MIG.PAIR.0003","locale":"zh","query":"wait 0.05 大约会等待多少个 tick？","target_path":"knowledge/01-execution/E04-timing-and-wait-precision.md"}
+{"sample_id":"MIG.0004.EN","pair_id":"MIG.PAIR.0004","locale":"en","query":"How do the accepted status names differ between v159.3 and v160.7?","target_path":"knowledge/01-execution/E06-cross-version-differences.md"}
+{"sample_id":"MIG.0004.ZH","pair_id":"MIG.PAIR.0004","locale":"zh","query":"v159.3 和 v160.7 对 status 名称的要求有什么区别？","target_path":"knowledge/01-execution/E06-cross-version-differences.md"}
+{"sample_id":"MIG.0005.EN","pair_id":"MIG.PAIR.0005","locale":"en","query":"Why does a yielding instruction not spend one budget point?","target_path":"knowledge/06-mlog/M01-execution-model-overview.md"}
+{"sample_id":"MIG.0005.ZH","pair_id":"MIG.PAIR.0005","locale":"zh","query":"程序让出执行时，为什么不会消耗一个指令预算点？","target_path":"knowledge/06-mlog/M01-execution-model-overview.md"}
+{"sample_id":"MIG.0006.EN","pair_id":"MIG.PAIR.0006","locale":"en","query":"How do number, object, and null values differ in an mlog variable?","target_path":"knowledge/06-mlog/M02-variables-and-scope.md"}
+{"sample_id":"MIG.0006.ZH","pair_id":"MIG.PAIR.0006","locale":"zh","query":"mlog 变量的 null、数字和对象状态如何区分？","target_path":"knowledge/06-mlog/M02-variables-and-scope.md"}
+{"sample_id":"MIG.0007.EN","pair_id":"MIG.PAIR.0007","locale":"en","query":"What happens to the current and next instruction when @counter is rewritten?","target_path":"knowledge/06-mlog/M03-control-flow.md"}
+{"sample_id":"MIG.0007.ZH","pair_id":"MIG.PAIR.0007","locale":"zh","query":"改写 @counter 后，当前指令和下一条指令分别会发生什么？","target_path":"knowledge/06-mlog/M03-control-flow.md"}
+{"sample_id":"MIG.0008.EN","pair_id":"MIG.PAIR.0008","locale":"en","query":"How do sensor, radar, and ulocate read world data?","target_path":"knowledge/06-mlog/M04-reading-writing-and-sensing.md"}
+{"sample_id":"MIG.0008.ZH","pair_id":"MIG.PAIR.0008","locale":"zh","query":"sensor、radar 和 ulocate 分别如何读取世界状态？","target_path":"knowledge/06-mlog/M04-reading-writing-and-sensing.md"}
+{"sample_id":"MIG.0009.EN","pair_id":"MIG.PAIR.0009","locale":"en","query":"How does draw encode its arguments into command slots?","target_path":"knowledge/06-mlog/M05-drawing-and-text.md"}
+{"sample_id":"MIG.0009.ZH","pair_id":"MIG.PAIR.0009","locale":"zh","query":"draw 指令如何把参数编码到命令槽中？","target_path":"knowledge/06-mlog/M05-drawing-and-text.md"}
+{"sample_id":"MIG.0010.EN","pair_id":"MIG.PAIR.0010","locale":"en","query":"Which world-processor operations require privilege?","target_path":"knowledge/06-mlog/M06-world-interaction.md"}
+{"sample_id":"MIG.0010.ZH","pair_id":"MIG.PAIR.0010","locale":"zh","query":"哪些世界处理器操作受特权限制？","target_path":"knowledge/06-mlog/M06-world-interaction.md"}
+{"sample_id":"MIG.0011.EN","pair_id":"MIG.PAIR.0011","locale":"en","query":"What happens to the accumulated instruction budget during a lag spike?","target_path":"knowledge/06-mlog/M08-performance-and-limits.md"}
+{"sample_id":"MIG.0011.ZH","pair_id":"MIG.PAIR.0011","locale":"zh","query":"游戏卡顿时，累积的逻辑指令预算会发生什么？","target_path":"knowledge/06-mlog/M08-performance-and-limits.md"}
+{"sample_id":"MIG.0012.EN","pair_id":"MIG.PAIR.0012","locale":"en","query":"How do world-instruction examples represent unit tags, bullet types, and marker slots?","target_path":"knowledge/06-mlog/M11-world-instruction-examples.md"}
+{"sample_id":"MIG.0012.ZH","pair_id":"MIG.PAIR.0012","locale":"zh","query":"世界指令示例如何表示单位标签、子弹类型和 marker 槽？","target_path":"knowledge/06-mlog/M11-world-instruction-examples.md"}
