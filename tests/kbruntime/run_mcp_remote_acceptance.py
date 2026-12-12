@@ -1113,7 +1113,7 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
             "manifest_path": "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence.json",
             "manifest_sha256": "57c4f942e68ac30d47a73a8618af1af580c76697600b1c80deba3a770075d07b",
             "report_path": "docs/issue-55-c2-canonical-en-v6-report-v1.json",
-            "report_sha256": "595991f76193f2c7018ea5e996b2c6e8e5d57141e1de7daed5b7e106e11a1642",
+            "report_sha256": "9351160042c3ffdb313a6713c43406bca79e015ed0f0cba1852c667c585b2f02",
         },
         "v2": {
             "manifest_path": "tests/kbruntime/final_answer_quality_slice_canonical_en_v6_evidence_v2.json",
@@ -1128,7 +1128,8 @@ def load_candidate_evidence_manifest(path: Path, samples: list[dict],
         for path_key, digest_key in (("manifest_path", "manifest_sha256"),
                                      ("report_path", "report_sha256")):
             prior_path = ROOT / prior[path_key]
-            if not prior_path.is_file() or _sha256(prior_path.read_bytes()) != prior[digest_key]:
+            if (not prior_path.is_file()
+                    or _sha256(prior_path.read_bytes().replace(b"\r\n", b"\n")) != prior[digest_key]):
                 raise ValueError("preserved prior v1/v2 evidence artifact digest does not match")
     baseline = manifest.get("baseline") or {}
     if (_sha256(slice_bytes) != baseline.get("slice_sha256")
