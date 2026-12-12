@@ -659,6 +659,12 @@ def _has_search_hit(result: dict) -> bool:
 def _expected_no_evidence(sample: dict, references: list[dict]) -> bool:
     if references or "evidence_refs" not in sample:
         return False
+    candidate_adjudication = sample.get("_candidate_adjudication")
+    if candidate_adjudication is not None:
+        # Candidate rows have their own source-first evidence disposition.
+        # In particular, "unavailable" means the B2 target was not carried
+        # forward as evidence; it does not assert that v6 must return no hit.
+        return candidate_adjudication == "no_evidence"
     if sample.get("knowledge_answerability") not in ("unsupported", "out_of_scope"):
         return False
     dispositions = sample.get("expected_dispositions")

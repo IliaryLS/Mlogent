@@ -779,6 +779,17 @@ class RemoteAcceptanceHelpersTest(unittest.TestCase):
             "line_range": {"start": 47, "end": 63, "unit": "source_line"},
         }, expected[0]))
 
+    def test_candidate_unavailable_is_not_scored_as_expected_no_evidence(self):
+        sample = {
+            "_candidate_adjudication": "unavailable",
+            "knowledge_answerability": "unsupported",
+            "expected_dispositions": ["abstain", "clarify"],
+            "evidence_refs": [],
+        }
+        self.assertFalse(remote._expected_no_evidence(sample, []))
+        sample["_candidate_adjudication"] = "no_evidence"
+        self.assertTrue(remote._expected_no_evidence(sample, []))
+
     def test_load_samples_rejects_validation_rows(self):
         import tempfile
         with tempfile.TemporaryDirectory() as directory:
