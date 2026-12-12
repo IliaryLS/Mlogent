@@ -18,7 +18,7 @@ src:
 data: [00-data/liquids.json, 00-data/blocks.json]
 depends: [WORLD.BLOCKS.001, WORLD.CRAFTING.001]
 tags: [liquids, conduits, pumps, viscosity, heatCapacity, puddles, jamming]
-tokens: 1929
+tokens: 1732
 ---
 
 ## In one sentence
@@ -32,7 +32,7 @@ A liquid is a resource with "one `LiquidModule` stock per block + one pressure-d
 Every `hasLiquids = true` block has a `LiquidModule` (107 of them in v160.7), internally **a float array holding one slot per each of the 11 liquids** [src: LiquidModule.java:23-24]. But almost every behaviour in the game is driven by `current()` (the liquid most recently received/set) and `currentAmount()`:
 
 ```
-currentAmount() = liquids[current.id]      // 只算"当前那种"，不是总量
+currentAmount() = liquids[current.id]      // counts only the current liquid, not the total
 ```
 
 So **only one liquid actually matters per block** — the array is headroom left for special logic such as reactors, not for the player to mix liquids.
@@ -42,11 +42,11 @@ So **only one liquid actually matters per block** — the array is headroom left
 All passive flow goes through `BuildingComp.moveLiquid(next, liquid)` [src: BuildingComp.java:944-984]:
 
 ```
-ofract = next.liquids.get(liquid) / next.liquidCapacity     // 下游充满度
-fract  = 本块.liquids.get(liquid) / 本块.liquidCapacity * 本块.liquidPressure
-flow   = clamp(fract - ofract) * 本块.liquidCapacity         // 按压差比例搬
-flow   = min(flow, 本块存量, 下游剩余容量)
-if (flow > 0 && ofract <= fract && next.acceptLiquid(...)) 才真的搬
+ofract = next.liquids.get(liquid) / next.liquidCapacity     // downstream fullness
+fract  = currentBlock.liquids.get(liquid) / currentBlock.liquidCapacity * currentBlock.liquidPressure
+flow   = clamp(fract - ofract) * currentBlock.liquidCapacity // transfer in proportion to the pressure difference
+flow   = min(flow, currentBlockStock, downstreamRemainingCapacity)
+if (flow > 0 && ofract <= fract && next.acceptLiquid(...)) transfer actually occurs
 ```
 
 Three immediate consequences:
@@ -82,8 +82,8 @@ Three immediate consequences:
 `PumpBuild` scans the `size × size` floor tiles it covers every tick and sums `floor.liquidMultiplier` [src: Pump.java:160-170]:
 
 ```
-amount  = Σ(所覆盖地板.liquidMultiplier)            // 液体地板个数 × 倍率
-maxPump = min(liquidCapacity - 当前库存, amount * pumpAmount * edelta)
+amount  = Σ(liquidMultiplier of each covered floor) // number of liquid floors × multiplier
+maxPump = min(liquidCapacity - currentBlockStock, amount * pumpAmount * edelta)
 ```
 
 So **a pump's output = per-tile pump rate × liquid tile count × floor multiplier**. A mechanical pump (1×1) on ordinary water: `1 × 0.1167 = 0.1167/tick = 7/s`; a rotary pump (2×2 = 4 tiles): `4 × 0.2 = 0.8/tick = 48/s`; an impulse pump (3×3 = 9 tiles): `9 × 0.22 = 1.98/tick = 118.8/s`.
@@ -130,7 +130,7 @@ Field semantics of `Liquid` [src: Liquid.java:27-70]:
 Liquid leaking onto the ground (a conduit with `leaks = true` and no solid ahead) spawns a Puddle in the target tile [src: BuildingComp.java:936-940]:
 
 ```
-leakAmount = 本块存量 / 1.5          // 每次漏掉 2/3
+leakAmount = currentBlockStock / 1.5          // loses 2/3 per leak event
 Puddles.deposit(...)
 ```
 

@@ -1,5 +1,5 @@
 ---
-tokens: 558
+tokens: 518
 id: COMBAT.TURRET.103
 title: scorch — the 60-world-unit point-blank brazier
 domain: combat
@@ -9,7 +9,7 @@ conf: I
 src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:3419"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/scorch"
   - "jar:v160.7#blocks/scorch"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

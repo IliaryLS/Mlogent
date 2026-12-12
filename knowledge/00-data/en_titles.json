@@ -1,9 +1,9 @@
 {
- "knowledge/01-execution/E01-执行模型与预算.md": {
+ "knowledge/01-execution/E01-execution-model-and-budget.md": {
   "en_summary": "How the per-tick accumulator refills at edelta x ipt, clips its pool to 5 x ipt under lag, and executes one instruction per point.",
   "en_title": "Execution model and instruction budget: the full chain from tick to accumulator"
  },
- "knowledge/01-execution/E02-指令语义陷阱.md": {
+ "knowledge/01-execution/E02-instruction-semantics-pitfalls.md": {
   "en_summary": "Catalog of 30 mlog semantic traps across vectors, objects, numbers, timing, memory and interaction, each with the wrong form, the fix and the reason.",
   "en_title": "30 instruction semantics traps (vectors / objects / numbers / timing / memory / interaction)"
  },
@@ -11,7 +11,7 @@
   "en_summary": "Why each LVar holds only number, object, null or const, and how memory cells and the text buffer carry every non-scalar value.",
   "en_title": "Variable and memory boundaries: LVar's four states, memory cells and the text buffer"
  },
- "knowledge/01-execution/E04-时间与wait精度.md": {
+ "knowledge/01-execution/E04-timing-and-wait-precision.md": {
   "en_summary": "Why the game clock is 60 ticks/s, why wait takes seconds but resolves to whole ticks, and why wait 0.05 stalls three ticks.",
   "en_title": "Time and wait precision: ticks, seconds and frame delta"
  },
@@ -19,7 +19,7 @@
   "en_summary": "How compile-time @link constants differ from const @ values that set silently discards and from engine-refreshed globals.",
   "en_title": "Links and @ constants: @links / getlink, built-in variable classes and units"
  },
- "knowledge/01-execution/E06-跨版本差异.md": {
+ "knowledge/01-execution/E06-cross-version-differences.md": {
   "en_summary": "Why semantics follow the v159.3 source tree while numbers come from v160.7 jar reflection and live tests, plus known doc conflicts.",
   "en_title": "Cross-version differences: v159.3 source vs v160.7 measurements, and the documentation conflict list"
  },
@@ -267,27 +267,27 @@
   "en_summary": "Lookup table of 70 unit English and Chinese names, 60 with official Simplified Chinese, bridging displayed names to blueprint and wave ids.",
   "en_title": "Unit name reference: English and Chinese names of 70 units (60 with official Simplified Chinese)"
  },
- "knowledge/06-mlog/M01-执行模型总览.md": {
+ "knowledge/06-mlog/M01-execution-model-overview.md": {
   "en_summary": "How a processor accumulates ipt x dt budget per tick, executes one instruction per point, and lets @counter select the next line.",
   "en_title": "Execution model overview: ticks, @counter and the per-tick instruction budget"
  },
- "knowledge/06-mlog/M02-变量与作用域.md": {
+ "knowledge/06-mlog/M02-variables-and-scope.md": {
   "en_summary": "Why every variable is a number or an object, why null is an empty object slot, and why num(null) yields 0 rather than NaN.",
   "en_title": "Variables and scope: the number / object / null three-state model"
  },
- "knowledge/06-mlog/M03-控制流.md": {
+ "knowledge/06-mlog/M03-control-flow.md": {
   "en_summary": "Why mlog has only jump and a writable @counter, how loops jump backward and branches forward, and what rewriting @counter breaks.",
   "en_title": "Control flow: jump's 8 conditions, loop idioms and the consequences of rewriting @counter"
  },
- "knowledge/06-mlog/M04-读写与感知.md": {
+ "knowledge/06-mlog/M04-reading-writing-and-sensing.md": {
   "en_summary": "The five ways mlog reads the world - sensor, radar, ulocate, getlink and lookup - plus read for memory blocks.",
   "en_title": "Reading, writing and sensing: read / write / sensor / radar / ulocate / getlink / lookup"
  },
- "knowledge/06-mlog/M05-绘制与文本.md": {
+ "knowledge/06-mlog/M05-drawing-and-text.md": {
   "en_summary": "How draw packs arguments into 10-bit signed slots of -511..511, how print fills a 400-character buffer, and why flushes are required.",
   "en_title": "Drawing and text: draw's 16 commands, 10-bit packing and the text buffer"
  },
- "knowledge/06-mlog/M06-世界交互.md": {
+ "knowledge/06-mlog/M06-world-interaction.md": {
   "en_summary": "Why only world processors can write rules, spawn units, place bombs and toggle buildings, listing their 26 privileged instructions.",
   "en_title": "World interaction: control, setrule and the 26 privileged world processor instructions"
  },
@@ -295,7 +295,7 @@
   "en_summary": "How ubind binds a unit to @unit, why set @unit is silently dropped, and what the 21 ucontrol subcommands act on.",
   "en_title": "Unit and logic control: ubind, ucontrol's 21 subcommands and the @unit lifecycle"
  },
- "knowledge/06-mlog/M08-性能与限制.md": {
+ "knowledge/06-mlog/M08-performance-and-limits.md": {
   "en_summary": "Why every slowdown, lag spike and logic delay reduces to the per-tick instruction budget, tick rate or wait granularity.",
   "en_title": "Performance and limits: budget, latency, lag and hard caps"
  },
@@ -307,7 +307,7 @@
   "en_summary": "Measured Mindcode 3.19.3 syntax rules for target 7.0 with optimization off, each paired with the mlog it compiles to.",
   "en_title": "Mindcode syntax cheatsheet (measured): every rule with its compiled mlog"
  },
- "knowledge/06-mlog/M11-世界指令实战样例.md": {
+ "knowledge/06-mlog/M11-world-instruction-examples.md": {
   "en_summary": "Observed world-processor instructions and argument patterns from real blueprints, with version and runtime caveats.",
   "en_title": "World processor examples: observed commands, arguments and caveats"
  },

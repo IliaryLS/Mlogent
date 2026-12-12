@@ -140,20 +140,20 @@ Known-error list (read it first): `VERSION.md` §known errors. Typical cases: cr
 ## 6. Maintenance
 
 ```powershell
-# 重新生成 v160.7 数据表（需 out/_server160.jar + out/jre21）
+# Regenerate the v160.7 data tables (requires out/_server160.jar + out/jre21)
 python knowledge/tools/extract_rt.py
-# 索引 / 门禁（--strict 让 warning 也阻断）
+# Build the index and run gates (--strict makes warnings blocking)
 python knowledge/tools/build_index.py
 python knowledge/tools/check_kb.py --all
-# 重建检索库到 staging；不会覆盖当前活动索引
+# Rebuild the retrieval database in staging; does not overwrite the active index
 python tools/kb.py build --output <临时目录>\kb.sqlite3
-# 审查后才显式发布；发布器留存 SQLite Backup API 回滚副本
+# Publish only after review; the publisher retains a SQLite Backup API rollback copy
 python knowledge/tools/publish_db.py <临时目录>\kb.sqlite3 out\_kb\kb.sqlite3
-# 发布后固定义务：三项校验（STRUCT/COUNT/RETRIEVAL）
+# Required post-publish checks: STRUCT/COUNT/RETRIEVAL
 python knowledge/tools/postpublish.py --db out/_kb/kb.sqlite3 --staging <临时目录>\kb.sqlite3
-# 评测（300 题，A+B+C 检索开关默认已开）
+# Evaluation (300 questions; A+B+C retrieval switches are on by default)
 python knowledge/tools/eval_kb.py --kb knowledge --engine kb -k 6
-# 冒烟（20 题确定性样本，同一批行号）
+# Smoke test (20 deterministic cases from the same row numbers)
 python knowledge/tools/bench20.py --db out/_kb/kb.sqlite3
 ```
 

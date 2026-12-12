@@ -48,8 +48,8 @@ Precedence for numbers: **jar reflection > v159.3 source > live-game measurement
 Behaviour that may vary by version must be written **side by side**:
 
 ```text
-[v159.3] status 槽只认裸名 wet。
-[v160.7] status 槽裸名与 @status-wet 等价。
+[v159.3] the status slot accepts only the bare name wet.
+[v160.7] the status slot’s bare name is equivalent to @status-wet.
 ```
 
 For a conclusion that holds in one version only, list just that version in the frontmatter `ver` field (e.g. `ver: [v160.7_rt]`).

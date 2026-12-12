@@ -14,7 +14,7 @@ src:
 data: [00-data/formulas.json, 00-data/constants_rules_difficulty_drill_heat.json]
 depends: [COMBAT.WAVE.001]
 tags: [waves, timing, waveSpacing, difficulty, logic rules]
-tokens: 570
+tokens: 562
 ---
 
 ## In one line
@@ -25,9 +25,9 @@ Waves depend on just two pieces of state: `state.wave` (the current wave number)
 
 ```
 waveSpacing = 2 * Time.toMinutes        // 7200 tick = 120 s                  [Rules.java:151]
-首波 wavetime = (initialWaveSpacing <= 0 ? waveSpacing*2 : initialWaveSpacing) * waveTimeMultiplier   [Logic.java:272]
-之后 wavetime = waveSpacing * waveTimeMultiplier                                                   [Logic.java:322]
-到达第 N 波时刻 T(N) = 首波间隔 + (N - 1) × 间隔                    （N ≥ 1，从开局计时）
+first wave wavetime = (initialWaveSpacing <= 0 ? waveSpacing*2 : initialWaveSpacing) * waveTimeMultiplier   [Logic.java:272]
+later wavetime = waveSpacing * waveTimeMultiplier                                                   [Logic.java:322]
+time T(N) when wave N arrives = first-wave interval + (N - 1) × interval                    (N ≥ 1, measured from game start)
 ```
 
 Countdown advance (every tick):
@@ -35,7 +35,7 @@ Countdown advance (every tick):
 ```
 if(rules.waves && rules.waveTimer && !gameOver) wavetime = max(wavetime - Time.delta, 0)   [Logic.java:585-587]
 if(wavetime <= 0 && rules.waves) runWave()                                                  [Logic.java:591]
-runWave(): spawner.spawnEnemies(); wave++; wavetime = 间隔                                  [Logic.java:319-325]
+runWave(): spawner.spawnEnemies(); wave++; wavetime = interval                                  [Logic.java:319-325]
 ```
 
 - `waveTimeMultiplier` is read only when `state.isCampaign()` (the planet's campaignRules difficulty); outside campaign it is always 1.

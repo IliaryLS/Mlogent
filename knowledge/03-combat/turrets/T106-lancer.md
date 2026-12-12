@@ -1,5 +1,5 @@
 ---
-tokens: 580
+tokens: 537
 id: COMBAT.TURRET.106
 title: lancer — the 140-direct-damage heavy-armor can opener
 domain: combat
@@ -9,7 +9,7 @@ conf: I
 src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:3561"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/lancer"
   - "jar:v160.7#blocks/lancer"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

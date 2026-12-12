@@ -14,11 +14,11 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/consumers/ConsumeCoolant.java:5-12"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/turrets/ReloadTurret.java:28-39"
   - "Mindustry-Source/core/src/mindustry/world/blocks/power/ThermalGenerator.java:22, 71, 78-80"
-  - "Mindustry-Source/core/src/mindustry/content/Blocks.java:318-381 (地板 heat 属性)"
+  - "Mindustry-Source/core/src/mindustry/content/Blocks.java:318-381 (floor heat attributes)"
 data: [00-data/blocks.json]
 depends: [WORLD.LIQUIDS.001, WORLD.CRAFTING.001]
 tags: [heat, HeatCrafter, HeatProducer, coolant, overheating, reactors, heatCapacity]
-tokens: 1519
+tokens: 1367
 ---
 
 ## In one sentence
@@ -39,7 +39,7 @@ Heat is a **scalar field with no fluid medium**: a heat source block stores a `h
 `HeatProducerBuild` drives heat towards `heatOutput × efficiency` every tick [src: HeatProducer.java:51]:
 
 ```
-heat = approachDelta(heat, heatOutput * efficiency, warmupRate * delta)   // warmupRate 默认 0.15
+heat = approachDelta(heat, heatOutput * efficiency, warmupRate * delta)   // warmupRate defaults to 0.15
 ```
 
 Note that `heat ` is an **absolute value**, not an output per second; `heatOutput` is simply the value it settles at. A `HeatProducer`'s `heatOutput` is entirely unrelated to a `ConsumePower`'s `usage`.
@@ -49,10 +49,10 @@ Note that `heat ` is an **absolute value**, not an output per second; `heatOutpu
 `BuildingComp.calculateHeat(sideHeat)` [src: BuildingComp.java:416-460]:
 
 ```
-for (每个相邻且同队且 instanceof HeatBlock 的 heater):
+for (each adjacent, same-team heater that is an instanceof HeatBlock):
     heat += heater.heat() / heater.size * contactPoints
-    // contactPoints = min(size/2 + heaterSize/2 - 中心距(格), min(heaterSize, size))
-    // 导热中继 splitHeat = true 时再 / 3
+    // contactPoints = min(size/2 + heaterSize/2 - center distance (tiles), min(heaterSize, size))
+    // divide by 3 again when a heat-transfer relay has splitHeat = true
 ```
 
 Three key properties:
@@ -85,7 +85,7 @@ In addition `shouldConsume()` requires `heat > 0` [src: HeatCrafter.java:56-58]:
 **Turrets** (`ReloadTurret`, the parent of every ItemTurret / LaserTurret) [src: ReloadTurret.java:30-33]:
 
 ```
-capacity = 冷却液.heatCapacity        // 无冷却液时按 0.4
+capacity = coolant.heatCapacity        // defaults to 0.4 without coolant
 reloadCounter += coolant.amount * efficiency * edelta * capacity * coolantMultiplier
 ```
 
@@ -118,13 +118,13 @@ Note that the `Liquid.coolant` field is only the first coarse sieve: slag / oil 
 Exactly one thing called "heat" in the whole game can run out of control: the **nuclear reactor (thorium-reactor)** [src: NuclearReactor.java:96-133]:
 
 ```
-fullness = 燃料数 / itemCapacity(30)
-heat += fullness * heating(0.005) * min(delta, 4)        // 有燃料且 enabled
-heat = max(0, heat - delta / ambientCooldownTime(1200))  // 没燃料时自然冷却
-maxUsed = min(当前冷却液量, heat / coolantPower(0.125))
-heat -= maxUsed * coolantPower ; 扣掉 maxUsed 冷却液
+fullness = fuel count / itemCapacity(30)
+heat += fullness * heating(0.005) * min(delta, 4)        // with fuel and enabled
+heat = max(0, heat - delta / ambientCooldownTime(1200))  // natural cooling without fuel
+maxUsed = min(current coolant amount, heat / coolantPower(0.125))
+heat -= maxUsed * coolantPower ; consume maxUsed coolant
 heat = clamp(heat, 0, 1)
-if (heat >= 0.999) { kill(); }                            // 爆炸
+if (heat >= 0.999) { kill(); }                            // explodes
 ```
 
 Plugging in the v160.7 parameters yields three hard numbers:

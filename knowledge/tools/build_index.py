@@ -121,7 +121,9 @@ def scan_evidence(root: Path):
     ed = root / "08-evidence"
     if not ed.is_dir():
         return out
-    for p in sorted(ed.rglob("*")):
+    # Path ordering is case-insensitive on WindowsPath; sort the rendered
+    # POSIX paths explicitly so generated navigation is stable across OSes.
+    for p in sorted(ed.rglob("*"), key=lambda path: path.as_posix()):
         rel_parts = p.relative_to(ed).parts
         if (not p.is_file()
                 or any(part.startswith("_") or part == "__pycache__" for part in rel_parts)):

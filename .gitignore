@@ -1,9 +1,9 @@
-# 上游源码树：各自带独立的 .git，本仓库不跟踪（需要时用 submodule）
+# Upstream source trees: each has its own .git and is not tracked here (add as a submodule if needed).
 /Mindustry-Source/
 /Arc-Source/
 
-# 已拆出去的独立项目：它们是本仓库的同级目录（D:\Develop\...），不再进本仓库。
-# 名字里的 assetsraw 在盘上叫 Mindustry_assetsraw，清单里仍按旧名挡住。
+# Independent projects split out of this repository are siblings under D:\Develop\... and are no longer tracked here.
+# The assetsraw directory is named Mindustry_assetsraw on disk; this ignore entry keeps blocking its former name.
 /assetsraw/
 /MBO/
 /ratio-calc/
@@ -12,24 +12,24 @@
 # server runtime data if a headless server is started from the repo root
 /config/
 
-# 生成物与垃圾
+# Generated artifacts and clutter
 /out/npmcache/
 __pycache__/
 *.pyc
 
-# out/ 是工作区：整目录忽略，免得几千个散文件把 `git status` 淹掉。
-# 产物都是可重建的（tools/ 里的脚本 + 知识库索引）；确实要留档的用 `git add -f`。
+# out/ is a workspace: ignore the whole directory so thousands of loose files do not flood `git status` output.
+# Outputs can be rebuilt from scripts in tools/ and the knowledge index; to keep an artifact, use `git add -f`.
 /out/
 
-# ── 公开面收敛：以下内容留在本机，不进仓库 ─────────────────────────────
-# 蓝图本体与私有仿真场景（配套 Logic/ 与 scenes/ 的路径，公开仓库只留工具链）。
-# 例外：scenes/scenarios/ 是场景运行器的模板，属于工具链本身，测试直接读它们。
+# ── Narrow the public surface: keep the following local, out of the repository ─────────────────────────────
+# Blueprint files and private simulation scenarios (paired with paths under Logic/ and scenes/; the public repository keeps only the toolchain).
+# Exception: scenes/scenarios/ contains scenario-runner templates that are part of the toolchain and read directly by tests.
 /Logic/
 /scenes/*
 !/scenes/scenarios/
 /maps/
 
-# 私人笔记
+# Private notes
 mlog工作笔记.md
 docs/Mlog辅助-*.md
 docs/N动态-方案-v1.md
@@ -37,14 +37,14 @@ docs/群控接收台-架构-v2.md
 docs/联机调试世界.md
 docs/地图-大肥鱼的调试世界.md
 
-# 一次性脚本（下划线开头的是临时补丁/探针/转储；tools/corpus 只留被知识库引用与门禁用到的）
+# One-off scripts (a leading underscore marks temporary patches, probes, or dumps; tools/corpus keeps only files used by the knowledge base and gates).
 /tools/dev/_*
 /tools/corpus/*
 !/tools/corpus/mine_idioms.py
 !/tools/corpus/check_corpus.py
 !/tools/corpus/instr_coverage.py
 
-# 系统文件
+# System files
 desktop.ini
 Thumbs.db
 .DS_Store
@@ -68,27 +68,27 @@ out/caime_scan*.txt
 # publishable export (own git repo) - /dist/mlog-toolkit
 /dist/
 
-# 本地打包产物
+# Local package outputs
 /out/_dist/
 /out/_packtest/
 /out/_exe/
 
-# 外部蓝图语料（tools/dev/fetch_schematics.py 重抓即可，不要入库）
+# External blueprint corpus (re-fetch with tools/dev/fetch_schematics.py; do not commit it).
 /logic-corpus/
 
-# 本地知识库：模型/依赖/索引都只在本机，不进仓库
+# Local knowledge base: models, dependencies, and indexes stay on this machine and are not tracked.
 /out/_kblibs/
 /out/_kbmodels/
 /out/_kb/
 
-# 知识库的 Python 3.11 依赖副本（3.12 用 out/_kblibs）
+# Python 3.11 dependency copy for the knowledge base (Python 3.12 uses out/_kblibs).
 /out/_kblibs311/
 
 # temporary probe scripts (archived, not tracked)
 /out/_archive/
 out/_publish/
 
-# benchmark 判官的工作目录（answer.mlog / itrace.tsv），产物不入库
+# Benchmark judge workspace (answer.mlog / itrace.tsv); outputs are not committed.
 bench/results/work/
 
 # Skill tool payloads are generated from /tools at release time.

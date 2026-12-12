@@ -1,5 +1,5 @@
 ---
-tokens: 527
+tokens: 502
 id: COMBAT.TURRET.116
 title: foreshadow — a 405-damage hammer at 500 world units
 domain: combat
@@ -9,7 +9,7 @@ conf: I
 src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:4203"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/foreshadow"
   - "jar:v160.7#blocks/foreshadow"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

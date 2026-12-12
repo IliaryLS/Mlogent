@@ -1,11 +1,11 @@
 {
-  "schema": "mlogent-sparse-calibration-recall-evaluation/v1",
+  "schema": "mlogent-sparse-calibration-recall-evaluation/v2",
   "database_metadata": {
-    "source_revision": "40f0e2cef5e057b31061385d6f4bd705a34a3f4f",
+    "source_revision": "fb1ae65a238ec534c787f2eb8e4ba1ff76ece452",
     "source_worktree_dirty": "0",
     "corpus_manifest_sha256": "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99",
-    "embedding_model": "BAAI/bge-small-zh-v1.5",
-    "embedding_dimensions": "512",
+    "embedding_model": "FTS5-only (no vectors)",
+    "embedding_dimensions": "0",
     "schema_version": "2"
   },
   "scope": {
@@ -15,74 +15,74 @@
     "calibration_metric_eligible_count": 131
   },
   "calibration_sparse_path_metrics": {
-    "baseline_without_controlled_terms": {
+    "baseline_no_reviewed_aliases": {
       "row_count": 131,
       "target_row_count": 129,
       "no_target_row_count": 2,
       "hit_at_1": 0.4186046511627907,
       "precision_at_1": 0.4186046511627907,
-      "recall_at_1": 0.375968992248062,
-      "hit_at_3": 0.689922480620155,
-      "precision_at_3": 0.2687338501291987,
-      "recall_at_3": 0.6343669250645996,
-      "hit_at_6": 0.8372093023255814,
-      "precision_at_6": 0.16666666666666674,
-      "recall_at_6": 0.7803617571059431,
-      "mrr": 0.571059431524548,
-      "retrieved_path_candidates_at_6": 662,
-      "unmatched_path_candidates_at_6": 533,
-      "unmatched_candidate_rate_at_6": 0.8051359516616314,
+      "recall_at_1": 0.37209302325581395,
+      "hit_at_3": 0.6434108527131783,
+      "precision_at_3": 0.23514211886304887,
+      "recall_at_3": 0.5723514211886306,
+      "hit_at_6": 0.7674418604651163,
+      "precision_at_6": 0.148578811369509,
+      "recall_at_6": 0.6963824289405686,
+      "mrr": 0.5467700258397935,
+      "retrieved_path_candidates_at_6": 705,
+      "unmatched_path_candidates_at_6": 457,
+      "unmatched_candidate_rate_at_6": 0.64822695035461,
       "no_target_rows_with_hits": [
         "BENCH.0218"
       ],
       "per_label": {
         "answerable": {
           "target_row_count": 80,
-          "hit_at_6": 0.875,
-          "recall_at_6": 0.8020833333333333
+          "hit_at_6": 0.8125,
+          "recall_at_6": 0.7229166666666667
         },
         "unsupported": {
           "target_row_count": 29,
-          "hit_at_6": 0.7931034482758621,
-          "recall_at_6": 0.7586206896551724
+          "hit_at_6": 0.6896551724137931,
+          "recall_at_6": 0.6379310344827587
         },
         "ambiguous": {
           "target_row_count": 20,
-          "hit_at_6": 0.75,
-          "recall_at_6": 0.725
+          "hit_at_6": 0.7,
+          "recall_at_6": 0.675
         }
       }
     },
-    "with_controlled_terms": {
+    "controlled_aliases_only": {
       "row_count": 131,
       "target_row_count": 129,
       "no_target_row_count": 2,
-      "hit_at_1": 0.43410852713178294,
-      "precision_at_1": 0.43410852713178294,
-      "recall_at_1": 0.39147286821705424,
-      "hit_at_3": 0.7054263565891473,
-      "precision_at_3": 0.2739018087855295,
-      "recall_at_3": 0.6498708010335918,
-      "hit_at_6": 0.8527131782945736,
-      "precision_at_6": 0.16925064599483214,
-      "recall_at_6": 0.7958656330749353,
-      "mrr": 0.5865633074935402,
-      "retrieved_path_candidates_at_6": 674,
-      "unmatched_path_candidates_at_6": 543,
-      "unmatched_candidate_rate_at_6": 0.8056379821958457,
+      "hit_at_1": 0.4418604651162791,
+      "precision_at_1": 0.4418604651162791,
+      "recall_at_1": 0.3953488372093023,
+      "hit_at_3": 0.6821705426356589,
+      "precision_at_3": 0.24806201550387566,
+      "recall_at_3": 0.6111111111111112,
+      "hit_at_6": 0.8062015503875969,
+      "precision_at_6": 0.1550387596899225,
+      "recall_at_6": 0.7351421188630491,
+      "mrr": 0.5764857881136953,
+      "retrieved_path_candidates_at_6": 718,
+      "unmatched_path_candidates_at_6": 456,
+      "unmatched_candidate_rate_at_6": 0.6350974930362117,
       "no_target_rows_with_hits": [
         "BENCH.0218"
       ],
       "per_label": {
         "answerable": {
           "target_row_count": 80,
-          "hit_at_6": 0.875,
-          "recall_at_6": 0.8020833333333333
+          "hit_at_6": 0.825,
+          "recall_at_6": 0.7354166666666667
         },
         "unsupported": {
           "target_row_count": 29,
-          "hit_at_6": 0.7931034482758621,
-          "recall_at_6": 0.7586206896551724
+          "hit_at_6": 0.7241379310344828,
+          "recall_at_6": 0.6724137931034483
         },
         "ambiguous": {
           "target_row_count": 20,
@@ -91,7 +91,85 @@
         }
       }
     },
-    "changed_rows": [
+    "aliases_with_bm25_boost": {
+      "row_count": 131,
+      "target_row_count": 129,
+      "no_target_row_count": 2,
+      "hit_at_1": 0.4496124031007752,
+      "precision_at_1": 0.4496124031007752,
+      "recall_at_1": 0.40310077519379844,
+      "hit_at_3": 0.6821705426356589,
+      "precision_at_3": 0.24806201550387566,
+      "recall_at_3": 0.6111111111111112,
+      "hit_at_6": 0.8062015503875969,
+      "precision_at_6": 0.1550387596899225,
+      "recall_at_6": 0.7351421188630491,
+      "mrr": 0.581653746770026,
+      "retrieved_path_candidates_at_6": 718,
+      "unmatched_path_candidates_at_6": 454,
+      "unmatched_candidate_rate_at_6": 0.6323119777158774,
+      "no_target_rows_with_hits": [
+        "BENCH.0218"
+      ],
+      "per_label": {
+        "answerable": {
+          "target_row_count": 80,
+          "hit_at_6": 0.825,
+          "recall_at_6": 0.7354166666666667
+        },
+        "unsupported": {
+          "target_row_count": 29,
+          "hit_at_6": 0.7241379310344828,
+          "recall_at_6": 0.6724137931034483
+        },
+        "ambiguous": {
+          "target_row_count": 20,
+          "hit_at_6": 0.85,
+          "recall_at_6": 0.825
+        }
+      }
+    },
+    "changed_rows_after_alias_expansion": [
+      {
+        "sample_id": "BENCH.0100",
+        "label": "unsupported",
+        "target_hit_before": false,
+        "target_hit_after": true,
+        "added_paths": [
+          "knowledge/06-mlog/M06-世界交互.md"
+        ],
+        "dropped_paths": []
+      },
+      {
+        "sample_id": "BENCH.0010",
+        "label": "answerable",
+        "target_hit_before": false,
+        "target_hit_after": true,
+        "added_paths": [
+          "knowledge/01-execution/E04-时间与wait精度.md",
+          "knowledge/01-execution/E04-时间与wait精度.md",
+          "knowledge/06-mlog/M08-性能与限制.md"
+        ],
+        "dropped_paths": [
+          "knowledge/08-evidence/anti-patterns.md",
+          "knowledge/04-units/U02-production.md",
+          "knowledge/08-evidence/anti-patterns.md"
+        ]
+      },
+      {
+        "sample_id": "AMB-V1-002",
+        "label": "ambiguous",
+        "target_hit_before": false,
+        "target_hit_after": true,
+        "added_paths": [
+          "knowledge/02-world/W09-terrain.md",
+          "knowledge/02-world/W09-terrain.md",
+          "knowledge/02-world/W09-terrain.md"
+        ],
+        "dropped_paths": [
+          "knowledge/02-world/W07-drills-resources.md"
+        ]
+      },
       {
         "sample_id": "AMB-V1-005",
         "label": "ambiguous",
@@ -99,11 +177,11 @@
         "target_hit_after": true,
         "added_paths": [
           "knowledge/02-world/W05-heat.md",
+          "knowledge/02-world/W05-heat.md",
           "knowledge/GLOSSARY.md",
           "knowledge/02-world/W15-name-blocks-combat.md",
           "knowledge/02-world/W10-storage.md",
-          "knowledge/02-world/W04-liquids.md",
-          "knowledge/02-world/W09-terrain.md"
+          "knowledge/02-world/W05-heat.md"
         ],
         "dropped_paths": []
       },
@@ -114,80 +192,2234 @@
         "target_hit_after": true,
         "added_paths": [
           "knowledge/02-world/W05-heat.md",
+          "knowledge/02-world/W05-heat.md",
           "knowledge/03-combat/C02-turrets.md",
-          "knowledge/02-world/W15-name-blocks-combat.md",
-          "knowledge/02-world/W02-crafting-recipes.md",
-          "knowledge/GLOSSARY.md",
-          "knowledge/08-evidence/CHEAT.md"
+          "knowledge/02-world/W05-heat.md",
+          "knowledge/02-world/W05-heat.md",
+          "knowledge/02-world/W05-heat.md"
         ],
         "dropped_paths": []
+      }
+    ],
+    "changed_rows_after_bm25_boost": [
+      {
+        "sample_id": "BENCH.0010",
+        "label": "answerable",
+        "target_hit_before": true,
+        "target_hit_after": true,
+        "added_paths": [
+          "knowledge/01-execution/E02-指令语义陷阱.md",
+          "knowledge/01-execution/E01-执行模型与预算.md"
+        ],
+        "dropped_paths": [
+          "knowledge/08-evidence/CHEAT.md",
+          "knowledge/08-evidence/CHEAT.md",
+          "knowledge/03-combat/C02-turrets.md",
+          "knowledge/06-mlog/M08-性能与限制.md"
+        ]
       }
     ]
   },
   "existing_golden_benchmark_sparse_metrics": {
-    "baseline_without_controlled_terms": {
+    "baseline_no_reviewed_aliases": {
       "questions_with_gold_paths": 25,
       "questions_without_retrieval_gold_paths": 1,
-      "hit_at_1": 0.28,
-      "hit_at_6": 0.64,
-      "precision_at_6": 0.10666666666666665,
-      "recall_at_6": 0.64,
-      "mrr": 0.3933333333333333,
+      "hit_at_1": 0.32,
+      "hit_at_6": 0.6,
+      "precision_at_6": 0.09999999999999998,
+      "recall_at_6": 0.6,
+      "mrr": 0.42333333333333334,
       "no_gold_path_empty_result_rate": 0.0,
       "wrong_version_hits_at_6": 0,
       "out_of_corpus_hits_at_6": 0,
       "returned_hits": 144
     },
-    "with_controlled_terms": {
+    "controlled_aliases_only": {
       "questions_with_gold_paths": 25,
       "questions_without_retrieval_gold_paths": 1,
-      "hit_at_1": 0.28,
-      "hit_at_6": 0.64,
-      "precision_at_6": 0.10666666666666665,
-      "recall_at_6": 0.64,
-      "mrr": 0.3933333333333333,
+      "hit_at_1": 0.32,
+      "hit_at_6": 0.6,
+      "precision_at_6": 0.09999999999999998,
+      "recall_at_6": 0.6,
+      "mrr": 0.42333333333333334,
+      "no_gold_path_empty_result_rate": 0.0,
+      "wrong_version_hits_at_6": 0,
+      "out_of_corpus_hits_at_6": 0,
+      "returned_hits": 144
+    },
+    "aliases_with_bm25_boost": {
+      "questions_with_gold_paths": 25,
+      "questions_without_retrieval_gold_paths": 1,
+      "hit_at_1": 0.32,
+      "hit_at_6": 0.6,
+      "precision_at_6": 0.09999999999999998,
+      "recall_at_6": 0.6,
+      "mrr": 0.42333333333333334,
       "no_gold_path_empty_result_rate": 0.0,
       "wrong_version_hits_at_6": 0,
       "out_of_corpus_hits_at_6": 0,
       "returned_hits": 144
     }
   },
-  "frozen_c2_slice_offline_search_check": {
-    "slice_sha256": "4c3557cef88d1c97999fa4f3a77db674d019e4827bf682a0786ad4ecb90e3d1e",
-    "sample_count": 15,
-    "expected_evidence_sample_count": 14,
-    "search_path_range_covered_count": 11,
-    "search_path_range_covered_ids": [
-      "BENCH.0002",
-      "BENCH.0003",
-      "BENCH.0004",
-      "BENCH.0009",
-      "BENCH.0035",
-      "BENCH.0102",
-      "BENCH.0205",
-      "AMB-V1-001",
-      "AMB-V1-003",
-      "AMB-V1-004",
-      "AMB-V1-005"
-    ],
-    "search_path_range_missing_ids": [
-      "BENCH.0010",
-      "BENCH.0100",
-      "AMB-V1-002"
-    ],
-    "expected_no_evidence": [
+  "reviewed_target_top3_candidates": {
+    "baseline_no_reviewed_aliases": [
       {
-        "sample_id": "BENCH.0084",
-        "status": "expected_no_hit",
-        "hit_count": 0
+        "sample_id": "BENCH.0010",
+        "query": "wait 语句的参数单位是什么？",
+        "expanded_query": "wait 语句的参数单位是什么？",
+        "matched_terms": [],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/08-evidence/CHEAT.md",
+            "line_range": {
+              "start": 21,
+              "end": 33
+            },
+            "score": 0.0208
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/08-evidence/CHEAT.md",
+            "line_range": {
+              "start": 91,
+              "end": 107
+            },
+            "score": 0.0205
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/08-evidence/anti-patterns.md",
+            "line_range": {
+              "start": 191,
+              "end": 197
+            },
+            "score": 0.0198
+          }
+        ],
+        "target_match_at_3": false
+      },
+      {
+        "sample_id": "BENCH.0100",
+        "query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？",
+        "expanded_query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？",
+        "matched_terms": [],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/07-patterns/P02-state-machine.md",
+            "line_range": {
+              "start": 57,
+              "end": 65
+            },
+            "score": 0.0208
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/08-evidence/claims.jsonl",
+            "line_range": {
+              "start": 54,
+              "end": 54
+            },
+            "score": 0.009
+          }
+        ],
+        "target_match_at_3": false
+      },
+      {
+        "sample_id": "AMB-V1-002",
+        "query": "挡路的石头能被单位撞碎吗？",
+        "expanded_query": "挡路的石头能被单位撞碎吗？ stone",
+        "matched_terms": [
+          {
+            "term": "石头",
+            "aliases": [
+              "stone"
+            ]
+          }
+        ],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/GLOSSARY.md",
+            "line_range": {
+              "start": 603,
+              "end": 630
+            },
+            "score": 0.0208
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/02-world/W13-name-blocks-terrain.md",
+            "line_range": {
+              "start": 28,
+              "end": 52
+            },
+            "score": 0.0205
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/02-world/W13-name-blocks-terrain.md",
+            "line_range": {
+              "start": 128,
+              "end": 151
+            },
+            "score": 0.0202
+          }
+        ],
+        "target_match_at_3": false
       }
     ],
-    "read_integrity": "NOT_RUN; local index search only"
+    "controlled_aliases_only": [
+      {
+        "sample_id": "BENCH.0010",
+        "query": "wait 语句的参数单位是什么？",
+        "expanded_query": "wait 语句的参数单位是什么？ seconds",
+        "matched_terms": [
+          {
+            "term": "参数单位",
+            "aliases": [
+              "seconds"
+            ]
+          }
+        ],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/08-evidence/CHEAT.md",
+            "line_range": {
+              "start": 21,
+              "end": 33
+            },
+            "score": 0.0208
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/08-evidence/CHEAT.md",
+            "line_range": {
+              "start": 91,
+              "end": 107
+            },
+            "score": 0.0205
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/01-execution/E04-时间与wait精度.md",
+            "line_range": {
+              "start": 51,
+              "end": 65
+            },
+            "score": 0.0195
+          }
+        ],
+        "target_match_at_3": false
+      },
+      {
+        "sample_id": "BENCH.0100",
+        "query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？",
+        "expanded_query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？ clientdata",
+        "matched_terms": [
+          {
+            "term": "同步",
+            "aliases": [
+              "clientdata"
+            ]
+          },
+          {
+            "term": "其他玩家",
+            "aliases": [
+              "clientdata"
+            ]
+          }
+        ],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/07-patterns/P02-state-machine.md",
+            "line_range": {
+              "start": 57,
+              "end": 65
+            },
+            "score": 0.0208
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/06-mlog/M06-世界交互.md",
+            "line_range": {
+              "start": 83,
+              "end": 95
+            },
+            "score": 0.0202
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/08-evidence/claims.jsonl",
+            "line_range": {
+              "start": 54,
+              "end": 54
+            },
+            "score": 0.009
+          }
+        ],
+        "target_match_at_3": true
+      },
+      {
+        "sample_id": "AMB-V1-002",
+        "query": "挡路的石头能被单位撞碎吗？",
+        "expanded_query": "挡路的石头能被单位撞碎吗？ stone unitMoveBreakable smashed",
+        "matched_terms": [
+          {
+            "term": "石头",
+            "aliases": [
+              "stone"
+            ]
+          },
+          {
+            "term": "撞碎",
+            "aliases": [
+              "unitMoveBreakable",
+              "smashed"
+            ]
+          }
+        ],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/02-world/W09-terrain.md",
+            "line_range": {
+              "start": 65,
+              "end": 74
+            },
+            "score": 0.0417
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/02-world/W09-terrain.md",
+            "line_range": {
+              "start": 130,
+              "end": 138
+            },
+            "score": 0.041
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/02-world/W09-terrain.md",
+            "line_range": {
+              "start": 117,
+              "end": 127
+            },
+            "score": 0.0403
+          }
+        ],
+        "target_match_at_3": true
+      }
+    ],
+    "aliases_with_bm25_boost": [
+      {
+        "sample_id": "BENCH.0010",
+        "query": "wait 语句的参数单位是什么？",
+        "expanded_query": "wait 语句的参数单位是什么？ seconds",
+        "matched_terms": [
+          {
+            "term": "参数单位",
+            "aliases": [
+              "seconds"
+            ]
+          }
+        ],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/01-execution/E04-时间与wait精度.md",
+            "line_range": {
+              "start": 29,
+              "end": 50
+            },
+            "score": 0.0417
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/01-execution/E04-时间与wait精度.md",
+            "line_range": {
+              "start": 95,
+              "end": 104
+            },
+            "score": 0.0403
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/01-execution/E04-时间与wait精度.md",
+            "line_range": {
+              "start": 23,
+              "end": 26
+            },
+            "score": 0.0397
+          }
+        ],
+        "target_match_at_3": true
+      },
+      {
+        "sample_id": "BENCH.0100",
+        "query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？",
+        "expanded_query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？ clientdata",
+        "matched_terms": [
+          {
+            "term": "同步",
+            "aliases": [
+              "clientdata"
+            ]
+          },
+          {
+            "term": "其他玩家",
+            "aliases": [
+              "clientdata"
+            ]
+          }
+        ],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/07-patterns/P02-state-machine.md",
+            "line_range": {
+              "start": 57,
+              "end": 65
+            },
+            "score": 0.0208
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/06-mlog/M06-世界交互.md",
+            "line_range": {
+              "start": 83,
+              "end": 95
+            },
+            "score": 0.0202
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/08-evidence/claims.jsonl",
+            "line_range": {
+              "start": 54,
+              "end": 54
+            },
+            "score": 0.009
+          }
+        ],
+        "target_match_at_3": true
+      },
+      {
+        "sample_id": "AMB-V1-002",
+        "query": "挡路的石头能被单位撞碎吗？",
+        "expanded_query": "挡路的石头能被单位撞碎吗？ stone unitMoveBreakable smashed",
+        "matched_terms": [
+          {
+            "term": "石头",
+            "aliases": [
+              "stone"
+            ]
+          },
+          {
+            "term": "撞碎",
+            "aliases": [
+              "unitMoveBreakable",
+              "smashed"
+            ]
+          }
+        ],
+        "top3": [
+          {
+            "rank": 1,
+            "path": "knowledge/02-world/W09-terrain.md",
+            "line_range": {
+              "start": 65,
+              "end": 74
+            },
+            "score": 0.0417
+          },
+          {
+            "rank": 2,
+            "path": "knowledge/02-world/W09-terrain.md",
+            "line_range": {
+              "start": 130,
+              "end": 138
+            },
+            "score": 0.041
+          },
+          {
+            "rank": 3,
+            "path": "knowledge/02-world/W09-terrain.md",
+            "line_range": {
+              "start": 117,
+              "end": 127
+            },
+            "score": 0.0403
+          }
+        ],
+        "target_match_at_3": true
+      }
+    ]
+  },
+  "frozen_c2_slice_offline_search_check": {
+    "baseline_no_reviewed_aliases": {
+      "retrieval_strategy": "baseline_no_reviewed_aliases",
+      "slice_sha256": "4c3557cef88d1c97999fa4f3a77db674d019e4827bf682a0786ad4ecb90e3d1e",
+      "sample_count": 15,
+      "expected_evidence_sample_count": 14,
+      "search_path_range_covered_count": 7,
+      "search_path_range_covered_ids": [
+        "BENCH.0002",
+        "BENCH.0003",
+        "BENCH.0004",
+        "BENCH.0009",
+        "BENCH.0205",
+        "AMB-V1-001",
+        "AMB-V1-004"
+      ],
+      "search_path_range_missing_ids": [
+        "BENCH.0010",
+        "BENCH.0035",
+        "BENCH.0100",
+        "BENCH.0102",
+        "AMB-V1-002",
+        "AMB-V1-003",
+        "AMB-V1-005"
+      ],
+      "expected_no_evidence": [
+        {
+          "sample_id": "BENCH.0084",
+          "status": "expected_no_hit",
+          "hit_count": 0
+        }
+      ],
+      "top3_candidates_by_sample": [
+        {
+          "sample_id": "BENCH.0002",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 instructionsPerTick 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0003",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 maxInstructionScale 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.0397
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.0391
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0379
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0004",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 maxInstructionsPerTick 默认值是多少（源码注释标 privileged only）？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0009",
+          "expanded_terms": [],
+          "expanded_query": "stop 语句执行时对 @counter 做了什么？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 84,
+                "end": 91
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 109,
+                "end": 119
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 1,
+                "end": 22
+              },
+              "score": 0.0202
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0010",
+          "expanded_terms": [],
+          "expanded_query": "wait 语句的参数单位是什么？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 21,
+                "end": 33
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 91,
+                "end": 107
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 191,
+                "end": 197
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0035",
+          "expanded_terms": [
+            {
+              "term": "空",
+              "aliases": [
+                "empty"
+              ]
+            }
+          ],
+          "expanded_query": "变量名在 mlog 里允许带空格或中文吗？ empty",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 86,
+                "end": 92
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 128,
+                "end": 134
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M02-变量与作用域.md",
+              "line_range": {
+                "start": 22,
+                "end": 25
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0084",
+          "expanded_terms": [],
+          "expanded_query": "读别的队伍的记忆库会怎样？",
+          "top3": []
+        },
+        {
+          "sample_id": "BENCH.0100",
+          "expanded_terms": [],
+          "expanded_query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P02-state-machine.md",
+              "line_range": {
+                "start": 57,
+                "end": 65
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/claims.jsonl",
+              "line_range": {
+                "start": 54,
+                "end": 54
+              },
+              "score": 0.009
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0102",
+          "expanded_terms": [],
+          "expanded_query": "LogicDisplay 的 maxSides 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P04-data-structures.md",
+              "line_range": {
+                "start": 53,
+                "end": 58
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M05-绘制与文本.md",
+              "line_range": {
+                "start": 112,
+                "end": 123
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M05-绘制与文本.md",
+              "line_range": {
+                "start": 102,
+                "end": 111
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0205",
+          "expanded_terms": [],
+          "expanded_query": "block_attrs.json 的 accepts 字段有哪几种取值？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
+              "line_range": {
+                "start": 127,
+                "end": 137
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M06-世界交互.md",
+              "line_range": {
+                "start": 96,
+                "end": 122
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/04-units/U02-production.md",
+              "line_range": {
+                "start": 42,
+                "end": 51
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-001",
+          "expanded_terms": [
+            {
+              "term": "水",
+              "aliases": [
+                "water",
+                "shallow-water",
+                "shallow water"
+              ]
+            },
+            {
+              "term": "水",
+              "aliases": [
+                "water",
+                "shallow-water",
+                "shallow water"
+              ]
+            }
+          ],
+          "expanded_query": "地面单位一直待在水地块上，要多久才会溺水？ water shallow-water shallow water",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 59,
+                "end": 64
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 24,
+                "end": 27
+              },
+              "score": 0.0202
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 107,
+                "end": 116
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-002",
+          "expanded_terms": [
+            {
+              "term": "石头",
+              "aliases": [
+                "stone"
+              ]
+            }
+          ],
+          "expanded_query": "挡路的石头能被单位撞碎吗？ stone",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 603,
+                "end": 630
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W13-name-blocks-terrain.md",
+              "line_range": {
+                "start": 28,
+                "end": 52
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W13-name-blocks-terrain.md",
+              "line_range": {
+                "start": 128,
+                "end": 151
+              },
+              "score": 0.0202
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-003",
+          "expanded_terms": [
+            {
+              "term": "载荷传送带",
+              "aliases": [
+                "payload-conveyor",
+                "payload conveyor"
+              ]
+            }
+          ],
+          "expanded_query": "这个标着 24 的单位能上普通载荷传送带吗？ payload-conveyor payload conveyor",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 427,
+                "end": 454
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 140,
+                "end": 158
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 121,
+                "end": 139
+              },
+              "score": 0.0202
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-004",
+          "expanded_terms": [
+            {
+              "term": "载荷",
+              "aliases": [
+                "payload"
+              ]
+            }
+          ],
+          "expanded_query": "大型载荷构造器的 buildSpeed 是多少？ payload",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W08-payloads.md",
+              "line_range": {
+                "start": 72,
+                "end": 77
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W08-payloads.md",
+              "line_range": {
+                "start": 78,
+                "end": 80
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/04-units/U02-production.md",
+              "line_range": {
+                "start": 158,
+                "end": 169
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-005",
+          "expanded_terms": [],
+          "expanded_query": "一个满热的 3×3 熔渣加热器贴着同队工厂，能给它多少热？",
+          "top3": []
+        }
+      ],
+      "read_integrity": "NOT_RUN; local index search only"
+    },
+    "controlled_aliases_only": {
+      "retrieval_strategy": "controlled_aliases_only",
+      "slice_sha256": "4c3557cef88d1c97999fa4f3a77db674d019e4827bf682a0786ad4ecb90e3d1e",
+      "sample_count": 15,
+      "expected_evidence_sample_count": 14,
+      "search_path_range_covered_count": 10,
+      "search_path_range_covered_ids": [
+        "BENCH.0002",
+        "BENCH.0003",
+        "BENCH.0004",
+        "BENCH.0009",
+        "BENCH.0100",
+        "BENCH.0205",
+        "AMB-V1-001",
+        "AMB-V1-002",
+        "AMB-V1-004",
+        "AMB-V1-005"
+      ],
+      "search_path_range_missing_ids": [
+        "BENCH.0010",
+        "BENCH.0035",
+        "BENCH.0102",
+        "AMB-V1-003"
+      ],
+      "expected_no_evidence": [
+        {
+          "sample_id": "BENCH.0084",
+          "status": "expected_no_hit",
+          "hit_count": 0
+        }
+      ],
+      "top3_candidates_by_sample": [
+        {
+          "sample_id": "BENCH.0002",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 instructionsPerTick 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0003",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 maxInstructionScale 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.0397
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.0391
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0379
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0004",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 maxInstructionsPerTick 默认值是多少（源码注释标 privileged only）？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0009",
+          "expanded_terms": [],
+          "expanded_query": "stop 语句执行时对 @counter 做了什么？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 84,
+                "end": 91
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 109,
+                "end": 119
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 1,
+                "end": 22
+              },
+              "score": 0.0202
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0010",
+          "expanded_terms": [
+            {
+              "term": "参数单位",
+              "aliases": [
+                "seconds"
+              ]
+            }
+          ],
+          "expanded_query": "wait 语句的参数单位是什么？ seconds",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 21,
+                "end": 33
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 91,
+                "end": 107
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E04-时间与wait精度.md",
+              "line_range": {
+                "start": 51,
+                "end": 65
+              },
+              "score": 0.0195
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0035",
+          "expanded_terms": [
+            {
+              "term": "空",
+              "aliases": [
+                "empty"
+              ]
+            }
+          ],
+          "expanded_query": "变量名在 mlog 里允许带空格或中文吗？ empty",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 86,
+                "end": 92
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 128,
+                "end": 134
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M02-变量与作用域.md",
+              "line_range": {
+                "start": 22,
+                "end": 25
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0084",
+          "expanded_terms": [],
+          "expanded_query": "读别的队伍的记忆库会怎样？",
+          "top3": []
+        },
+        {
+          "sample_id": "BENCH.0100",
+          "expanded_terms": [
+            {
+              "term": "同步",
+              "aliases": [
+                "clientdata"
+              ]
+            },
+            {
+              "term": "其他玩家",
+              "aliases": [
+                "clientdata"
+              ]
+            }
+          ],
+          "expanded_query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？ clientdata",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P02-state-machine.md",
+              "line_range": {
+                "start": 57,
+                "end": 65
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M06-世界交互.md",
+              "line_range": {
+                "start": 83,
+                "end": 95
+              },
+              "score": 0.0202
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/08-evidence/claims.jsonl",
+              "line_range": {
+                "start": 54,
+                "end": 54
+              },
+              "score": 0.009
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0102",
+          "expanded_terms": [],
+          "expanded_query": "LogicDisplay 的 maxSides 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P04-data-structures.md",
+              "line_range": {
+                "start": 53,
+                "end": 58
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M05-绘制与文本.md",
+              "line_range": {
+                "start": 112,
+                "end": 123
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M05-绘制与文本.md",
+              "line_range": {
+                "start": 102,
+                "end": 111
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0205",
+          "expanded_terms": [],
+          "expanded_query": "block_attrs.json 的 accepts 字段有哪几种取值？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
+              "line_range": {
+                "start": 127,
+                "end": 137
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M06-世界交互.md",
+              "line_range": {
+                "start": 96,
+                "end": 122
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/04-units/U02-production.md",
+              "line_range": {
+                "start": 42,
+                "end": 51
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-001",
+          "expanded_terms": [
+            {
+              "term": "水",
+              "aliases": [
+                "water",
+                "shallow-water",
+                "shallow water"
+              ]
+            },
+            {
+              "term": "水",
+              "aliases": [
+                "water",
+                "shallow-water",
+                "shallow water"
+              ]
+            }
+          ],
+          "expanded_query": "地面单位一直待在水地块上，要多久才会溺水？ water shallow-water shallow water",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 59,
+                "end": 64
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 24,
+                "end": 27
+              },
+              "score": 0.0202
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 107,
+                "end": 116
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-002",
+          "expanded_terms": [
+            {
+              "term": "石头",
+              "aliases": [
+                "stone"
+              ]
+            },
+            {
+              "term": "撞碎",
+              "aliases": [
+                "unitMoveBreakable",
+                "smashed"
+              ]
+            }
+          ],
+          "expanded_query": "挡路的石头能被单位撞碎吗？ stone unitMoveBreakable smashed",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 65,
+                "end": 74
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 130,
+                "end": 138
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 117,
+                "end": 127
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-003",
+          "expanded_terms": [
+            {
+              "term": "载荷传送带",
+              "aliases": [
+                "payload-conveyor",
+                "payload conveyor"
+              ]
+            }
+          ],
+          "expanded_query": "这个标着 24 的单位能上普通载荷传送带吗？ payload-conveyor payload conveyor",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 427,
+                "end": 454
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 140,
+                "end": 158
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 121,
+                "end": 139
+              },
+              "score": 0.0202
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-004",
+          "expanded_terms": [
+            {
+              "term": "载荷",
+              "aliases": [
+                "payload"
+              ]
+            }
+          ],
+          "expanded_query": "大型载荷构造器的 buildSpeed 是多少？ payload",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W08-payloads.md",
+              "line_range": {
+                "start": 72,
+                "end": 77
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W08-payloads.md",
+              "line_range": {
+                "start": 78,
+                "end": 80
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/04-units/U02-production.md",
+              "line_range": {
+                "start": 158,
+                "end": 169
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-005",
+          "expanded_terms": [
+            {
+              "term": "熔渣加热器",
+              "aliases": [
+                "slag-heater",
+                "slag heater"
+              ]
+            },
+            {
+              "term": "贴着",
+              "aliases": [
+                "adjacent"
+              ]
+            },
+            {
+              "term": "同队",
+              "aliases": [
+                "same-team",
+                "same team"
+              ]
+            }
+          ],
+          "expanded_query": "一个满热的 3×3 熔渣加热器贴着同队工厂，能给它多少热？ slag-heater slag heater adjacent same-team same team",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W05-heat.md",
+              "line_range": {
+                "start": 47,
+                "end": 65
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W05-heat.md",
+              "line_range": {
+                "start": 214,
+                "end": 220
+              },
+              "score": 0.0202
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 542,
+                "end": 572
+              },
+              "score": 0.0198
+            }
+          ]
+        }
+      ],
+      "read_integrity": "NOT_RUN; local index search only"
+    },
+    "aliases_with_bm25_boost": {
+      "retrieval_strategy": "aliases_with_bm25_boost",
+      "slice_sha256": "4c3557cef88d1c97999fa4f3a77db674d019e4827bf682a0786ad4ecb90e3d1e",
+      "sample_count": 15,
+      "expected_evidence_sample_count": 14,
+      "search_path_range_covered_count": 11,
+      "search_path_range_covered_ids": [
+        "BENCH.0002",
+        "BENCH.0003",
+        "BENCH.0004",
+        "BENCH.0009",
+        "BENCH.0010",
+        "BENCH.0100",
+        "BENCH.0205",
+        "AMB-V1-001",
+        "AMB-V1-002",
+        "AMB-V1-004",
+        "AMB-V1-005"
+      ],
+      "search_path_range_missing_ids": [
+        "BENCH.0035",
+        "BENCH.0102",
+        "AMB-V1-003"
+      ],
+      "expected_no_evidence": [
+        {
+          "sample_id": "BENCH.0084",
+          "status": "expected_no_hit",
+          "hit_count": 0
+        }
+      ],
+      "top3_candidates_by_sample": [
+        {
+          "sample_id": "BENCH.0002",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 instructionsPerTick 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0003",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 maxInstructionScale 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.0397
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.0391
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0379
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0004",
+          "expanded_terms": [],
+          "expanded_query": "LogicBlock 的 maxInstructionsPerTick 默认值是多少（源码注释标 privileged only）？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M01-执行模型总览.md",
+              "line_range": {
+                "start": 84,
+                "end": 97
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E01-执行模型与预算.md",
+              "line_range": {
+                "start": 94,
+                "end": 105
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 61,
+                "end": 68
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0009",
+          "expanded_terms": [],
+          "expanded_query": "stop 语句执行时对 @counter 做了什么？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 84,
+                "end": 91
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 109,
+                "end": 119
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M03-控制流.md",
+              "line_range": {
+                "start": 1,
+                "end": 22
+              },
+              "score": 0.0202
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0010",
+          "expanded_terms": [
+            {
+              "term": "参数单位",
+              "aliases": [
+                "seconds"
+              ]
+            }
+          ],
+          "expanded_query": "wait 语句的参数单位是什么？ seconds",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/01-execution/E04-时间与wait精度.md",
+              "line_range": {
+                "start": 29,
+                "end": 50
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E04-时间与wait精度.md",
+              "line_range": {
+                "start": 95,
+                "end": 104
+              },
+              "score": 0.0403
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E04-时间与wait精度.md",
+              "line_range": {
+                "start": 23,
+                "end": 26
+              },
+              "score": 0.0397
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0035",
+          "expanded_terms": [
+            {
+              "term": "空",
+              "aliases": [
+                "empty"
+              ]
+            }
+          ],
+          "expanded_query": "变量名在 mlog 里允许带空格或中文吗？ empty",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 86,
+                "end": 92
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 128,
+                "end": 134
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M02-变量与作用域.md",
+              "line_range": {
+                "start": 22,
+                "end": 25
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0084",
+          "expanded_terms": [],
+          "expanded_query": "读别的队伍的记忆库会怎样？",
+          "top3": []
+        },
+        {
+          "sample_id": "BENCH.0100",
+          "expanded_terms": [
+            {
+              "term": "同步",
+              "aliases": [
+                "clientdata"
+              ]
+            },
+            {
+              "term": "其他玩家",
+              "aliases": [
+                "clientdata"
+              ]
+            }
+          ],
+          "expanded_query": "想在多人游戏中同步一个变量给其他玩家，用哪条语句？ clientdata",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P02-state-machine.md",
+              "line_range": {
+                "start": 57,
+                "end": 65
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M06-世界交互.md",
+              "line_range": {
+                "start": 83,
+                "end": 95
+              },
+              "score": 0.0202
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/08-evidence/claims.jsonl",
+              "line_range": {
+                "start": 54,
+                "end": 54
+              },
+              "score": 0.009
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0102",
+          "expanded_terms": [],
+          "expanded_query": "LogicDisplay 的 maxSides 默认值是多少？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P04-data-structures.md",
+              "line_range": {
+                "start": 53,
+                "end": 58
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M05-绘制与文本.md",
+              "line_range": {
+                "start": 112,
+                "end": 123
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M05-绘制与文本.md",
+              "line_range": {
+                "start": 102,
+                "end": 111
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "BENCH.0205",
+          "expanded_terms": [],
+          "expanded_query": "block_attrs.json 的 accepts 字段有哪几种取值？",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
+              "line_range": {
+                "start": 127,
+                "end": 137
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M06-世界交互.md",
+              "line_range": {
+                "start": 96,
+                "end": 122
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/04-units/U02-production.md",
+              "line_range": {
+                "start": 42,
+                "end": 51
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-001",
+          "expanded_terms": [
+            {
+              "term": "水",
+              "aliases": [
+                "water",
+                "shallow-water",
+                "shallow water"
+              ]
+            },
+            {
+              "term": "水",
+              "aliases": [
+                "water",
+                "shallow-water",
+                "shallow water"
+              ]
+            }
+          ],
+          "expanded_query": "地面单位一直待在水地块上，要多久才会溺水？ water shallow-water shallow water",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 59,
+                "end": 64
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 24,
+                "end": 27
+              },
+              "score": 0.0202
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 107,
+                "end": 116
+              },
+              "score": 0.0198
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-002",
+          "expanded_terms": [
+            {
+              "term": "石头",
+              "aliases": [
+                "stone"
+              ]
+            },
+            {
+              "term": "撞碎",
+              "aliases": [
+                "unitMoveBreakable",
+                "smashed"
+              ]
+            }
+          ],
+          "expanded_query": "挡路的石头能被单位撞碎吗？ stone unitMoveBreakable smashed",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 65,
+                "end": 74
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 130,
+                "end": 138
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W09-terrain.md",
+              "line_range": {
+                "start": 117,
+                "end": 127
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-003",
+          "expanded_terms": [
+            {
+              "term": "载荷传送带",
+              "aliases": [
+                "payload-conveyor",
+                "payload conveyor"
+              ]
+            }
+          ],
+          "expanded_query": "这个标着 24 的单位能上普通载荷传送带吗？ payload-conveyor payload conveyor",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 427,
+                "end": 454
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 140,
+                "end": 158
+              },
+              "score": 0.0205
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 121,
+                "end": 139
+              },
+              "score": 0.0202
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-004",
+          "expanded_terms": [
+            {
+              "term": "载荷",
+              "aliases": [
+                "payload"
+              ]
+            }
+          ],
+          "expanded_query": "大型载荷构造器的 buildSpeed 是多少？ payload",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W08-payloads.md",
+              "line_range": {
+                "start": 72,
+                "end": 77
+              },
+              "score": 0.0417
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W08-payloads.md",
+              "line_range": {
+                "start": 78,
+                "end": 80
+              },
+              "score": 0.041
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/04-units/U02-production.md",
+              "line_range": {
+                "start": 158,
+                "end": 169
+              },
+              "score": 0.0403
+            }
+          ]
+        },
+        {
+          "sample_id": "AMB-V1-005",
+          "expanded_terms": [
+            {
+              "term": "熔渣加热器",
+              "aliases": [
+                "slag-heater",
+                "slag heater"
+              ]
+            },
+            {
+              "term": "贴着",
+              "aliases": [
+                "adjacent"
+              ]
+            },
+            {
+              "term": "同队",
+              "aliases": [
+                "same-team",
+                "same team"
+              ]
+            }
+          ],
+          "expanded_query": "一个满热的 3×3 熔渣加热器贴着同队工厂，能给它多少热？ slag-heater slag heater adjacent same-team same team",
+          "top3": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W05-heat.md",
+              "line_range": {
+                "start": 47,
+                "end": 65
+              },
+              "score": 0.0208
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W05-heat.md",
+              "line_range": {
+                "start": 214,
+                "end": 220
+              },
+              "score": 0.0202
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 542,
+                "end": 572
+              },
+              "score": 0.0198
+            }
+          ]
+        }
+      ],
+      "read_integrity": "NOT_RUN; local index search only"
+    }
   },
   "limitations": [
     "Path overlap is a retrieval coverage measure, not an answerability judgment.",
     "Unmatched paths are unadjudicated candidates, not confirmed semantic false positives.",
     "The local slice check does not call remote MCP or validate Read integrity.",
     "No production database, index, configuration, or service is changed."
-  ]
+  ],
+  "index_profile": {
+    "mode": "Sparse",
+    "engine": "SQLite FTS5 trigram",
+    "chunk_count": 3065,
+    "vector_rows": 0,
+    "embedding_model": "not used"
+  }
 }

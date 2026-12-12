@@ -15,7 +15,7 @@ src:
 data: [00-data/bullets.json]
 depends: [COMBAT.DAMAGE.001, COMBAT.TURRET.001]
 tags: [bullet, ballistics, range, pierce, splash, lightning, fragments, drag]
-tokens: 746
+tokens: 674
 ---
 
 ## In one line
@@ -27,9 +27,9 @@ A bullet's **real range = speed × lifetime (px/tick × tick)**, a separate numb
 ### 1. Range
 
 ```
-无阻力:  bulletRange = speed * lifetime                      // 单位 px
-有阻力:  bulletRange = speed * (1 - pow(1 - drag, lifetime)) / drag
-实际:    最终射程 = max(bulletRange, maxRange)                 // 若 maxRange > 0
+No drag:  bulletRange = speed * lifetime                      // unit: px
+With drag:  bulletRange = speed * (1 - pow(1 - drag, lifetime)) / drag
+Final range = max(bulletRange, maxRange)                 // if maxRange > 0
 ```
 
 - `speed` is in **px/tick** (1 tile = 8px, 60 tick = 1s). Speed 3.5 → 210 px/s ≈ 26 tiles/s.
@@ -39,11 +39,11 @@ A bullet's **real range = speed × lifetime (px/tick × tick)**, a separate numb
 ### 2. Piercing
 
 ```
-pierce = false           → 命中首个目标后消失
-pierce = true            → 继续飞
-pierceCap = -1（默认）   → 贯穿数无上限；>0 则命中 N 个后停止
-pierceDamageFactor > 0   → 每穿一个目标，伤害按 initialHealth * factor 递减
-removeAfterPierce = true → damage 归零即移除
+pierce = false           → is removed after hitting the first target
+pierce = true            → continues traveling
+pierceCap = -1 (default)   → unlimited penetrations; >0 stops after N hits
+pierceDamageFactor > 0   → damage decreases by initialHealth * factor for each target penetrated
+removeAfterPierce = true → is removed when damage reaches zero
 ```
 
 reign's bullet has `pierce cap 10`: a single shot can punch through at most 10 units.
@@ -51,11 +51,11 @@ reign's bullet has `pierce cap 10`: a single shot can punch through at most 10 u
 ### 3. Splash
 
 ```
-splashDamageRadius = -1（默认）→ 无溅射（>0 才结算）
-溅射伤害 = Damage.damage(..., splashDamage * b.damageMultiplier(), ...)
-边缘衰减 = lerp(1 - dist/radius, 1, 0.4)   // 边缘 40%
-splashDamagePierce = true → 溅射无视护甲
-scaledSplashDamage = true → 溅射按子弹伤害缩放
+splashDamageRadius = -1 (default) → no splash (processed only when >0)
+Splash damage = Damage.damage(..., splashDamage * b.damageMultiplier(), ...)
+Edge falloff = lerp(1 - dist/radius, 1, 0.4)   // 40% at the edge
+splashDamagePierce = true → splash ignores armor
+scaledSplashDamage = true → splash scales with bullet damage
 ```
 
 **The splash radius is in pixels** (divide by 8 for tiles): fortress's artillery `splash 80 r35` = 35px ≈ 4.4 tiles.
@@ -63,10 +63,10 @@ scaledSplashDamage = true → 溅射按子弹伤害缩放
 ### 4. Lightning and fragments (secondary damage after a hit)
 
 ```
-lightning > 0 → 命中时在落点生成 lightning 条闪电
-lightningDamage < 0 → 用子弹自身 damage（默认 -1，即"等于弹伤"）
-lightningLength = 5（默认），lightningLengthRand = 0
-fragBullets = 9（默认）→ 命中/消失时炸出 9 个碎片
+lightning > 0 → spawns lightning bolts at the impact point
+lightningDamage < 0 → uses the bullet's own damage (default -1, i.e. equal to bullet damage)
+lightningLength = 5 (default), lightningLengthRand = 0
+fragBullets = 9 (default) → spawns 9 fragments on hit or disappearance
 fragVelocityMin/Max = 0.2 / 1.0；fragLifeMin/Max = 1.0
 ```
 

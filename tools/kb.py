@@ -32,6 +32,8 @@ import sqlite3
 import sys
 import threading
 import uuid
+
+import knowledge_corpus
 from pathlib import Path
 
 for _s in (sys.stdin, sys.stdout, sys.stderr):
@@ -129,14 +131,15 @@ def _version_matches(requested: str, versions) -> bool:
 #     （docs/ 与 tools/*.py 一并可召回）；显式 kind= 时无论开关都放行全库。
 #     注意：工具/文档类问题在默认档下**根本召回不到源码**，题面一变换就只见近义词——CLI 会
 #     在最高 sim < 0.45 时提示改用 --kind 或置 0。
-#   B KB_DEDUPE_FILE=1（默认）按文件去重（k 数文档，同文件 top3 块合并、正文裁 1200 字）；=0 返回 top-k 块（旧行为）
+#   B Search 始终返回独立 Chunk；KB_DEDUPE_FILE 仅为旧环境兼容保留，不再合并范围。
 #   C KB_ASCII_BOOST=0     FTS 标识符加权（×2）+ dense 权重下调（0.7）
 def _flag(name: str, default: str = "1") -> bool:
     return os.environ.get(name, default).strip().lower() not in ("0", "false", "no", "off", "")
 
 
 ONLY_KNOWLEDGE = _flag("KB_ONLY_KNOWLEDGE")
-DEDUPE_FILE = _flag("KB_DEDUPE_FILE")
+# Deprecated compatibility flag. Search results always preserve one exact Chunk per hit.
+DEDUPE_FILE = False
 ASCII_BOOST = _flag("KB_ASCII_BOOST")
 ASCII_DENSE_WEIGHT = float(os.environ.get("KB_ASCII_DENSE_WEIGHT", "0.7"))
 CANDIDATES = int(os.environ.get("KB_CANDIDATES", "40"))
@@ -189,7 +192,8 @@ def _reranker():
 
 
 # ---------------------------------------------------------------- chunking
-def _section_chunks(text: str, path: str, kind: str) -> list[dict]:
+def _section_chunks(text: str, path: str, kind: str,
+                    *, chunker_version: str = "kb-chunker-v4") -> list[dict]:
     """Split markdown, source blocks, or generated data summaries into chunks."""
     out: list[dict] = []
     if kind == "data":
@@ -230,17 +234,29 @@ def _section_chunks(text: str, path: str, kind: str) -> list[dict]:
 
     def flush(end_line: int):
         nonlocal cur, cur_start
-        body = "\n".join(cur).strip()
-        if body:
-            lines = body.splitlines()
-            # 标题行本身已经在 body 里了，别再加一次前缀（之前每个块标题都出现两遍）
-            if lines and re.match(r"^#{1,4} ", lines[0]):
-                body = "\n".join(lines[1:]).strip()
-            prefix = f"# {heading}\n" if heading else ""
+        if chunker_version == "kb-chunker-v3":
+            # Keep v1-v5 chunk bytes reproducible. Their historical heading
+            # normalization is intentionally isolated to their pinned v3.
+            body = "\n".join(cur).strip()
             if body:
-                for piece, ps, pe in _split_long(prefix + body, cur_start, 1400):
+                lines = body.splitlines()
+                if lines and re.match(r"^#{1,4} ", lines[0]):
+                    body = "\n".join(lines[1:]).strip()
+                prefix = f"# {heading}\n" if heading else ""
+                if body:
+                    for piece, ps, pe in _split_long(prefix + body, cur_start, 1400):
+                        out.append({"path": path, "start": ps, "end": pe, "kind": kind,
+                                    "heading": heading, "text": piece})
+        elif chunker_version == "kb-chunker-v4":
+            # Keep original physical lines so Search evidence remains addressable
+            # by Read at the same source lines.
+            body = "\n".join(cur)
+            if body.strip():
+                for piece, ps, pe in _split_long(body, cur_start, 1400):
                     out.append({"path": path, "start": ps, "end": pe, "kind": kind,
                                 "heading": heading, "text": piece})
+        else:
+            raise ValueError(f"unsupported chunker version: {chunker_version}")
         cur = []
 
     for i, line in enumerate(lines, 1):
@@ -364,11 +380,12 @@ def _rel(p: Path) -> str:
             return p.name
 
 
-def _knowledge_files(*, allow_missing: bool = False) -> list[Path]:
+def _knowledge_files(*, allow_missing: bool = False, directory: Path | None = None) -> list[Path]:
     """Return article sources listed in the checked-in knowledge index only."""
-    if not KNOWLEDGE_DIR.is_dir():
+    directory = KNOWLEDGE_DIR if directory is None else directory
+    if not directory.is_dir():
         return []
-    index_path = KNOWLEDGE_DIR / "index.json"
+    index_path = directory / "index.json"
     try:
         index = json.loads(index_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -381,7 +398,7 @@ def _knowledge_files(*, allow_missing: bool = False) -> list[Path]:
                 continue
             if any(part.startswith("_") or part == "__pycache__" for part in Path(rel).parts):
                 continue
-            path = KNOWLEDGE_DIR / Path(rel).relative_to("knowledge")
+            path = directory / Path(rel).relative_to("knowledge")
             if path.is_file():
                 out.append(path)
             elif not allow_missing:
@@ -489,19 +506,22 @@ def _data_summary_index_fields(chunk: dict) -> tuple[str, str]:
     return "\n".join(record_lines), "\n".join(metadata_lines)
 
 
-def _corpus(*, allow_missing_articles: bool = False) -> list[tuple[Path, str]]:
+def _corpus(*, allow_missing_articles: bool = False,
+            root: Path | None = None, directory: Path | None = None) -> list[tuple[Path, str]]:
+    root = ROOT if root is None else root
+    directory = KNOWLEDGE_DIR if directory is None else directory
     files: list[tuple[Path, str]] = []
     for rel in DOC_FILES:
-        p = ROOT / rel
+        p = root / rel
         if p.is_file():
             files.append((p, "doc"))
     for pattern in DOC_GLOBS:
-        for p in sorted(ROOT.glob(pattern)):
+        for p in sorted(root.glob(pattern)):
             if p.is_file() and not any(part in EXCLUDE_DIRS for part in p.parts):
                 files.append((p, "doc"))
-    for p in _knowledge_files(allow_missing=allow_missing_articles):
+    for p in _knowledge_files(allow_missing=allow_missing_articles, directory=directory):
         files.append((p, "doc"))
-    claims = KNOWLEDGE_DIR / "08-evidence" / "claims.jsonl"
+    claims = directory / "08-evidence" / "claims.jsonl"
     if claims.is_file():
         files.append((claims, "evidence"))
     # Contract docs are also listed in DOC_FILES; dedupe paths before chunking.
@@ -509,6 +529,37 @@ def _corpus(*, allow_missing_articles: bool = False) -> list[tuple[Path, str]]:
     for path, kind in files:
         unique.setdefault(str(path.resolve()), (path, kind))
     return list(unique.values())
+
+
+def corpus_records(root: Path | None = None, *, strict: bool = True) -> list[tuple[str, str]]:
+    """Hash the same allowlisted inputs used for chunking and structured data."""
+    if root is None:
+        sources = [(_rel(path), path) for path, _ in _corpus()]
+        root, directory = ROOT, KNOWLEDGE_DIR
+    else:
+        directory = root / "knowledge"
+        sources = [(path.relative_to(root).as_posix(), path)
+                   for path, _ in _corpus(root=root, directory=directory)]
+    index = json.loads((directory / "index.json").read_text(encoding="utf-8"))
+    for entry in index.get("data", []):
+        rel = entry["path"]
+        knowledge_corpus.validate_path(rel)
+        path = root / rel
+        if rel.startswith("knowledge/"):
+            path = directory / Path(rel).relative_to("knowledge")
+        sources.append((rel, path))
+    if strict:
+        if any(path.absolute() != path.resolve() for _, path in sources):
+            raise ValueError("corpus source uses a filesystem alias")
+        roots = (root.resolve(), directory.resolve())
+        if any(not any(path.resolve().is_relative_to(base) for base in roots) for _, path in sources):
+            raise ValueError("corpus source path escapes the allowed source roots")
+    declared = {path for _, path in sources}
+    extra_data = sorted((directory / "00-data").glob("*.json"))
+    if strict and any(path not in declared for path in extra_data):
+        raise ValueError("corpus includes a runtime data file absent from knowledge/index.json")
+    return sorted((rel, hashlib.sha256(path.read_bytes()).hexdigest())
+                  for rel, path in sources)
 
 
 def _corpus_metadata() -> dict[str, dict]:
@@ -604,7 +655,27 @@ def _metadata_for(path: Path, rel: str, source_hash: str,
 
 
 # ---------------------------------------------------------------- index
-def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
+def _build_unlocked(quiet: bool = False, output: Path | None = None,
+                   *, corpus_version: str | None = None) -> dict:
+    if corpus_version is not None:
+        knowledge_corpus.select(corpus_version)
+    selected = knowledge_corpus.source_version(ROOT)
+    if selected is not None and corpus_version is not None and selected != corpus_version:
+        raise ValueError("requested corpus version differs from the source version")
+    version = corpus_version if corpus_version is not None else selected
+    if version is None and not knowledge_corpus.legacy_only():
+        version = knowledge_corpus.LEGACY_VERSION
+    pin = knowledge_corpus.select(version) if version is not None else None
+    if pin:
+        revision = validate_corpus_source(pin)
+        if pin.version == knowledge_corpus.LEGACY_VERSION:
+            # B2 pins corpus bytes only; it is evaluated with the current runtime
+            # chunker, while canonical v1-v5 retain their explicit v3 settings.
+            chunker_version = "kb-chunker-v4"
+        else:
+            chunker_version = dict(pin.index_settings).get("chunker_version", "kb-chunker-v4")
+    else:
+        chunker_version = "kb-chunker-v4"
     KB_DIR.mkdir(parents=True, exist_ok=True)
     output = Path(output) if output is not None else KB_DIR / "staging" / "kb.sqlite3"
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -615,7 +686,18 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
         stale.unlink(missing_ok=True)
     conn = sqlite3.connect(building)
     try:
-        stats = _build_index(conn, output, quiet)
+        stats = _build_index(conn, output, quiet, chunker_version=chunker_version)
+        if pin:
+            if validate_corpus_source(pin) != revision:
+                raise ValueError("source revision changed during index build")
+            if (ROOT / "RELEASE-METADATA.json").is_file():
+                stats.update(source_revision=revision, source_worktree_dirty=False)
+                conn.executemany("UPDATE index_meta SET value=? WHERE key=?",
+                                 [(revision, "source_revision"), ("0", "source_worktree_dirty")])
+            conn.execute("INSERT INTO index_meta VALUES (?, ?)", ("corpus_version", pin.version))
+            pin.validate_index(dict(conn.execute("SELECT key,value FROM index_meta")), revision)
+            conn.commit()
+            stats["corpus_version"] = pin.version
         conn.close()
         conn = None
         os.replace(building, output)
@@ -633,7 +715,8 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
     return stats
 
 
-def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) -> dict:
+def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False,
+                 *, chunker_version: str = "kb-chunker-v4") -> dict:
     conn.executescript(
         """CREATE TABLE chunks(
                id INTEGER PRIMARY KEY, path TEXT, start INTEGER, end INTEGER,
@@ -680,7 +763,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
                 rows.append((rel, line_no, line_no, "evidence", record.get("id", ""),
                              claim_text, json.dumps(row_meta, ensure_ascii=False), source_hash))
             continue
-        for ch in _section_chunks(text, rel, kind):
+        for ch in _section_chunks(text, rel, kind, chunker_version=chunker_version):
             norm = re.sub(r"\s+", "", ch["text"])
             if len(norm) < 24 or norm in seen:
                 continue  # 同一段文字在 SKILL/README 等文档里重复出现时只留第一份
@@ -688,7 +771,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
             rows.append((ch["path"], ch["start"], ch["end"], ch["kind"],
                          ch["heading"], ch["text"], json.dumps(doc_meta, ensure_ascii=False), source_hash))
     for rel, text in data_summaries:  # 00-data 摘要按 data 类型入库，便于精确查数值
-        for ch in _section_chunks(text, rel, "data"):
+        for ch in _section_chunks(text, rel, "data", chunker_version=chunker_version):
             norm = re.sub(r"\s+", "", ch["text"])
             if len(norm) < 24 or norm in seen:
                 continue
@@ -722,16 +805,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
           np.asarray(v, dtype="float32").tobytes(), r[6], r[7])
          for r, v in zip(rows, vecs)])
     conn.execute("INSERT INTO fts(rowid,text,heading,path) SELECT id,text,heading,path FROM chunks")
-    source_records = []
-    for path, _ in _corpus():
-        rel = _rel(path)
-        source_records.append((rel, hashlib.sha256(path.read_bytes()).hexdigest()))
-    for entry in json.loads((KNOWLEDGE_DIR / "index.json").read_text(encoding="utf-8")).get("data", []):
-        rel = entry.get("path")
-        path = ROOT / rel if isinstance(rel, str) else None
-        if path is not None and path.is_file():
-            source_records.append((rel, hashlib.sha256(path.read_bytes()).hexdigest()))
-    corpus_manifest = hashlib.sha256("\n".join(f"{p} {h}" for p, h in sorted(source_records)).encode()).hexdigest()
+    corpus_manifest = knowledge_corpus.digest(corpus_records(strict=False))
     try:
         import subprocess
         revision = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
@@ -744,7 +818,7 @@ def _build_index(conn: sqlite3.Connection, output: Path, quiet: bool = False) ->
         revision = "unknown"
         dirty = True
     conn.executemany("INSERT INTO index_meta(key,value) VALUES (?,?)", [
-        ("schema_version", "2"), ("chunker_version", "kb-chunker-v3"),
+        ("schema_version", "2"), ("chunker_version", chunker_version),
         ("embedding_model", EMB_MODEL), ("embedding_dimensions", str(len(vecs[0]))),
         ("corpus_manifest_sha256", corpus_manifest), ("source_revision", revision),
         ("source_worktree_dirty", "1" if dirty else "0"),
@@ -768,16 +842,59 @@ def _knowledge_request(operation, *, timeout):
                            capacity=4 if operation == "read" else 1, queue_limit=8)
 
 
-def build(quiet: bool = False, output: Path | None = None) -> dict:
+def build(quiet: bool = False, output: Path | None = None,
+                   *, corpus_version: str | None = None) -> dict:
     from mlog_resource_scheduler import SCHEDULER
     with SCHEDULER.hold(_knowledge_request("write", timeout=120)):
-        return _build_unlocked(quiet, output)
+        if corpus_version is None:
+            return _build_unlocked(quiet, output)
+        return _build_unlocked(quiet, output, corpus_version=corpus_version)
+
+
+def validate_corpus_source(pin: knowledge_corpus.CorpusPin) -> str:
+    declared = knowledge_corpus.source_version(ROOT)
+    if declared is not None and declared != pin.version:
+        raise ValueError("selected corpus does not match the source version")
+    if (ROOT / "RELEASE-METADATA.json").is_file():
+        from verify_knowledge_corpus import verify
+        verify(ROOT, pin.version)
+        return json.loads((ROOT / "RELEASE-METADATA.json").read_text(encoding="utf-8"))["source_revision"]
+    pin.validate(corpus_records())
+    pin.validate_retrieval_inputs(ROOT)
+    return knowledge_corpus.clean_revision(ROOT)
+
+
+def admit_index(conn: sqlite3.Connection) -> str | None:
+    """Validate on the same read transaction used to retrieve rows."""
+    try:
+        declared = knowledge_corpus.source_version(ROOT)
+        has_metadata = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='index_meta'").fetchone()
+        meta = dict(conn.execute("SELECT key,value FROM index_meta")) if has_metadata else {}
+        version = meta.get("corpus_version")
+        if declared is None and version is None and knowledge_corpus.legacy_only():
+            return None  # Explicit compatibility for pre-versioned source and indexes.
+        selected = declared or version or knowledge_corpus.LEGACY_VERSION
+        pin = knowledge_corpus.select(selected)
+        pin.validate_index(meta, validate_corpus_source(pin))
+        return pin.version
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, SystemExit, sqlite3.Error) as exc:
+        raise knowledge_corpus.CorpusIntegrityError(str(exc)) from exc
 
 
 def _open() -> sqlite3.Connection:
     if not DB_PATH.exists():
+        if knowledge_corpus.source_version(ROOT) is not None or not knowledge_corpus.legacy_only():
+            raise knowledge_corpus.CorpusIntegrityError("versioned corpus requires a verified index")
         raise SystemExit("no index yet: python tools/kb.py build")
-    return sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        conn.execute("BEGIN")
+        admit_index(conn)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
 
 
 def _fts_query(q: str) -> str:
@@ -865,7 +982,8 @@ def _fts_column_match_ids(conn: sqlite3.Connection, query: str,
 
 
 def _sparse(conn, query: str, candidates: int,
-            allowed_ids: set[int] | None = None) -> list[tuple[int, float]]:
+            allowed_ids: set[int] | None = None,
+            boost_queries: list[tuple[str, ...]] | None = None) -> list[tuple[int, float]]:
     """Run FTS ranking within the already-filtered corpus candidate set.
 
     Filtering after LIMIT is incorrect: out-of-scope code can consume all sparse
@@ -906,6 +1024,23 @@ def _sparse(conn, query: str, candidates: int,
                         got[rid] = (2.0, float(s))
             except sqlite3.OperationalError:
                 pass
+    for terms in boost_queries or []:
+        tokens = [term for term in terms if isinstance(term, str) and len(term) >= 3]
+        if len(tokens) < 2:
+            continue
+        conjunction = " AND ".join('"' + term.replace('"', '""') + '"'
+                                    for term in tokens)
+        try:
+            for rid, score in conn.execute(
+                    "SELECT fts.rowid, bm25(fts) FROM fts" + join +
+                    " WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?",
+                    (conjunction, candidates)):
+                if rid in got:
+                    got[rid] = (2.0, min(got[rid][1], float(score)))
+                else:
+                    got[rid] = (2.0, float(score))
+        except sqlite3.OperationalError:
+            pass
     best: dict[int, float] = {}
     weight: dict[int, float] = {}
     for rid, (w, s) in got.items():
@@ -922,12 +1057,15 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
                      *, scope: str = "knowledge", version: str | None = None,
                      domain: str | None = None, status: str | None = None,
                      mode: str | None = None) -> list[dict]:
-    """A/B/C 三开关默认全开（KB_ONLY_KNOWLEDGE / KB_DEDUPE_FILE / KB_ASCII_BOOST 置 0 回退）。
+    """A/B/C 策略：限定知识域、保留独立 Chunk、对标识符加权。
 
     返回项里的 score 是 RRF 融合分（名次派生，区分度天生只有百分之几），sim 是与问题的
     余弦相似度（可读的相关性），二者用途不同：排序看 score，判断「像不像」看 sim。
     """
+    conjunctive_boosts = []
     if cjken is not None:
+        conjunctive_boosts = [terms for _phrase, terms in
+                              cjken.conjunctive_matches(query)]
         query = cjken.expand(query)[0]
     if scope not in ("knowledge", "all"):
         raise ValueError("scope must be knowledge or all")
@@ -986,7 +1124,8 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
         dense = list(np.argsort(-sims)[:candidates])
     if retrieval_mode in ("hybrid", "sparse"):
         sparse = _sparse(conn, query, candidates,
-                         allowed_ids={r[0] for r in rows})
+                         allowed_ids={r[0] for r in rows},
+                         boost_queries=conjunctive_boosts)
     candidate_ids = {rows[i][0] for i in dense}
     candidate_ids.update(cid for cid, _weight in sparse if cid in by_id)
     data_candidate_ids = {cid for cid in candidate_ids if by_id[cid][4] == "data"}
@@ -1024,62 +1163,16 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
         except Exception as exc:  # rerank is optional
             print(f"rerank skipped: {exc}", file=sys.stderr)
 
-    if not DEDUPE_FILE:
-        ordered = sorted(fused, key=lambda c: -scores[c])[:k]
-        out = []
-        for cid in ordered:
-            r = by_id[cid]
-            item = {"path": r[1], "start": r[2], "end": r[3], "kind": r[4],
-                    "heading": r[5], "text": r[6], "score": round(scores[cid], 4),
-                    "sim": round(sim_by_id.get(cid, 0.0), 3),
-                    **_result_metadata(r)}
-            if r[4] == "data":
-                item["record_content_match"] = cid in record_content_match_ids
-            out.append(item)
-        return out
-
-    # 文档 chunk 按文件聚合；data 每行是单独记录，不能再按文件合并。
-    per_group: dict[tuple[str, int | None], list[tuple[float, int]]] = {}
-    for cid in fused:
-        row = by_id[cid]
-        path = row[1]
-        if row[4] == "evidence":
-            try:
-                evidence_id = json.loads(row[8]).get("document_id")
-            except (TypeError, ValueError, AttributeError):
-                evidence_id = None
-            if evidence_id:
-                path += "#" + str(evidence_id)
-        # Structured JSON rows are independent evidence objects. File-level
-        # deduplication would merge adjacent row hits and make the Search result
-        # impossible to map to one source record.
-        group_key = (path, cid if row[4] == "data" else None)
-        per_group.setdefault(group_key, []).append((scores[cid], cid))
-    ranked = []
-    for path, lst in per_group.items():
-        lst.sort(key=lambda x: -x[0])
-        ranked.append((lst[0][0], path, lst))
-    ranked.sort(key=lambda x: -x[0])
+    ordered = sorted(fused, key=lambda c: -scores[c])[:k]
     out = []
-    for sc, doc_key, lst in ranked[:k]:
-        path = by_id[lst[0][1]][1]
-        parts, starts, ends = [], [], []
-        for _s, cid in lst[:3]:
-            r = by_id[cid]
-            parts.append(r[6].strip())
-            starts.append(r[2])
-            ends.append(r[3])
-        text = "\n\n".join(parts)
-        if len(text) > 1200:
-            text = text[:1200] + "…"
-        top = by_id[lst[0][1]]
-        item = {"path": path, "start": min(starts), "end": max(ends),
-                "kind": top[4], "heading": top[5] or "", "text": text,
-                "score": round(sc, 4), "sim": round(sim_by_id.get(lst[0][1], 0.0), 3),
-                "n_chunks": len(parts), **_result_metadata(top)}
-        if top[4] == "data":
-            item["record_content_match"] = any(
-                cid in record_content_match_ids for _score, cid in lst[:3])
+    for cid in ordered:
+        r = by_id[cid]
+        item = {"path": r[1], "start": r[2], "end": r[3], "kind": r[4],
+                "heading": r[5], "text": r[6], "score": round(scores[cid], 4),
+                "sim": round(sim_by_id.get(cid, 0.0), 3),
+                **_result_metadata(r)}
+        if r[4] == "data":
+            item["record_content_match"] = cid in record_content_match_ids
         out.append(item)
     return out
 
@@ -1195,6 +1288,7 @@ def main(argv: list[str] | None = None) -> int:
     bp = sub.add_parser("build")
     bp.add_argument("--output", type=Path, default=None,
                     help="staging database path (defaults to out/_kb/staging/kb.sqlite3)")
+    bp.add_argument("--corpus-version", help="validate against a reviewed corpus version")
     sp = sub.add_parser("search")
     sp.add_argument("query")
     sp.add_argument("-k", type=int, default=6)
@@ -1209,7 +1303,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.cmd == "build":
-        build(output=args.output)
+        build(output=args.output, corpus_version=args.corpus_version)
         return 0
     if args.cmd == "serve":
         serve()

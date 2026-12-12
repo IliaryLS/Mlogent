@@ -153,7 +153,7 @@ def _validate_source_provenance(manifest: dict, root: Path) -> dict:
     if type(expected_input_count) is not int or expected_input_count <= 0:
         raise ValueError("frozen B2 manifest has an invalid knowledge corpus input_count")
     try:
-        current_corpus = b2.corpus_snapshot()
+        current_corpus = b2.corpus_snapshot(root)
     except (Exception, SystemExit) as exc:
         raise ValueError("current knowledge corpus snapshot could not be recomputed") from exc
     if not isinstance(current_corpus, dict):

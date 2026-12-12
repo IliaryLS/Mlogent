@@ -2,17 +2,26 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+import json
 import sys
 from pathlib import Path
 import unittest
 from unittest.mock import patch
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/kbruntime"))
 import run_knowledge_quality_b2 as b2  # noqa: E402
+from frozen_b2_source import materialize as materialize_b2_source  # noqa: E402
 
 
 class KnowledgeQualityB2Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.baseline_temp = tempfile.TemporaryDirectory(prefix="b2-content-snapshot-")
+        cls.addClassCleanup(cls.baseline_temp.cleanup)
+        cls.baseline_root = materialize_b2_source(Path(cls.baseline_temp.name) / "source")
+
     def test_frozen_score_population_and_roles(self):
         samples = b2.load_samples()
         self.assertEqual(len(samples), 274)
@@ -48,10 +57,18 @@ class KnowledgeQualityB2Tests(unittest.TestCase):
         self.assertEqual(samples["BENCH.0050"]["b2_evidence_ref"]["range"], "65-71")
 
     def test_current_formal_corpus_snapshot_is_frozen(self):
-        snapshot = b2.corpus_snapshot()
+        with self.assertRaisesRegex(ValueError, "frozen B2 evaluator refuses source corpus version"):
+            b2.corpus_snapshot()
+        snapshot = b2.corpus_snapshot(self.baseline_root)
         self.assertEqual(snapshot["input_count"], 130)
         self.assertEqual(snapshot["corpus_sha256"],
                          "6319a0a6bb8a73068c811074a972de7d37cb3182b7b4fa70a1b715b5aeb41e99")
+        frozen = json.loads((self.baseline_root / "tests/kbruntime/knowledge_quality_b2_manifest.json")
+                            .read_text(encoding="utf-8"))
+        self.assertEqual(frozen["source_revision"], "50fafb40beecf8caff48fe90d84fb8b8b57dd058")
+        for rel, expected in frozen["input_files"].items():
+            self.assertEqual(b2._sha((self.baseline_root / rel).read_bytes()), expected["sha256"], rel)
+        self.assertFalse((self.baseline_root / ".git").exists())
 
     def test_legacy_unknown_review_times_are_not_fabricated(self):
         ledger = b2._load_jsonl(b2.LEDGER)
@@ -78,7 +95,7 @@ class KnowledgeQualityB2Tests(unittest.TestCase):
 
     def test_evaluate_without_baseline_returns_two_skip_reports(self):
         database = Path("unused-staging.sqlite3")
-        snapshot = b2.corpus_snapshot()
+        snapshot = b2.corpus_snapshot(self.baseline_root)
         metadata = {
             "corpus_manifest_sha256": snapshot["corpus_sha256"],
             "source_revision": "a" * 40,
@@ -86,6 +103,7 @@ class KnowledgeQualityB2Tests(unittest.TestCase):
             "embedding_dimensions": "0",
         }
         with (
+            patch.object(b2.kb.knowledge_corpus, "clean_revision", return_value="a" * 40),
             patch.object(b2, "_read_meta", return_value=metadata),
             patch.object(b2, "corpus_snapshot", return_value=snapshot),
             patch.object(b2.kb, "_search_unlocked", return_value=[]),

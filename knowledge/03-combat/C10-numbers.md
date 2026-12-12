@@ -9,13 +9,13 @@ src:
   - "jar:v160.7#blocks[].raw → kb-stage/00-data/turrets.json:1（reload/health/ammoPerShot）"
   - "jar:v160.7#units → kb-stage/00-data/units.json:1（health/armor/weapons[].reload）"
   - "Mindustry-Source/core/src/mindustry/entities/bullet/ContinuousBulletType.java:11,33-35,72"
-  - "Mindustry-Source/core/src/mindustry/type/Weapon.java:188-190（dps 公式）"
+  - "Mindustry-Source/core/src/mindustry/type/Weapon.java:188-190 (DPS formula)"
   - "Mindustry-Source/core/src/mindustry/world/blocks/defense/turrets/Turret.java:720-735,329-331"
   - "Mindustry-Source/core/src/mindustry/entities/Damage.java:659-661（applyArmor）"
 data: [00-data/turrets.json, 00-data/units.json, 00-data/bullets.json]
 depends: [COMBAT.TURRET.001, COMBAT.ARMOR.001, COMBAT.BULLET.001, COMBAT.UNITWEAPON.001]
 tags: [DPS, TTK, armor-curve, formula, cross-layer, continuous-damage]
-tokens: 1211
+tokens: 1433
 ---
 
 ## In one line
@@ -37,10 +37,10 @@ Why the continuous layer is ×12 and not ×60: damage is not settled per tick bu
 ### 2. The three field-layer formulas (every table below is generated from them)
 
 ```
-射速 shots/s = 60 / reload                       // reload 单位是 tick，不是秒
-单发实伤 d   = max(D - A, 0.1 * D)               // 护甲只做减法 + 10% 保底
-DPS          = 射速 * 发数(shots 或挂点数) * d
-TTK(秒)      = 目标生命 / DPS
+Fire rate shots/s = 60 / reload                       // reload is measured in ticks, not seconds
+Single-hit damage d   = max(D - A, 0.1 * D)               // armor only subtracts damage, with a 10% minimum
+DPS          = Fire rate * shot count (shots or mount count) * d
+TTK (s)      = Target health / DPS
 ```
 
 Unit weapons and turrets share the same formula: a turret's "shots" is `shoot.shots` (multi-barrel / burst), a unit weapon's is the mount count N (`mirror=true` expands into N records in `units.json`), and under `alternate` the effective rate = `N/reload`. For turret shots, ammo types and the full 28-gun parameters see [[COMBAT.TURRET.001]]; this article only cites them and does not repeat them.

@@ -13,11 +13,11 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/blocks/power/BeamNode.java:29, 79-91"
   - "Mindustry-Source/core/src/mindustry/world/consumers/ConsumePower.java:9-59"
   - "Mindustry-Source/core/src/mindustry/world/Block.java:48-59"
-  - "MBO/gamedata/v160.7/gamedata.json (jar 反射，129 个 hasPower 方块)"
+  - "MBO/gamedata/v160.7/gamedata.json (JAR reflection; 129 blocks with hasPower)"
 data: [00-data/blocks.json]
 depends: [WORLD.CRAFTING.001, WORLD.BLOCKS.001]
 tags: [power, PowerGraph, batteries, diodes, nodes, laser nodes, overload, powerLoss]
-tokens: 1450
+tokens: 1305
 ---
 
 ## In one sentence
@@ -49,9 +49,9 @@ Graph-entry rules live in `PowerGraph.add()` [src: PowerGraph.java:290-299]:
 ### 2. Per-tick settlement (the core formula)
 
 ```
-needed   = Σ requestedPower(consumer) * consumer.delta()      // 每 tick 需求
-produced = Σ getPowerProduction(producer) * producer.delta()  // 每 tick 产出
-coverage = min(1, produced / needed)                          // 全图统一供电率
+needed   = Σ requestedPower(consumer) * consumer.delta()      // demand per tick
+produced = Σ getPowerProduction(producer) * producer.delta()  // production per tick
+coverage = min(1, produced / needed)                          // uniform power coverage across the map
 ```
 
 Non-buffered devices: `consumer.power.status = coverage` (`ConsumePower.efficiency()` returns it directly [src: ConsumePower.java:37-40])
@@ -74,10 +74,10 @@ Note that `getBatteryCapacity()` returns the **remaining chargeable capacity** `
 `PowerDiodeBuild.updateTile()` compares the battery percentage of the two grids every tick [src: PowerDiode.java:56-82]:
 
 ```
-if (backStored/backCapacity <= frontStored/frontCapacity) return;   // 前侧不比后侧空就不动
+if (backStored/backCapacity <= frontStored/frontCapacity) return;   // do nothing unless the front is emptier than the back
 targetPct = (frontStored + backStored) / (frontCapacity + backCapacity)
-amount    = (targetPct * frontCapacity - frontStored) / 2           // 只搬差值的一半
-amount    = clamp(amount, 0, frontCapacity - frontStored)           // 不让前侧溢出
+amount    = (targetPct * frontCapacity - frontStored) / 2           // move only half the difference
+amount    = clamp(amount, 0, frontCapacity - frontStored)           // prevent the front from overflowing
 backGraph.transferPower(-amount); frontGraph.transferPower(amount);
 ```
 

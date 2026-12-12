@@ -1,6 +1,6 @@
 {
  "table": "turret_shots",
- "note": "源码派生表（非 jar 反射）：每触发发数 shots 与射击模式。shots 缺省为 1，见 ShootPattern.shots 默认值",
+ "note": "Source-derived table (not JAR reflection): shots per trigger and firing pattern. shots defaults to 1; see the ShootPattern.shots default.",
  "src": "Mindustry-Source/core/src/mindustry/content/Blocks.java",
  "shootpattern_src": "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9",
  "ver": "v159.3",
@@ -58,7 +58,7 @@
    "ver": "v159.3",
    "class": "ItemTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -69,7 +69,7 @@
    "ver": "v159.3",
    "class": "ItemTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -80,7 +80,7 @@
    "ver": "v159.3",
    "class": "LiquidTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -111,7 +111,7 @@
    "ver": "v159.3",
    "class": "PowerTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -122,7 +122,7 @@
    "ver": "v159.3",
    "class": "TractorBeamTurret",
    "shots": 1,
-   "pattern": "无射击循环（持续牵引）",
+   "pattern": "No firing cycle (continuous tractor beam)",
    "barrels": 1,
    "evidence": []
   },
@@ -192,7 +192,7 @@
    "ver": "v159.3",
    "class": "PointDefenseTurret",
    "shots": 1,
-   "pattern": "点防（每触发拦截 1 枚弹体）",
+   "pattern": "Point defense (intercepts 1 projectile per trigger)",
    "barrels": 1,
    "evidence": []
   },
@@ -290,7 +290,7 @@
    "ver": "v159.3",
    "class": "ItemTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -319,7 +319,7 @@
    "ver": "v159.3",
    "class": "LaserTurret",
    "shots": 1,
-   "pattern": "连续激光（shootDuration 230）",
+   "pattern": "Continuous laser (shootDuration 230)",
    "barrels": 1,
    "evidence": []
   },
@@ -330,7 +330,7 @@
    "ver": "v159.3",
    "class": "ItemTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -360,7 +360,7 @@
    "ver": "v159.3",
    "class": "ContinuousLiquidTurret",
    "shots": 1,
-   "pattern": "连续火焰",
+   "pattern": "Continuous flame",
    "barrels": 1,
    "evidence": []
   },
@@ -371,7 +371,7 @@
    "ver": "v159.3",
    "class": "ItemTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -414,7 +414,7 @@
    "ver": "v159.3",
    "class": "PowerTurret",
    "shots": 1,
-   "pattern": "ShootPattern(默认)",
+   "pattern": "ShootPattern (default)",
    "barrels": 1,
    "evidence": []
   },
@@ -425,7 +425,7 @@
    "ver": "v159.3",
    "class": "ContinuousTurret",
    "shots": 1,
-   "pattern": "连续光束",
+   "pattern": "Continuous beam",
    "barrels": 1,
    "evidence": []
   },
@@ -436,7 +436,7 @@
    "ver": "v159.3",
    "class": "ItemTurret",
    "shots": 1,
-   "pattern": "发射 MissileUnitType 导弹单位",
+   "pattern": "Fires a missile unit (MissileUnitType)",
    "barrels": 1,
    "evidence": [
     {
@@ -454,7 +454,7 @@
    "ver": "v159.3",
    "class": "ItemTurret",
    "shots": 5,
-   "pattern": "ShootMulti(ShootAlternate(5f) 派生) + shots=barrels=5",
+   "pattern": "ShootMulti(derived from ShootAlternate(5f)) + shots=barrels=5",
    "barrels": 5,
    "evidence": [
     {

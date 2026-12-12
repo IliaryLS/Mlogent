@@ -57,6 +57,20 @@ _CONTROLLED_TERMS = (
     ("相邻", ("adjacent",)),
     ("同队", ("same-team",)),
     ("热量", ("heat",)),
+    # Narrow bilingual bridges for reviewed Calibration misses. Keep these
+    # phrase-level and tied to the wording used by the active Knowledge corpus.
+    ("参数单位", ("seconds",)),
+    ("同步", ("clientdata",)),
+    ("其他玩家", ("clientdata",)),
+    ("撞碎", ("unitMoveBreakable", "smashed")),
+)
+
+# Ranking hints are deliberately separate from ordinary expansion. These
+# conjunctive groups may promote only chunks that contain both the question's
+# named instruction and its reviewed evidence term.
+_CONTROLLED_CONJUNCTIONS = (
+    ("参数单位", ("wait", "argument")),
+    ("参数单位", ("WaitI", "curTime")),
 )
 
 
@@ -173,6 +187,15 @@ def matches(query: str) -> list[tuple[str, list[str]]]:
                 found.append((key, t[key]))
             start = i + 1
     found.sort(key=lambda p: query.find(p[0]))
+    return found
+
+
+def conjunctive_matches(query: str) -> list[tuple[str, tuple[str, ...]]]:
+    """Return narrow AND groups for reviewed phrases in the original query."""
+    found = []
+    for phrase, terms in _CONTROLLED_CONJUNCTIONS:
+        if phrase in query and "wait" in query.casefold():
+            found.append((phrase, terms))
     return found
 
 

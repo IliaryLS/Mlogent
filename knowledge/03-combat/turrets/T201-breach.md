@@ -1,5 +1,5 @@
 ---
-tokens: 610
+tokens: 604
 id: COMBAT.TURRET.201
 title: breach — 325 per shot, the densest opening gun in the game
 domain: combat
@@ -9,7 +9,7 @@ conf: I
 src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:4351"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/breach"
   - "jar:v160.7#blocks/breach"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

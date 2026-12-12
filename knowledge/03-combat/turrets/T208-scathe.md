@@ -1,5 +1,5 @@
 ---
-tokens: 572
+tokens: 555
 id: COMBAT.TURRET.208
 title: scathe — a 1350-world-unit missile rack, one shot every ten seconds
 domain: combat
@@ -9,7 +9,7 @@ conf: I
 src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:5212"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/scathe"
   - "jar:v160.7#blocks/scathe"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

@@ -1,26 +1,30 @@
-# 文档索引
+# Documentation index
 
-仓库里的文档分两层：**knowledge/ 是事实母本**（机制、数值、源码锚点），**docs/ 是入口与证据**
-（怎么用、怎么验、当时跑出了什么）。两者出现分歧时以 `knowledge/` 为准，
-`docs/断言表.md` 与 `docs/验证记录.md` 例外——它们是 id 命名空间与证据原件，见下面各自说明。
+The repository has two documentation layers. The **knowledge/** directory is the authoritative source for mechanics, numerical values, and source anchors. The **docs/** directory explains how to use and verify the project and records historical results. Where these layers disagree, use `knowledge/` as the authority. The exceptions are `docs/断言表.md` and `docs/验证记录.md`, which own the assertion ID namespace and original verification evidence respectively.
 
-| 文档 | 什么时候看 |
+| Document | When to read it |
 | --- | --- |
-| [项目结构与数据流](项目结构与数据流.md) | 第一次进仓库：哪块在哪、数据怎么流、跑什么命令 |
-| [后端重构验收](后端重构验收.md) | Sidecar 模块边界、发布收尾、验收结果与环境限制（2026-11-19） |
-| [World后端重构计划](World后端重构计划.md) | 常驻世界后端的依赖、通信层拆分与后续验证边界 |
-| [速查卡](速查卡.md) | 想快速找到「这件事该翻哪一篇」，一页指路 |
-| [断言表](断言表.md) | 要引用一条结论（`L1-03` 这种 id 被 claims、docsig、probes 共用）；**只放 id 与判定标准，不复述机制** |
-| [验证记录](验证记录.md) | 想追某条断言是怎么来的：原件、命令、输出；`knowledge/08-evidence/claims.jsonl` 的 `src` 指向这里的行，删行会断链 |
-| [实施记录](实施记录.md) | 想知道某个工具为什么存在、契约是什么、哪一块验证到哪一步（含编号表：代码里的 `实施记录 §N` 指它） |
-| [观察与差分-契约](观察与差分-契约.md) | 要改差分/观测：信封字段、比较规则、`mlog-observation/v1` 的形状 |
-| [Mindcode集成](Mindcode集成.md) | 要接或改编译前端：定位顺序、返回字段、为什么钉在 3.19.3 |
-| [MCP部署](MCP部署.md) | 要把 MCP 跑在服务器上：HTTP 传输、鉴权、systemd/Docker、反代、没有 JVM 时降级成什么样 |
-| [RELEASE-1.4.0](RELEASE-1.4.0.md) | 蓝图提取与注入、调试和版本回退，以及升级注意事项 |
+| [Repository structure and data flow](repository-structure-and-data-flow.md) | Start here for the repository layout, data flow, and commands. |
+| [Internal tool package layout](tool-package-layout.md) | Review the internal Python module boundaries, preserved CLI/MCP entry points, and focused validation coverage. |
+| [Database architecture and data boundaries](database-architecture-and-data-boundary-design.md) | Review database authority, proposed schemas, ownership boundaries, migration rules, fencing, and recovery constraints. |
+| [Persistent World Backend Refactor](world-backend-refactor-plan.md) | Review World module boundaries, lifecycle behavior, verification evidence, and the remaining acceptance items. |
+| [Simulation VM Spike design and validation plan](simulation-vm-spike-design-and-validation-plan.md) | Review execution boundaries, isolation options, benchmark scenarios, and security gates before simulation-worker sandbox work. |
+| [Phase 2.0 concurrency stress baseline](phase2.0-concurrency-stress-baseline.md) | Reproduce the original concurrency measurement and review its scope, metrics, and limitations. |
+| [Phase 2.1 resource boundaries and scheduling design](phase2.1-resource-boundaries-and-scheduling-design.md) | Review resource classification, scheduling guarantees, constraints, and the recorded acceptance results. |
+| [Phase 2.2 persistence implementation plan](phase2.2-persistence-implementation-plan.md) | Review the staged Workflow DB, Job/Task/Chat, Artifact, experiment, and retrieval migration plan. |
+| [Phase 2.3-A Knowledge Runtime architecture and implementation plan](phase2.3a-knowledge-runtime-architecture-and-implementation-plan.md) | Review Knowledge/Code index boundaries, staged publication, MCP routing, and the separate work still required before an active index is published. |
+| [Phase 2.3-B active corpus 59-question answer-hit review checklist](phase2.3b-active-corpus-59-answer-hit-review-checklist.md) | Inspect manual-review candidates while retaining their original query and answer text as multilingual evaluation data. |
+| [Phase 2.3-B Knowledge Quality calibration plan](phase2.3b-knowledge-quality-calibration-plan.md) | Review answerability labels, single-reviewer calibration gates, abstention policy, and the current not-ready status. |
+| [Backend refactor acceptance](后端重构验收.md) | Review the Sidecar module boundaries, release wrap-up, acceptance results, and environment limitations (2026-11-19). |
+| [Quick reference](速查卡.md) | Find the right document from a one-page guide. |
+| [Assertion table](断言表.md) | Cite a conclusion by an ID such as `L1-03`, which is shared by claims, docsig, and probes. The table contains only IDs and acceptance criteria and leaves mechanism explanations to the knowledge articles. |
+| [Verification records](验证记录.md) | Trace an assertion to its original evidence, command, and output. The `src` field in `knowledge/08-evidence/claims.jsonl` points to lines here. Deleting lines can break those references. |
+| [Implementation records](实施记录.md) | Find a tool's rationale, contract, and verification status. The numbered table resolves references such as `实施记录 §N` in the code. |
+| [Observation and differential comparison contract](观察与差分-契约.md) | Review envelope fields, comparison rules, and the shape of `mlog-observation/v1` before changing observation or differential comparison. |
+| [Mindcode integration](mindcode-integration.md) | Review compiler discovery order, returned fields, and the reason for pinning 3.19.3 before integrating or changing the compiler frontend. |
+| [MCP server deployment](mcp-server-deployment.md) | Run MCP on a server. Covers HTTP transport, authentication, systemd and Docker, reverse proxies, and behavior when the JVM is unavailable. |
+| [RELEASE-1.4.0](RELEASE-1.4.0.md) | Review blueprint extraction and injection, debugging, version rollback, and upgrade considerations. |
 
-不在仓库里的文档（本机工作区另有）：`联机调试世界.md`、`群控接收台-架构-v2.md`、
-`地图-大肥鱼的调试世界.md`、`Mlog辅助-*.md`、`N动态-方案-v1.md`——私人笔记与产品文档，按
-`knowledge/CONVENTIONS.md` 的约定不进公开仓库。
+The following documents live in the local workspace: `联机调试世界.md`, `群控接收台-架构-v2.md`, `地图-大肥鱼的调试世界.md`, `Mlog辅助-*.md`, and `N动态-方案-v1.md`. Per `knowledge/CONVENTIONS.md`, private notes and product documentation stay outside the public repository.
 
-工具本身的用法不在这里，在 `tools/README.md`；模型侧的行为约定在
-`mindustry-blueprint/SKILL.md`；事实与数值在 `knowledge/`（入口 `knowledge/KB.md`）。
+For tool usage, see `tools/README.md`. For model behavior conventions, see `mindustry-blueprint/SKILL.md`. For facts and numerical values in `knowledge/`, start at `knowledge/KB.md`.

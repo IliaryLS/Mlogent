@@ -22,7 +22,7 @@ data:
   - "00-data/blocks.json#id=mass-driver"
 depends: [WORLD.BLOCKS.001, WORLD.CRAFTING.001]
 tags: [logistics, conveyors, conveyor, duct, router, junction, bridge, mass-driver, throughput, items/s]
-tokens: 1837
+tokens: 1768
 ---
 
 ## In one sentence
@@ -50,7 +50,7 @@ Each tile is a "rope" of length 1 with item positions `ys ∈ [0,1]`, where `ys 
 
 ```
 nextpos = (i == len-1 ? 100 : ys[i+1]) - itemSpace
-maxmove = clamp(nextpos - ys[i], 0, moved)   // 不能穿过前一件
+maxmove = clamp(nextpos - ys[i], 0, moved)   // cannot pass the previous item
 ys[i] += maxmove
 ```
 

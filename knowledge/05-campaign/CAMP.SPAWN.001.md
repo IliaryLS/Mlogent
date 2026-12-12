@@ -13,7 +13,7 @@ src:
 data: [00-data/formulas.json, 00-data/constants_rules_difficulty_drill_heat.json]
 depends: [CAMP.WAVES.001, CAMP.DIFFICULTY.001]
 tags: [SpawnGroup, spawning, shields, waves, level data]
-tokens: 733
+tokens: 680
 ---
 
 ## In one line
@@ -25,12 +25,12 @@ Each spawn group (SpawnGroup) is nothing but 8 numeric fields; "does this wave s
 ```
 w = state.wave - 1                                     // WaveSpawner.java:74
 
-刷不刷: begin <= w <= end 且 (w - begin) % spacing == 0   // 不满足则本波 0 只
-数量:   getSpawned = min(unitAmount + (int)(((w - begin) / spacing) / unitScaling), max)   // SpawnGroup.java:72
-        （(w-begin)/spacing 是整数除法；外层再除 unitScaling 后截断，故 spacing>1 时增长被稀释）
-护盾:   getShield  = max(shields + shieldScaling × (w - begin), 0)                        // SpawnGroup.java:77
-战役实际数量 = max(1, round(getSpawned × enemySpawnMultiplier))    // 非 boss 组        WaveSpawner.java:79-81
-             = max(1, (int)(getSpawned × enemySpawnMultiplier))   // boss 组，向下取整
+spawn condition: begin <= w <= end and (w - begin) % spacing == 0   // otherwise this wave spawns 0 units
+count:   getSpawned = min(unitAmount + (int)(((w - begin) / spacing) / unitScaling), max)   // SpawnGroup.java:72
+         ((w-begin)/spacing uses integer division; the outer division by unitScaling is then truncated, so growth is diluted when spacing>1)
+shield:  getShield  = max(shields + shieldScaling × (w - begin), 0)                        // SpawnGroup.java:77
+actual campaign count = max(1, round(getSpawned × enemySpawnMultiplier))    // non-boss groups   WaveSpawner.java:79-81
+                       = max(1, (int)(getSpawned × enemySpawnMultiplier))   // boss groups truncate downward
 ```
 
 Field defaults [src: SpawnGroup.java:26-42]: `begin=0`, `end=never(Integer.MAX_VALUE)`, `spacing=1`, `max=40`, `unitScaling=never`, `shields=0`, `shieldScaling=0`, `unitAmount=1`. Because `unitScaling` defaults to `never`, a default group only ever spawns `unitAmount` units.

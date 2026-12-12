@@ -19,7 +19,7 @@ src:
 data: [00-data/units.json]
 depends: [UNIT.PRODUCE.001, UNIT.AI.001]
 tags: [level, experience, waves, difficulty, ubind, ucontrol, logic control]
-tokens: 896
+tokens: 872
 ---
 
 ## In one line
@@ -31,9 +31,9 @@ tokens: 896
 ### 1. Negative evidence (why "there are no levels" can be asserted)
 
 ```
-UnitType.java      → 无 level / exp / xp / rank / tier 字段（字段区 55-130 行）
-Unit.java (gen)    → grep level|exp|lvl|tier|rank 只命中 mineTier / deathExplosionEffect / unitExplode1-3 / dynamicExplosion
-v160.7 jar         → mindustry/type/UnitType.class、gen/Unit.class、type/Weapon.class 常量池无 experience 字符串
+UnitType.java      → no level / exp / xp / rank / tier fields (field section, lines 55-130)
+Unit.java (gen)    → grep level|exp|lvl|tier|rank only matches mineTier / deathExplosionEffect / unitExplode1-3 / dynamicExplosion
+v160.7 jar         → the constant pools in mindustry/type/UnitType.class, gen/Unit.class, and type/Weapon.class contain no "experience" string
 ```
 
 ### 2. The real "tier-up": the reconstructor chain
@@ -68,13 +68,13 @@ Rules.unitHealth(team) = max(unitHealthMultiplier * team.unitHealthMultiplier, 1
 
 ```
 ubind @type
-  → 只能绑 logicControllable 单位（UnitType.java:183 默认 true）
-  → 只能绑本队（exec.team）或 privileged 执行器（LExecutor.java:200）
-  → 同类型按 id 轮询：binds[type.id]++（LExecutor.java:188-195）
+  → can bind only logicControllable units (default true in UnitType.java:183)
+  → can bind only units on the same team (exec.team) or a privileged executor (LExecutor.java:200)
+  → units of the same type are selected round-robin by id: binds[type.id]++ (LExecutor.java:188-195)
 ucontrol ...
-  → 首次控制把 unit.controller 换成 LogicAI，并清 mineTile / clearBuilding()（:328-336）
-  → 每次 ucontrol 刷新 controlTimer = logicControlTimeout = 60*10 = 600 tick（LogicAI.java:18）
-  → 10 秒没有新的 ucontrol → resetController() 回默认 AI（LogicAI.java:59-64）
+  → first control replaces unit.controller with LogicAI and clears mineTile / clearBuilding() (:328-336)
+  → each ucontrol refreshes controlTimer = logicControlTimeout = 60*10 = 600 ticks (LogicAI.java:18)
+  → after 10 seconds without a new ucontrol, resetController() restores the default AI (LogicAI.java:59-64)
 ```
 
 **The parameter table for all 21 `ucontrol` types lives in [[MLOG.UNIT.001]] (M07); this article covers only the unit-side semantics.**

@@ -98,6 +98,30 @@ class Expansion(unittest.TestCase):
         self.assertNotIn("工厂", terms, "generic factory wording is too broad to expand safely")
         self.assertNotIn("热", cjken.table(), "a single common character is too broad to expand")
 
+    def test_parameter_unit_alias_expands_to_seconds(self):
+        query = "参数单位是什么？"
+        expanded, hits = cjken.expand(query)
+        self.assertTrue(expanded.startswith(query), expanded)
+        self.assertIn("seconds", dict(hits).get("参数单位", []))
+
+    def test_sync_alias_expands_to_player_data_instruction(self):
+        query = "同步变量如何写？"
+        expanded, hits = cjken.expand(query)
+        self.assertTrue(expanded.startswith(query), expanded)
+        self.assertEqual(dict(hits).get("同步"), ["clientdata"])
+
+    def test_other_players_alias_expands_to_clientdata(self):
+        query = "其他玩家能接收什么数据？"
+        expanded, hits = cjken.expand(query)
+        self.assertTrue(expanded.startswith(query), expanded)
+        self.assertIn("clientdata", dict(hits).get("其他玩家", []))
+
+    def test_crash_through_alias_expands_to_both_reviewed_terms(self):
+        query = "撞碎障碍物会怎样？"
+        expanded, hits = cjken.expand(query)
+        self.assertTrue(expanded.startswith(query), expanded)
+        self.assertEqual(dict(hits).get("撞碎"), ["unitMoveBreakable", "smashed"])
+
     def test_the_escape_hatch_disables_it(self):
         os.environ["MLOG_NO_EXPAND"] = "1"
         try:

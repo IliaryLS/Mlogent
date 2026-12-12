@@ -5,12 +5,14 @@ import sys
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "kbruntime"))
 
 from analyze_quality_thresholds import analyze
-from build_quality_manifest import build, knowledge_snapshot_blockers
+from build_quality_manifest import (build, knowledge_snapshot_blockers,
+                                   validate_historical_evidence)
 
 
 def sample(label: str, value: float) -> dict:
@@ -110,6 +112,45 @@ class QualityGateTests(unittest.TestCase):
             dirty = dict(item, knowledge_corpus_snapshot=dict(snapshot, source_worktree_dirty=True))
             missing = dict(item, knowledge_corpus_snapshot=None)
             self.assertRegex(knowledge_snapshot_blockers([dirty, missing])[0], "2 scored")
+
+    def test_historical_evidence_keeps_pinned_paths_and_marks_unpinned_paths_stale(self):
+        b2_revision = "28e85027b639d4ec5f689521d6389bce012ebbe3"
+        reviewed_revision = "a" * 40
+        with TemporaryDirectory() as temporary:
+            active_root = Path(temporary) / "active"
+            (active_root / "knowledge").mkdir(parents=True)
+            (active_root / "knowledge/current.md").write_text("current bytes\n", encoding="utf-8")
+
+            def materialize(destination, revision):
+                root = Path(destination)
+                (root / "knowledge").mkdir(parents=True)
+                name = "b2.md" if revision == b2_revision else "reviewed.md"
+                (root / "knowledge" / name).write_text("historical bytes\n", encoding="utf-8")
+                return root
+
+            labels = [{
+                "id": "KGR-TEST",
+                "evidence": [{"path": "knowledge/b2.md",
+                              "range": {"type": "line", "value": "1"}}],
+            }]
+            ledger = [
+                {"id": "BENCH-PINNED",
+                 "knowledge_corpus_snapshot": {"source_revision": reviewed_revision},
+                 "evidence_refs": [{"path": "knowledge/reviewed.md",
+                                    "range": {"type": "line", "value": "1"}}]},
+                {"id": "BENCH-UNPINNED",
+                 "knowledge_corpus_snapshot": None,
+                 "evidence_refs": [{"path": "knowledge/current.md",
+                                    "range": {"type": "line", "value": "1"}}]},
+            ]
+            with patch("build_quality_manifest.ROOT", active_root), \
+                    patch("build_quality_manifest.materialize_frozen_b2",
+                          side_effect=materialize):
+                stale_ids, challenge_counts = validate_historical_evidence(
+                    labels, ledger, [], [], None)
+
+        self.assertEqual(stale_ids, ["BENCH-UNPINNED"])
+        self.assertEqual(challenge_counts, {})
 
     def test_manifest_freeze_flag_refuses_missing_challenge(self):
         with patch("build_quality_manifest.CHALLENGE_LEDGER", ROOT / "missing-challenge.jsonl"):

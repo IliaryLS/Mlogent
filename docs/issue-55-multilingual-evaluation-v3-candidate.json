@@ -1,0 +1,1674 @@
+{
+  "schema": "issue55-sparse-multilingual-evaluation/v1",
+  "corpus_version": "canonical-en-v3",
+  "corpus_file_count": 130,
+  "corpus_sha256": "9d4977ff838ca65edec8d6c4567f9fbbdfb79c88e7f56a35c302f97fcd776e67",
+  "retrieval_input_sha256": "3e0d4134f3db34bb5f7983b6d6ce70d16c7cf254fb8a14568e54f7350e27c3ab",
+  "source_revision": "32dea00ce600ba1d859766438c6a21b8cc999468",
+  "dataset": "tests/kbruntime/issue55_multilingual_queries_v1.jsonl",
+  "dataset_sha256": "b09ad387c0fc892055e8942f8c2b9bc520dee006474fe54264ea9b5463e4c984",
+  "retrieval": {
+    "engine": "Sparse",
+    "tokenizer": "SQLite FTS5 trigram",
+    "kernel": "tools/kb.py:_fts_query + _sparse + _row_weight",
+    "controlled_alias_expansion": "disabled",
+    "ascii_identifier_boost": false,
+    "file_deduplication": true,
+    "reranking": false,
+    "k": 6,
+    "candidate_limit": 64
+  },
+  "isolated_index": {
+    "chunk_count": 3036,
+    "vector_blobs_written": false,
+    "profile": "fts-only; no index_meta or release admission"
+  },
+  "resource_budget": {
+    "processes": 1,
+    "queries": 24,
+    "parallel_queries": false,
+    "max_candidates_per_query": 64,
+    "dense_model_or_network": false,
+    "index_storage": "temporary SQLite file; deleted after evaluation"
+  },
+  "size_bytes": {
+    "corpus_source_files": 130,
+    "corpus_source_total": 2472923,
+    "temporary_sqlite_index": 13156352,
+    "queries_utf8_total": 1437,
+    "sparse_results_json_utf8_total": 15755
+  },
+  "timing_seconds": {
+    "pin_and_dataset_validation": 0.441,
+    "temporary_index_build": 1.136,
+    "queries_total": 0.761,
+    "mean_query_latency_ms": 31.644,
+    "p95_query_latency_ms": 35.831
+  },
+  "per_locale": {
+    "en": {
+      "sample_count": 12,
+      "hit_at_1": 0.5,
+      "hit_at_3": 0.9166666666666666,
+      "hit_at_6": 0.9166666666666666,
+      "mrr": 0.6805555555555557,
+      "details": [
+        {
+          "sample_id": "MIG.0001.EN",
+          "pair_id": "MIG.PAIR.0001",
+          "locale": "en",
+          "target_path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+              "line_range": {
+                "start": 24,
+                "end": 117
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/VERSION.md",
+              "line_range": {
+                "start": 3,
+                "end": 35
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/KB.md",
+              "line_range": {
+                "start": 137,
+                "end": 137
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/06-mlog/M01-execution-model-overview.md",
+              "line_range": {
+                "start": 29,
+                "end": 109
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/03-combat/turrets/T205-disperse.md",
+              "line_range": {
+                "start": 21,
+                "end": 22
+              },
+              "score": 0.014925
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 76,
+                "end": 76
+              },
+              "score": 0.014754
+            }
+          ],
+          "query_utf8_bytes": 55,
+          "sparse_results_json_utf8_bytes": 658,
+          "query_latency_ms": 31.205
+        },
+        {
+          "sample_id": "MIG.0002.EN",
+          "pair_id": "MIG.PAIR.0002",
+          "locale": "en",
+          "target_path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 29,
+                "end": 50
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/03-combat/C08-waves.md",
+              "line_range": {
+                "start": 81,
+                "end": 87
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M02-variables-and-scope.md",
+              "line_range": {
+                "start": 107,
+                "end": 111
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/04-units/U03-ai.md",
+              "line_range": {
+                "start": 42,
+                "end": 146
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/01-execution/E05-链接与@常量.md",
+              "line_range": {
+                "start": 141,
+                "end": 146
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/06-mlog/M07-单位与逻辑控制.md",
+              "line_range": {
+                "start": 164,
+                "end": 168
+              },
+              "score": 0.014925
+            }
+          ],
+          "query_utf8_bytes": 56,
+          "sparse_results_json_utf8_bytes": 702,
+          "query_latency_ms": 34.945
+        },
+        {
+          "sample_id": "MIG.0003.EN",
+          "pair_id": "MIG.PAIR.0003",
+          "locale": "en",
+          "target_path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+          "target_rank_at_6": 3,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/05-campaign/CAMP.SPAWN.001.md",
+              "line_range": {
+                "start": 19,
+                "end": 20
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W01-blocks-multiblock-anchor.md",
+              "line_range": {
+                "start": 20,
+                "end": 136
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+              "line_range": {
+                "start": 23,
+                "end": 110
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/02-world/W02-crafting-recipes.md",
+              "line_range": {
+                "start": 22,
+                "end": 23
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/07-patterns/P06-performance.md",
+              "line_range": {
+                "start": 19,
+                "end": 93
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 5,
+                "end": 5
+              },
+              "score": 0.015
+            }
+          ],
+          "query_utf8_bytes": 41,
+          "sparse_results_json_utf8_bytes": 694,
+          "query_latency_ms": 29.98
+        },
+        {
+          "sample_id": "MIG.0004.EN",
+          "pair_id": "MIG.PAIR.0004",
+          "locale": "en",
+          "target_path": "knowledge/01-execution/E06-cross-version-differences.md",
+          "target_rank_at_6": 2,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/04-units/U06-name-units.md",
+              "line_range": {
+                "start": 1,
+                "end": 18
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E06-cross-version-differences.md",
+              "line_range": {
+                "start": 27,
+                "end": 100
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W16-name-items.md",
+              "line_range": {
+                "start": 1,
+                "end": 130
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 1,
+                "end": 206
+              },
+              "score": 0.013889
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 20,
+                "end": 20
+              },
+              "score": 0.013636
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/VERSION.md",
+              "line_range": {
+                "start": 3,
+                "end": 9
+              },
+              "score": 0.013333
+            }
+          ],
+          "query_utf8_bytes": 66,
+          "sparse_results_json_utf8_bytes": 660,
+          "query_latency_ms": 35.831
+        },
+        {
+          "sample_id": "MIG.0005.EN",
+          "pair_id": "MIG.PAIR.0005",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M01-execution-model-overview.md",
+          "target_rank_at_6": 2,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+              "line_range": {
+                "start": 24,
+                "end": 110
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M01-execution-model-overview.md",
+              "line_range": {
+                "start": 23,
+                "end": 102
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M03-control-flow.md",
+              "line_range": {
+                "start": 92,
+                "end": 147
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/06-mlog/M08-performance-and-limits.md",
+              "line_range": {
+                "start": 22,
+                "end": 103
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/07-patterns/P04-data-structures.md",
+              "line_range": {
+                "start": 19,
+                "end": 77
+              },
+              "score": 0.014706
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/KB.md",
+              "line_range": {
+                "start": 137,
+                "end": 137
+              },
+              "score": 0.013889
+            }
+          ],
+          "query_utf8_bytes": 59,
+          "sparse_results_json_utf8_bytes": 693,
+          "query_latency_ms": 32.829
+        },
+        {
+          "sample_id": "MIG.0006.EN",
+          "pair_id": "MIG.PAIR.0006",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M02-variables-and-scope.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M02-variables-and-scope.md",
+              "line_range": {
+                "start": 22,
+                "end": 48
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E03-变量与内存边界.md",
+              "line_range": {
+                "start": 22,
+                "end": 84
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 70,
+                "end": 70
+              },
+              "score": 0.014754
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 4,
+                "end": 4
+              },
+              "score": 0.014286
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/06-mlog/M03-control-flow.md",
+              "line_range": {
+                "start": 59,
+                "end": 147
+              },
+              "score": 0.014286
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 6,
+                "end": 6
+              },
+              "score": 0.013636
+            }
+          ],
+          "query_utf8_bytes": 66,
+          "sparse_results_json_utf8_bytes": 664,
+          "query_latency_ms": 35.488
+        },
+        {
+          "sample_id": "MIG.0007.EN",
+          "pair_id": "MIG.PAIR.0007",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M03-control-flow.md",
+          "target_rank_at_6": null,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": false,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+              "line_range": {
+                "start": 30,
+                "end": 110
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/07-patterns/P02-state-machine.md",
+              "line_range": {
+                "start": 18,
+                "end": 95
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P08-counter-architectures.md",
+              "line_range": {
+                "start": 22,
+                "end": 199
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 53,
+                "end": 58
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/07-patterns/P07-unit-multicontrol.md",
+              "line_range": {
+                "start": 28,
+                "end": 136
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 69,
+                "end": 69
+              },
+              "score": 0.014754
+            }
+          ],
+          "query_utf8_bytes": 76,
+          "sparse_results_json_utf8_bytes": 728,
+          "query_latency_ms": 32.684
+        },
+        {
+          "sample_id": "MIG.0008.EN",
+          "pair_id": "MIG.PAIR.0008",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M04-reading-writing-and-sensing.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M04-reading-writing-and-sensing.md",
+              "line_range": {
+                "start": 1,
+                "end": 43
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 29,
+                "end": 118
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E05-链接与@常量.md",
+              "line_range": {
+                "start": 120,
+                "end": 159
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 72,
+                "end": 72
+              },
+              "score": 0.015
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/07-patterns/P03-comm-bus.md",
+              "line_range": {
+                "start": 56,
+                "end": 69
+              },
+              "score": 0.013889
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 32,
+                "end": 118
+              },
+              "score": 0.013333
+            }
+          ],
+          "query_utf8_bytes": 50,
+          "sparse_results_json_utf8_bytes": 704,
+          "query_latency_ms": 34.353
+        },
+        {
+          "sample_id": "MIG.0009.EN",
+          "pair_id": "MIG.PAIR.0009",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M05-drawing-and-text.md",
+          "target_rank_at_6": 2,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/07-patterns/P08-counter-architectures.md",
+              "line_range": {
+                "start": 180,
+                "end": 208
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M05-drawing-and-text.md",
+              "line_range": {
+                "start": 23,
+                "end": 128
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M07-单位与逻辑控制.md",
+              "line_range": {
+                "start": 60,
+                "end": 175
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/04-units/U03-ai.md",
+              "line_range": {
+                "start": 54,
+                "end": 163
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 68,
+                "end": 74
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 73,
+                "end": 73
+              },
+              "score": 0.015
+            }
+          ],
+          "query_utf8_bytes": 54,
+          "sparse_results_json_utf8_bytes": 698,
+          "query_latency_ms": 29.88
+        },
+        {
+          "sample_id": "MIG.0010.EN",
+          "pair_id": "MIG.PAIR.0010",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M06-world-interaction.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M06-world-interaction.md",
+              "line_range": {
+                "start": 1,
+                "end": 167
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/07-patterns/P01-architecture.md",
+              "line_range": {
+                "start": 46,
+                "end": 88
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W12-sandbox-editor.md",
+              "line_range": {
+                "start": 54,
+                "end": 128
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/06-mlog/M01-execution-model-overview.md",
+              "line_range": {
+                "start": 49,
+                "end": 109
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/06-mlog/M11-world-instruction-examples.md",
+              "line_range": {
+                "start": 33,
+                "end": 161
+              },
+              "score": 0.014493
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/02-world/W05-heat.md",
+              "line_range": {
+                "start": 66,
+                "end": 223
+              },
+              "score": 0.014286
+            }
+          ],
+          "query_utf8_bytes": 51,
+          "sparse_results_json_utf8_bytes": 696,
+          "query_latency_ms": 32.752
+        },
+        {
+          "sample_id": "MIG.0011.EN",
+          "pair_id": "MIG.PAIR.0011",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M08-performance-and-limits.md",
+          "target_rank_at_6": 3,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+              "line_range": {
+                "start": 30,
+                "end": 117
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M01-execution-model-overview.md",
+              "line_range": {
+                "start": 1,
+                "end": 46
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M08-performance-and-limits.md",
+              "line_range": {
+                "start": 22,
+                "end": 109
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 53,
+                "end": 118
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/06-mlog/M03-control-flow.md",
+              "line_range": {
+                "start": 74,
+                "end": 81
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 76,
+                "end": 76
+              },
+              "score": 0.015
+            }
+          ],
+          "query_utf8_bytes": 70,
+          "sparse_results_json_utf8_bytes": 719,
+          "query_latency_ms": 35.054
+        },
+        {
+          "sample_id": "MIG.0012.EN",
+          "pair_id": "MIG.PAIR.0012",
+          "locale": "en",
+          "target_path": "knowledge/06-mlog/M11-world-instruction-examples.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M11-world-instruction-examples.md",
+              "line_range": {
+                "start": 1,
+                "end": 135
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/07-patterns/P08-counter-architectures.md",
+              "line_range": {
+                "start": 172,
+                "end": 208
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P09-code-examples.md",
+              "line_range": {
+                "start": 74,
+                "end": 86
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/VERSION.md",
+              "line_range": {
+                "start": 65,
+                "end": 67
+              },
+              "score": 0.013514
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/02-world/W13-name-blocks-terrain.md",
+              "line_range": {
+                "start": 21,
+                "end": 183
+              },
+              "score": 0.012658
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/07-patterns/P07-unit-multicontrol.md",
+              "line_range": {
+                "start": 54,
+                "end": 67
+              },
+              "score": 0.0125
+            }
+          ],
+          "query_utf8_bytes": 86,
+          "sparse_results_json_utf8_bytes": 694,
+          "query_latency_ms": 36.361
+        }
+      ]
+    },
+    "zh": {
+      "sample_count": 12,
+      "hit_at_1": 0.16666666666666666,
+      "hit_at_3": 0.4166666666666667,
+      "hit_at_6": 0.6666666666666666,
+      "mrr": 0.3361111111111111,
+      "details": [
+        {
+          "sample_id": "MIG.0001.ZH",
+          "pair_id": "MIG.PAIR.0001",
+          "locale": "zh",
+          "target_path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+          "target_rank_at_6": null,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": false,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 19,
+                "end": 32
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+              "line_range": {
+                "start": 23,
+                "end": 117
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/01-execution/E05-链接与@常量.md",
+              "line_range": {
+                "start": 76,
+                "end": 92
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 79,
+                "end": 118
+              },
+              "score": 0.014706
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/06-mlog/M08-performance-and-limits.md",
+              "line_range": {
+                "start": 22,
+                "end": 88
+              },
+              "score": 0.014493
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 33,
+                "end": 139
+              },
+              "score": 0.013514
+            }
+          ],
+          "query_utf8_bytes": 60,
+          "sparse_results_json_utf8_bytes": 679,
+          "query_latency_ms": 28.723
+        },
+        {
+          "sample_id": "MIG.0002.ZH",
+          "pair_id": "MIG.PAIR.0002",
+          "locale": "zh",
+          "target_path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+          "target_rank_at_6": 5,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/03-combat/C11-turret-verdict.md",
+              "line_range": {
+                "start": 1,
+                "end": 14
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/03-combat/C08-waves.md",
+              "line_range": {
+                "start": 81,
+                "end": 87
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/04-units/U03-ai.md",
+              "line_range": {
+                "start": 1,
+                "end": 146
+              },
+              "score": 0.015625
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/06-mlog/M07-单位与逻辑控制.md",
+              "line_range": {
+                "start": 164,
+                "end": 168
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 44,
+                "end": 50
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/01-execution/E06-cross-version-differences.md",
+              "line_range": {
+                "start": 36,
+                "end": 100
+              },
+              "score": 0.014925
+            }
+          ],
+          "query_utf8_bytes": 48,
+          "sparse_results_json_utf8_bytes": 703,
+          "query_latency_ms": 32.587
+        },
+        {
+          "sample_id": "MIG.0003.ZH",
+          "pair_id": "MIG.PAIR.0003",
+          "locale": "zh",
+          "target_path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+          "target_rank_at_6": 2,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M08-performance-and-limits.md",
+              "line_range": {
+                "start": 22,
+                "end": 109
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E04-timing-and-wait-precision.md",
+              "line_range": {
+                "start": 23,
+                "end": 117
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 65,
+                "end": 174
+              },
+              "score": 0.014925
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/06-mlog/M03-control-flow.md",
+              "line_range": {
+                "start": 92,
+                "end": 154
+              },
+              "score": 0.014706
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 53,
+                "end": 58
+              },
+              "score": 0.013699
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 5,
+                "end": 5
+              },
+              "score": 0.013636
+            }
+          ],
+          "query_utf8_bytes": 42,
+          "sparse_results_json_utf8_bytes": 710,
+          "query_latency_ms": 29.139
+        },
+        {
+          "sample_id": "MIG.0004.ZH",
+          "pair_id": "MIG.PAIR.0004",
+          "locale": "zh",
+          "target_path": "knowledge/01-execution/E06-cross-version-differences.md",
+          "target_rank_at_6": 6,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/03-combat/C04-status.md",
+              "line_range": {
+                "start": 1,
+                "end": 18
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 1,
+                "end": 7
+              },
+              "score": 0.014925
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/02-world/W16-name-items.md",
+              "line_range": {
+                "start": 1,
+                "end": 17
+              },
+              "score": 0.014706
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/00-data/constants_rules_difficulty_drill_heat.json",
+              "line_range": {
+                "start": 48,
+                "end": 48
+              },
+              "score": 0.014516
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/00-data/constants_rules_difficulty_drill_heat.json",
+              "line_range": {
+                "start": 49,
+                "end": 49
+              },
+              "score": 0.014286
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/01-execution/E06-cross-version-differences.md",
+              "line_range": {
+                "start": 1,
+                "end": 100
+              },
+              "score": 0.014286
+            }
+          ],
+          "query_utf8_bytes": 62,
+          "sparse_results_json_utf8_bytes": 709,
+          "query_latency_ms": 30.755
+        },
+        {
+          "sample_id": "MIG.0005.ZH",
+          "pair_id": "MIG.PAIR.0005",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M01-execution-model-overview.md",
+          "target_rank_at_6": null,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": false,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 19,
+                "end": 32
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/claims.jsonl",
+              "line_range": {
+                "start": 28,
+                "end": 28
+              },
+              "score": 0.009167
+            }
+          ],
+          "query_utf8_bytes": 69,
+          "sparse_results_json_utf8_bytes": 202,
+          "query_latency_ms": 28.806
+        },
+        {
+          "sample_id": "MIG.0006.ZH",
+          "pair_id": "MIG.PAIR.0006",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M02-variables-and-scope.md",
+          "target_rank_at_6": 2,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 136,
+                "end": 139
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M02-variables-and-scope.md",
+              "line_range": {
+                "start": 1,
+                "end": 118
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M07-单位与逻辑控制.md",
+              "line_range": {
+                "start": 29,
+                "end": 161
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 23,
+                "end": 41
+              },
+              "score": 0.014925
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/06-mlog/M04-reading-writing-and-sensing.md",
+              "line_range": {
+                "start": 85,
+                "end": 130
+              },
+              "score": 0.014706
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/06-mlog/M11-world-instruction-examples.md",
+              "line_range": {
+                "start": 66,
+                "end": 75
+              },
+              "score": 0.013699
+            }
+          ],
+          "query_utf8_bytes": 58,
+          "sparse_results_json_utf8_bytes": 726,
+          "query_latency_ms": 29.598
+        },
+        {
+          "sample_id": "MIG.0007.ZH",
+          "pair_id": "MIG.PAIR.0007",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M03-control-flow.md",
+          "target_rank_at_6": 6,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 33,
+                "end": 151
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 72,
+                "end": 195
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P02-state-machine.md",
+              "line_range": {
+                "start": 22,
+                "end": 64
+              },
+              "score": 0.014706
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/01-execution/E01-execution-model-and-budget.md",
+              "line_range": {
+                "start": 52,
+                "end": 117
+              },
+              "score": 0.014493
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/07-patterns/P08-counter-architectures.md",
+              "line_range": {
+                "start": 28,
+                "end": 199
+              },
+              "score": 0.013699
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/06-mlog/M03-control-flow.md",
+              "line_range": {
+                "start": 1,
+                "end": 117
+              },
+              "score": 0.013514
+            }
+          ],
+          "query_utf8_bytes": 76,
+          "sparse_results_json_utf8_bytes": 696,
+          "query_latency_ms": 30.655
+        },
+        {
+          "sample_id": "MIG.0008.ZH",
+          "pair_id": "MIG.PAIR.0008",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M04-reading-writing-and-sensing.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M04-reading-writing-and-sensing.md",
+              "line_range": {
+                "start": 1,
+                "end": 43
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/01-execution/E02-instruction-semantics-pitfalls.md",
+              "line_range": {
+                "start": 29,
+                "end": 118
+              },
+              "score": 0.015873
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P05-radar-targeting.md",
+              "line_range": {
+                "start": 37,
+                "end": 79
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 72,
+                "end": 72
+              },
+              "score": 0.015
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/01-execution/E05-链接与@常量.md",
+              "line_range": {
+                "start": 95,
+                "end": 159
+              },
+              "score": 0.014925
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 32,
+                "end": 118
+              },
+              "score": 0.014493
+            }
+          ],
+          "query_utf8_bytes": 60,
+          "sparse_results_json_utf8_bytes": 710,
+          "query_latency_ms": 30.45
+        },
+        {
+          "sample_id": "MIG.0009.ZH",
+          "pair_id": "MIG.PAIR.0009",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M05-drawing-and-text.md",
+          "target_rank_at_6": 2,
+          "hit_at_1": false,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 107,
+                "end": 201
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/06-mlog/M05-drawing-and-text.md",
+              "line_range": {
+                "start": 1,
+                "end": 141
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/07-patterns/P04-data-structures.md",
+              "line_range": {
+                "start": 41,
+                "end": 77
+              },
+              "score": 0.014493
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/00-data/en_titles.json",
+              "line_range": {
+                "start": 73,
+                "end": 73
+              },
+              "score": 0.014286
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/00-data/src_anchors.json",
+              "line_range": {
+                "start": 50,
+                "end": 50
+              },
+              "score": 0.014063
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/07-patterns/P08-counter-architectures.md",
+              "line_range": {
+                "start": 180,
+                "end": 208
+              },
+              "score": 0.013514
+            }
+          ],
+          "query_utf8_bytes": 50,
+          "sparse_results_json_utf8_bytes": 682,
+          "query_latency_ms": 30.803
+        },
+        {
+          "sample_id": "MIG.0010.ZH",
+          "pair_id": "MIG.PAIR.0010",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M06-world-interaction.md",
+          "target_rank_at_6": null,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": false,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/02-world/W15-name-blocks-combat.md",
+              "line_range": {
+                "start": 158,
+                "end": 191
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 84,
+                "end": 629
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 49,
+                "end": 139
+              },
+              "score": 0.014706
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/08-evidence/CHEAT.md",
+              "line_range": {
+                "start": 43,
+                "end": 139
+              },
+              "score": 0.014493
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/07-patterns/P05-radar-targeting.md",
+              "line_range": {
+                "start": 57,
+                "end": 79
+              },
+              "score": 0.012346
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/08-evidence/claims.jsonl",
+              "line_range": {
+                "start": 49,
+                "end": 49
+              },
+              "score": 0.00873
+            }
+          ],
+          "query_utf8_bytes": 45,
+          "sparse_results_json_utf8_bytes": 654,
+          "query_latency_ms": 27.272
+        },
+        {
+          "sample_id": "MIG.0011.ZH",
+          "pair_id": "MIG.PAIR.0011",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M08-performance-and-limits.md",
+          "target_rank_at_6": null,
+          "hit_at_1": false,
+          "hit_at_3": false,
+          "hit_at_6": false,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/08-evidence/anti-patterns.md",
+              "line_range": {
+                "start": 79,
+                "end": 174
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 19,
+                "end": 32
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/08-evidence/claims.jsonl",
+              "line_range": {
+                "start": 28,
+                "end": 28
+              },
+              "score": 0.009167
+            }
+          ],
+          "query_utf8_bytes": 63,
+          "sparse_results_json_utf8_bytes": 314,
+          "query_latency_ms": 29.868
+        },
+        {
+          "sample_id": "MIG.0012.ZH",
+          "pair_id": "MIG.PAIR.0012",
+          "locale": "zh",
+          "target_path": "knowledge/06-mlog/M11-world-instruction-examples.md",
+          "target_rank_at_6": 1,
+          "hit_at_1": true,
+          "hit_at_3": true,
+          "hit_at_6": true,
+          "top6": [
+            {
+              "rank": 1,
+              "path": "knowledge/06-mlog/M11-world-instruction-examples.md",
+              "line_range": {
+                "start": 1,
+                "end": 135
+              },
+              "score": 0.016667
+            },
+            {
+              "rank": 2,
+              "path": "knowledge/02-world/W13-name-blocks-terrain.md",
+              "line_range": {
+                "start": 21,
+                "end": 183
+              },
+              "score": 0.016393
+            },
+            {
+              "rank": 3,
+              "path": "knowledge/06-mlog/M06-world-interaction.md",
+              "line_range": {
+                "start": 83,
+                "end": 93
+              },
+              "score": 0.016129
+            },
+            {
+              "rank": 4,
+              "path": "knowledge/GLOSSARY.md",
+              "line_range": {
+                "start": 1,
+                "end": 16
+              },
+              "score": 0.015385
+            },
+            {
+              "rank": 5,
+              "path": "knowledge/07-patterns/P09-code-examples.md",
+              "line_range": {
+                "start": 82,
+                "end": 86
+              },
+              "score": 0.015152
+            },
+            {
+              "rank": 6,
+              "path": "knowledge/VERSION.md",
+              "line_range": {
+                "start": 65,
+                "end": 67
+              },
+              "score": 0.014925
+            }
+          ],
+          "query_utf8_bytes": 74,
+          "sparse_results_json_utf8_bytes": 660,
+          "query_latency_ms": 29.442
+        }
+      ]
+    }
+  },
+  "paired_hit_at_6": {
+    "pair_count": 12,
+    "both_en_and_zh_hit_count": 7,
+    "both_hit_rate": 0.5833333333333334
+  },
+  "limitations": [
+    "Path hit is an offline retrieval coverage measure, not a correctness judgment.",
+    "Read-page identity and answer support were not evaluated.",
+    "This FTS-only database bypasses no runtime gate; the evaluator calls the Sparse kernel directly because full canonical index admission requires the pinned dense settings.",
+    "The temporary FTS database has no vectors and is not a runtime, release, or production index.",
+    "Result-byte figures serialize evaluator top-K path/range rows, not an MCP response envelope or Read payload.",
+    "Controlled multilingual aliases are disabled; this measures the currently integrated Sparse baseline."
+  ]
+}

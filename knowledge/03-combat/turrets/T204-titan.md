@@ -1,5 +1,5 @@
 ---
-tokens: 566
+tokens: 536
 id: COMBAT.TURRET.204
 title: titan — a siege cannon at 390 world units that barely notices armor
 domain: combat
@@ -9,7 +9,7 @@ conf: I
 src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:4639"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/titan"
   - "jar:v160.7#blocks/titan"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

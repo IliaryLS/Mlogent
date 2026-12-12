@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/kbruntime"))
 import build_final_answer_quality_slice as slice_builder  # noqa: E402
 import final_answer_quality_eval as evaluator  # noqa: E402
+from frozen_b2_source import materialize as materialize_b2_source  # noqa: E402
 
 
 def _slice_bytes(rows: list[dict]) -> bytes:
@@ -31,7 +32,10 @@ def _manifest_bytes(manifest: dict) -> bytes:
 class FinalAnswerQualityEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.samples, cls.slice_manifest = slice_builder.build_slice()
+        cls.baseline_temp = tempfile.TemporaryDirectory(prefix="b2-content-snapshot-")
+        cls.addClassCleanup(cls.baseline_temp.cleanup)
+        cls.baseline_root = materialize_b2_source(Path(cls.baseline_temp.name) / "source")
+        cls.samples, cls.slice_manifest = slice_builder.build_slice(root=cls.baseline_root)
         cls.canonical_slice_bytes = _slice_bytes(cls.samples)
 
     def setUp(self):
@@ -79,7 +83,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
 
     def test_current_slice_verifies_and_report_binds_exact_snapshot(self):
         slice_path, manifest_path, raw, _ = self._write_case()
-        report = evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+        report = evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
         actual = hashlib.sha256(raw).hexdigest()
         self.assertEqual(actual, self.slice_manifest["slice_sha256"])
         self.assertEqual(report["status"], "NOT_RUN")
@@ -117,17 +121,17 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
             })
 
         slice_path, manifest_path, _, _ = self._write_case()
-        current = evaluator.b2.corpus_snapshot()
+        current = evaluator.b2.corpus_snapshot(self.baseline_root)
         current["corpus_sha256"] = "0" * 64
         with patch.object(evaluator.b2, "corpus_snapshot", return_value=current):
             with self.assertRaisesRegex(ValueError, "current knowledge corpus snapshot"):
-                evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+                evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_changed_slice_bytes_with_stale_manifest_digest_fail_closed(self):
         changed = self.canonical_slice_bytes + b"\n"
         slice_path, manifest_path, _, _ = self._write_case(raw=changed)
         with self.assertRaisesRegex(ValueError, "actual slice byte digest"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_report_output_cannot_overwrite_slice_or_manifest(self):
         slice_path, manifest_path, raw, _ = self._write_case()
@@ -156,7 +160,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
                     manifest["slice_sha256"] = value
                 slice_path, manifest_path, _, _ = self._write_case(manifest=manifest)
                 with self.assertRaisesRegex(ValueError, message):
-                    evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+                    evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_sample_ids_must_be_present_and_unique(self):
         rows = copy.deepcopy(self.samples)
@@ -166,7 +170,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "sample IDs must be unique"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
         rows = copy.deepcopy(self.samples)
         del rows[0]["sample_id"]
@@ -175,7 +179,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "missing required fields: sample_id"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_fact_groups_must_be_present_and_isolated(self):
         rows = copy.deepcopy(self.samples)
@@ -185,7 +189,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "Fact Groups must be present and unique"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
         rows = copy.deepcopy(self.samples)
         rows[0]["fact_group_id"] = ""
@@ -194,7 +198,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "missing or invalid fact_group_id"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_slice_reviewer_provenance_must_remain_single_reviewer(self):
         rows = copy.deepcopy(self.samples)
@@ -204,7 +208,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "single-reviewer provenance"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_sample_count_and_class_distribution_are_enforced(self):
         rows = copy.deepcopy(self.samples[:-1])
@@ -213,7 +217,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "actual slice row count"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
         rows = copy.deepcopy(self.samples)
         rows[0]["knowledge_answerability"] = "unsupported"
@@ -223,14 +227,14 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "class distribution"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_manifest_policy_and_row_schema_mismatch_fail(self):
         manifest = copy.deepcopy(self.slice_manifest)
         manifest["schema"] = "another-manifest/v9"
         slice_path, manifest_path, _, _ = self._write_case(manifest=manifest)
         with self.assertRaisesRegex(ValueError, "unsupported slice manifest schema"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
         rows = copy.deepcopy(self.samples)
         rows[0]["schema"] = "another-row/v9"
@@ -239,13 +243,13 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["slice_sha256"] = hashlib.sha256(raw).hexdigest()
         slice_path, manifest_path, _, _ = self._write_case(rows, manifest, raw)
         with self.assertRaisesRegex(ValueError, "schema/version mismatch"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
         manifest = copy.deepcopy(self.slice_manifest)
         manifest["integrity_contract"]["sample_count"] = 14
         slice_path, manifest_path, _, _ = self._write_case(manifest=manifest)
         with self.assertRaisesRegex(ValueError, "integrity contract"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_frozen_source_hash_and_parent_corpus_provenance_are_checked(self):
         manifest = copy.deepcopy(self.slice_manifest)
@@ -253,13 +257,13 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         manifest["source_files"][source]["sha256"] = "0" * 64
         slice_path, manifest_path, _, _ = self._write_case(manifest=manifest)
         with self.assertRaisesRegex(ValueError, "source file digest mismatch"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
         manifest = copy.deepcopy(self.slice_manifest)
         manifest["parent_b2_corpus_sha256"] = "0" * 64
         slice_path, manifest_path, _, _ = self._write_case(manifest=manifest)
         with self.assertRaisesRegex(ValueError, "parent B2 corpus digest"):
-            evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_run_manifest_must_bind_actual_slice_and_fact_group_digests(self):
         sample = self.samples[0]
@@ -274,7 +278,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
                 run_manifest[field] = "0" * 64
                 answers_path, run_path = self._write_run([answer], run_manifest)
                 with self.assertRaisesRegex(ValueError, field + " does not match"):
-                    evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=ROOT)
+                    evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=self.baseline_root)
 
     def test_manifest_sample_id_and_fact_group_digests_are_recomputed(self):
         for field in ("sample_ids_sha256", "fact_group_ids_sha256"):
@@ -283,7 +287,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
                 manifest[field] = "0" * 64
                 slice_path, manifest_path, _, _ = self._write_case(manifest=manifest)
                 with self.assertRaisesRegex(ValueError, "digest is missing, malformed, or mismatched"):
-                    evaluator.evaluate_files(slice_path, manifest_path, root=ROOT)
+                    evaluator.evaluate_files(slice_path, manifest_path, root=self.baseline_root)
 
     def test_correctness_citations_and_unsupported_claims_stay_separate(self):
         sample = next(row for row in self.samples if row["knowledge_answerability"] == "answerable")
@@ -309,7 +313,7 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         }
         slice_path, manifest_path, _, manifest = self._write_case()
         answers_path, run_path = self._write_run([answer], self._run_manifest(manifest, [answer]))
-        report = evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=ROOT)
+        report = evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=self.baseline_root)
         metrics = report["metrics"]
         self.assertEqual(report["status"], "INCOMPLETE")
         self.assertEqual(report["slice_sha256"], manifest["slice_sha256"])
@@ -344,13 +348,13 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         changed_answer = dict(answer, final_answer="Changed fixture answer.")
         answers_path.write_bytes(_slice_bytes([changed_answer]))
         with self.assertRaisesRegex(ValueError, "answers_sha256 does not match"):
-            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=self.baseline_root)
 
         run_manifest = self._run_manifest(manifest, [answer])
         del run_manifest["answers_sha256"]
         answers_path, run_path = self._write_run([answer], run_manifest)
         with self.assertRaisesRegex(ValueError, "missing required fields: answers_sha256"):
-            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=self.baseline_root)
 
     def test_single_reviewer_policy_and_credentials_are_enforced(self):
         samples = [row for row in self.samples if row["knowledge_answerability"] == "answerable"][:2]
@@ -368,12 +372,12 @@ class FinalAnswerQualityEvalTests(unittest.TestCase):
         run_manifest = self._run_manifest(manifest, answers)
         answers_path, run_path = self._write_run(answers, run_manifest)
         with self.assertRaisesRegex(ValueError, "single-reviewer policy"):
-            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=self.baseline_root)
 
         run_manifest["api_key"] = "never-store"
         answers_path, run_path = self._write_run(answers[:1], run_manifest)
         with self.assertRaisesRegex(ValueError, "credential-like"):
-            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=ROOT)
+            evaluator.evaluate_files(slice_path, manifest_path, answers_path, run_path, root=self.baseline_root)
 
 
 if __name__ == "__main__":

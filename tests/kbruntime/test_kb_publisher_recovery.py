@@ -7,7 +7,7 @@ import sys
 import tempfile
 import types
 import unittest
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -22,7 +22,8 @@ import publish_db
 class PublisherRecoveryTests(unittest.TestCase):
     def test_runtime_publish_requires_current_data_record_version(self):
         def create_database(path: Path, marker: str | None,
-                            chunker_version: str = "kb-chunker-v3"):
+                            chunker_version: str = "kb-chunker-v3",
+                            corpus_version: str | None = None):
             with closing(sqlite3.connect(path)) as cx:
                 cx.executescript(
                     "CREATE TABLE chunks("
@@ -45,6 +46,8 @@ class PublisherRecoveryTests(unittest.TestCase):
                     "source_revision": "c" * 40,
                     "source_worktree_dirty": "0",
                 }
+                if corpus_version is not None:
+                    metadata["corpus_version"] = corpus_version
                 if marker is not None:
                     metadata["data_record_text_version"] = marker
                 cx.executemany("INSERT INTO index_meta(key,value) VALUES (?,?)", metadata.items())
@@ -73,6 +76,22 @@ class PublisherRecoveryTests(unittest.TestCase):
             current = root / "current.sqlite3"
             create_database(current, "record-content-v2")
             self.assertEqual(publish_db.validate(current)["chunks"], 1)
+
+            candidate_old_chunker = root / "candidate-v3.sqlite3"
+            create_database(candidate_old_chunker, "record-content-v2", "kb-chunker-v3",
+                            "canonical-en-v6")
+            with self.assertRaisesRegex(ValueError, "must be 'kb-chunker-v4'"):
+                publish_db.validate(candidate_old_chunker)
+
+            candidate_chunker = root / "candidate-v4.sqlite3"
+            create_database(candidate_chunker, "record-content-v2", "kb-chunker-v4",
+                            "canonical-en-v6")
+            self.assertEqual(publish_db.validate(candidate_chunker)["chunks"], 1)
+
+            reviewed_v5 = root / "reviewed-v5.sqlite3"
+            create_database(reviewed_v5, "record-content-v2", "kb-chunker-v3",
+                            "canonical-en-v5")
+            self.assertEqual(publish_db.validate(reviewed_v5)["chunks"], 1)
 
     def test_fts_integrity_gate_rejects_missing_postings(self):
         with tempfile.TemporaryDirectory(prefix="mlogent-publish-fts-") as directory:
@@ -132,9 +151,12 @@ class PublisherRecoveryTests(unittest.TestCase):
                 patch.object(kb, "_corpus_metadata", return_value={}),
                 patch.object(kb, "_data_summaries", return_value=[]),
                 patch.object(kb, "_metadata_for", return_value={"content_hash": "test"}),
+                patch.object(kb.knowledge_corpus, "legacy_only", return_value=True),
                 patch.dict(sys.modules, {"numpy": numpy_stub}),
             )
-            with common[0], common[1], common[2], common[3], common[4], common[5], common[6], common[7], common[8]:
+            with ExitStack() as stack:
+                for context in common:
+                    stack.enter_context(context)
                 with patch.object(kb, "_embedder", return_value=BrokenEmbedder()):
                     with self.assertRaisesRegex(RuntimeError, "injected embedding failure"):
                         kb._build_unlocked(quiet=True, output=output)

@@ -7,6 +7,7 @@ is retained beside it before publication begins.
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import os
 import sqlite3
@@ -42,7 +43,31 @@ def _validate_fts_index(path: Path) -> None:
             raise ValueError(f"FTS5 integrity_check failed: {exc}") from exc
 
 
-def validate(path: Path, *, require_runtime_schema: bool = True) -> dict:
+def _expected_chunker_version(corpus_version: str | None) -> str:
+    """Return the chunker pinned for a reviewed corpus generation."""
+    if corpus_version is None:
+        # Older runtime indexes predate corpus_version metadata and used v3.
+        return "kb-chunker-v3"
+    tools = str(Path(__file__).resolve().parents[2] / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import knowledge_corpus
+
+    pin = knowledge_corpus.select(corpus_version)
+    settings = dict(pin.index_settings)
+    if pin.version == knowledge_corpus.LEGACY_VERSION:
+        # B2 freezes corpus inputs; the reviewed #25 runtime re-review uses v4.
+        return "kb-chunker-v4"
+    try:
+        return settings["chunker_version"]
+    except KeyError as exc:
+        raise ValueError(
+            f"reviewed corpus {corpus_version!r} has no pinned chunker_version"
+        ) from exc
+
+
+def validate(path: Path, *, require_runtime_schema: bool = True,
+             expected_corpus_version: str | None = None) -> dict:
     if not path.is_file():
         raise ValueError(f"database does not exist: {path}")
     with closing(_connect(path, readonly=True)) as cx:
@@ -69,8 +94,14 @@ def validate(path: Path, *, require_runtime_schema: bool = True) -> dict:
                         "source_worktree_dirty", "data_record_text_version"):
                 if not meta.get(key):
                     raise ValueError(f"index provenance is missing {key}")
-            if meta["chunker_version"] != "kb-chunker-v3":
-                raise ValueError("staged database chunker_version must be 'kb-chunker-v3'")
+            corpus_version = expected_corpus_version or meta.get("corpus_version")
+            expected_chunker = _expected_chunker_version(corpus_version)
+            if meta["chunker_version"] != expected_chunker:
+                corpus = corpus_version or "legacy"
+                raise ValueError(
+                    f"staged database chunker_version must be '{expected_chunker}' "
+                    f"for corpus '{corpus}'"
+                )
             if meta["data_record_text_version"] != "record-content-v2":
                 raise ValueError(
                     "staged database data_record_text_version must be 'record-content-v2'"
@@ -97,7 +128,8 @@ def validate(path: Path, *, require_runtime_schema: bool = True) -> dict:
                 raise ValueError(f"knowledge index contains {code} repository-code chunks")
         else:
             meta = {}
-    return {"chunks": chunks, "fts": fts, "schema_version": meta.get("schema_version", "legacy")}
+    return {"chunks": chunks, "fts": fts, "schema_version": meta.get("schema_version", "legacy"),
+            "provenance": meta}
 
 
 def _backup(src: Path, dst: Path) -> None:
@@ -113,11 +145,33 @@ def _copy_into_open_target(src: Path, dst: Path) -> None:
         target.commit()
 
 
-def publish(src: Path, dst: Path) -> dict:
+def publish(src: Path, dst: Path, *, corpus_version: str | None = None) -> dict:
+    tools = str(Path(__file__).resolve().parents[2] / "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import kb
+    import knowledge_corpus
+
+    version = corpus_version or knowledge_corpus.source_version(kb.ROOT) or knowledge_corpus.LEGACY_VERSION
+    pin = knowledge_corpus.select(version)
+    revision = kb.validate_corpus_source(pin)
+    # Validate a private copy so the exact inspected generation is activated.
+    with tempfile.TemporaryDirectory(prefix="mlogent-publish-") as directory:
+        prepared = Path(directory) / "staged.sqlite3"
+        if src.resolve() == dst.resolve() or not src.is_file():
+            raise ValueError("source must be an existing staging database distinct from active")
+        _backup(src.resolve(), prepared)
+        staged = validate(prepared, expected_corpus_version=version)
+        pin.validate_index(staged["provenance"], revision)
+        if kb.validate_corpus_source(pin) != revision:
+            raise ValueError("source generation changed during publication preparation")
+        return _publish_verified(prepared, dst, staged)
+
+
+def _publish_verified(src: Path, dst: Path, staged: dict) -> dict:
     src, dst = src.resolve(), dst.resolve()
     if src == dst:
         raise ValueError("source staging database and active database must be different paths")
-    staged = validate(src)
     dst.parent.mkdir(parents=True, exist_ok=True)
     rollback = None
     if dst.exists():
@@ -135,7 +189,8 @@ def publish(src: Path, dst: Path) -> dict:
             first = dst.with_name(dst.name + ".publishing")
             first.unlink(missing_ok=True)
             _backup(src, first)
-            validate(first)
+            if validate(first) != staged:
+                raise ValueError("prepared database provenance changed before installation")
             os.replace(first, dst)
         published = validate(dst)
         if published != staged:
@@ -148,11 +203,13 @@ def publish(src: Path, dst: Path) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print("usage: publish_db.py <staging.sqlite3> <active.sqlite3>", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("staging", type=Path)
+    parser.add_argument("active", type=Path)
+    parser.add_argument("--corpus-version", help="explicit reviewed source corpus selection")
+    args = parser.parse_args(argv[1:])
     try:
-        result = publish(Path(argv[1]), Path(argv[2]))
+        result = publish(args.staging, args.active, corpus_version=args.corpus_version)
     except Exception as exc:
         print(f"publish failed: {exc}", file=sys.stderr)
         return 1

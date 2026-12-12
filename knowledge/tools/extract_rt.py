@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
-"""extract_rt.py -- v160.7 真服务器反射抽取 knowledge/00-data 事实表。
+"""Reflect the v160.7 server into machine-readable facts for knowledge/00-data.
 
-用法:
-    python -u kb-stage/tools/extract_rt.py
-    python -u kb-stage/tools/extract_rt.py --out <目录> --keep-raw
+Usage:
+    python -u knowledge/tools/extract_rt.py
+    python -u knowledge/tools/extract_rt.py --out <directory> --keep-raw
 
-原理: 用 tools/mlogsim.py 的 Server(官方 v160.7 服务端 jar) 走控制台 js
-(Rhino) 反射 Vars.content / Vars.state.rules; 每个抽取段把结果 JSON 直接
-FileWriter 落盘(不依赖控制台打印顺序, 单批 <1s), python 侧再裁剪/归一/校验并写表。
+The extractor starts the official v160.7 server through tools/mlogsim.py and
+uses its JavaScript console (Rhino) to reflect Vars.content and Vars.state.rules.
+Each extraction batch writes JSON directly through FileWriter, independent of
+console output ordering (under one second per batch). Python then trims,
+normalizes, validates, and writes the tables.
 
-约定(见 knowledge/CONVENTIONS.md 第 8 节): 每条记录带 id/name/src/ver;
-浮点统一 4 位小数; 功率内部口径 power/tick, 同时给 /s 派生值。
+Conventions (see section 8 of knowledge/CONVENTIONS.md): each record has
+id/name/src/ver; floats are rounded to 4 decimal places; power is represented
+internally in power/tick, with a derived per-second value as well.
 """
 import argparse
 import json
@@ -19,7 +22,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))     # knowledge/tools -> 仓库根
+REPO = os.path.dirname(os.path.dirname(HERE))     # knowledge/tools -> repository root
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import mlogsim as M  # noqa: E402
 
@@ -422,7 +425,7 @@ BLOCK_TYPED = {
     "separator": ["craftTime", "dumpTime", "results"],
     "conveyor": ["speed", "displayedSpeed", "pushUnits", "isDuct"],
     "generator": ["powerProduction", "explosionRadius", "explosionDamage"],
-    "battery": ["powerCapacity"],  # v160.7 反射恒为 null，储能看 power.capacity
+    "battery": ["powerCapacity"],  # always null in v160.7 reflection; storage is power.capacity
     "heat": ["heatOutput", "warmupSpeed", "craftTime"],
     "liquid": ["liquidPadding", "liquidPressure", "outputsLiquid"],
     "storage": ["coreMerge"],
@@ -688,6 +691,47 @@ def coverage(recs, keys):
     return {k: (sum(1 for r in recs if r.get(k) is not None), n) for k in keys}
 
 
+def compute_coverage(tables):
+    """Compute README coverage directly from the extracted table records."""
+    blocks = tables["blocks"]
+    cov = {
+        "blocks": coverage(blocks, ["category", "size", "health", "armor", "requirements", "consumers",
+                                    "hasPower", "hasItems", "hasLiquids", "rotate", "solid", "underBullets",
+                                    "itemCapacity", "liquidCapacity", "buildVisibility", "group", "privileged",
+                                    "inEditor", "placeablePlayer", "alwaysReplace", "rebuildable",
+                                    "unitCapModifier", "buildTime", "power"]),
+        "turrets": coverage(tables["turrets"], ["range", "reload", "maxAmmo", "ammo", "targetAir", "targetGround",
+                                                "shootCone", "inaccuracy", "rotateSpeed", "coolantMultiplier",
+                                                "ammoEjectBack", "minRange", "ammoPerShot", "clipSize", "recoil",
+                                                "shootWarmupSpeed", "power"]),
+        "bullets": coverage(tables["bullets"], ["damage", "speed", "lifetime", "drag", "pierce", "pierceCap",
+                                                "splashDamage", "splashDamageRadius", "lightning", "lightningDamage",
+                                                "fragBullets", "width", "height", "hitSize", "ammoMultiplier",
+                                                "reloadMultiplier", "status", "statusDuration", "collidesAir",
+                                                "collidesGround", "absorbable", "hittable", "keepVelocity", "range",
+                                                "owner", "alias"]),
+        "units": coverage(tables["units"], ["health", "armor", "speed", "flying", "naval", "legCount", "legs", "hitSize",
+                                            "range", "maxRange", "itemCapacity", "buildSpeed", "mineSpeed", "mineTier",
+                                            "buildRange", "canBoost", "boostMultiplier", "useUnitCap", "targetPriority",
+                                            "abilities", "immunities", "weapons"]),
+        "liquids": coverage(tables["liquids"], ["viscosity", "heatCapacity", "temperature", "flammability", "explosiveness",
+                                                "coolant", "effect", "gas", "boilPoint", "incinerable", "blockReactive"]),
+        "items": coverage(tables["items"], ["hardness", "cost", "flammability", "explosiveness", "radioactivity", "charge",
+                                            "lowPriority", "color"]),
+        "status": coverage(tables["status"], ["damageMultiplier", "healthMultiplier", "speedMultiplier", "reloadMultiplier",
+                                              "buildSpeedMultiplier", "dragMultiplier", "disarm", "transitionDamage",
+                                              "intervalDamage", "intervalDamageTime", "reactive", "effect", "opposites",
+                                              "affinities"]),
+        "rules": coverage(tables["rules"], ["value", "default"]),
+    }
+    for table_type, keys in BLOCK_TYPED.items():
+        cov["blocks_" + table_type] = coverage(
+            [record for record in blocks if table_type in (record.get("types") or [])],
+            keys,
+        )
+    return cov
+
+
 def write_json(path, obj):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
@@ -744,40 +788,18 @@ def main():
         sizes[name + ".json"] = write_json(os.path.join(out_dir, name + ".json"), obj)
 
     if sizes["blocks.json"] > 900 * 1024:
-        log("[!] blocks.json %.0fKB > 900KB 目标" % (sizes["blocks.json"] / 1024))
+        log("[!] blocks.json %.0fKB exceeds the 900KB target" % (sizes["blocks.json"] / 1024))
 
-    cov = {
-        "blocks": coverage(blocks, ["category", "size", "health", "armor", "requirements", "consumers",
-                                    "hasPower", "hasItems", "hasLiquids", "rotate", "solid", "underBullets",
-                                    "itemCapacity", "liquidCapacity", "buildVisibility", "group", "privileged",
-                                    "inEditor", "placeablePlayer", "alwaysReplace", "rebuildable",
-                                    "unitCapModifier", "buildTime", "power"]),
-        "turrets": coverage(turrets, ["range", "reload", "maxAmmo", "ammo", "targetAir", "targetGround",
-                                      "shootCone", "inaccuracy", "rotateSpeed", "coolantMultiplier",
-                                      "ammoEjectBack", "minRange", "ammoPerShot", "clipSize", "recoil",
-                                      "shootWarmupSpeed", "power"]),
-        "bullets": coverage(bullets, ["damage", "speed", "lifetime", "drag", "pierce", "pierceCap",
-                                      "splashDamage", "splashDamageRadius", "lightning", "lightningDamage",
-                                      "fragBullets", "width", "height", "hitSize", "ammoMultiplier",
-                                      "reloadMultiplier", "status", "statusDuration", "collidesAir",
-                                      "collidesGround", "absorbable", "hittable", "keepVelocity", "range",
-                                      "owner", "alias"]),
-        "units": coverage(units, ["health", "armor", "speed", "flying", "naval", "legCount", "legs", "hitSize",
-                                  "range", "maxRange", "itemCapacity", "buildSpeed", "mineSpeed", "mineTier",
-                                  "buildRange", "canBoost", "boostMultiplier", "useUnitCap", "targetPriority",
-                                  "abilities", "immunities", "weapons"]),
-        "liquids": coverage(liquids, ["viscosity", "heatCapacity", "temperature", "flammability", "explosiveness",
-                                      "coolant", "effect", "gas", "boilPoint", "incinerable", "blockReactive"]),
-        "items": coverage(items, ["hardness", "cost", "flammability", "explosiveness", "radioactivity", "charge",
-                                  "lowPriority", "color"]),
-        "status": coverage(status, ["damageMultiplier", "healthMultiplier", "speedMultiplier", "reloadMultiplier",
-                                    "buildSpeedMultiplier", "dragMultiplier", "disarm", "transitionDamage",
-                                    "intervalDamage", "intervalDamageTime", "reactive", "effect", "opposites",
-                                    "affinities"]),
-        "rules": coverage(rules, ["value", "default"]),
-    }
-    for t, keys in BLOCK_TYPED.items():
-        cov["blocks_" + t] = coverage([r for r in blocks if t in (r.get("types") or [])], keys)
+    cov = compute_coverage({
+        "blocks": blocks,
+        "turrets": turrets,
+        "bullets": bullets,
+        "units": units,
+        "liquids": liquids,
+        "items": items,
+        "status": status,
+        "rules": rules,
+    })
 
     gen_time = time.strftime("%Y-%m-%d %H:%M:%S")
     total = sum(sizes.values())
@@ -797,198 +819,201 @@ def write_readme(out_dir, sizes, cov, nc, gen_time, elapsed):
     BT = chr(96)
     L = []
     A = L.append
-    A("# 00-data — v160.7 机器可读事实表")
+    A("# 00-data — v160.7 machine-readable fact tables")
     A("")
-    A("由 " + BT + "tools/extract_rt.py" + BT + " 从 **v160.7 真服务器 jar 反射**生成（" + BT + "out/_server160.jar" + BT +
-      " + jre21 headless），**禁止手改**。")
+    A("Generated by reflecting the **official v160.7 server JAR** through " + BT + "knowledge/tools/extract_rt.py" + BT +
+      " (" + BT + "out/_server160.jar" + BT + " + jre21 headless). **Do not edit this generated file by hand.**")
     A("")
-    A("重跑：" + BT + "python -u kb-stage/tools/extract_rt.py" + BT + "（起服务器 2–8s，全量 5–40s，本机本次 %.1fs）。" % elapsed)
+    A("To regenerate: " + BT + "python -u knowledge/tools/extract_rt.py" + BT +
+      " (server startup: 2–8s; full extraction: 5–40s; this run: %.1fs)." % elapsed)
     A("")
-    A("| 文件 | 条数 | 体积 | 抽取源 |")
+    A("| File | Records | Size | Source |")
     A("|---|---|---|---|")
     srcmap = {
-        "blocks.json": "Vars.content.blocks() 全量（447）",
-        "turrets.json": "类继承链含 *Turret 的方块（31 条；与 blocks.json 中 types 含 turret 的条数一致）",
-        "bullets.json": "炮塔 ammoTypes + 单位 weapons 的 BulletType（IdentityHashMap 去重）",
-        "units.json": "Vars.content.units() 全量（70）",
-        "items.json": "Vars.content.items() 全量（22）",
-        "liquids.json": "Vars.content.liquids() 全量（11）",
-        "status.json": "Vars.content.statusEffects() 全量（23）",
-        "rules.json": "Vars.state.rules 全部 public 实例字段 + new Rules() 默认值",
+        "blocks.json": "All Vars.content.blocks() entries (447)",
+        "turrets.json": "Blocks whose class hierarchy includes *Turret (31; matches the turret type count in blocks.json)",
+        "bullets.json": "BulletType records from turret ammoTypes and unit weapons (deduplicated with IdentityHashMap)",
+        "units.json": "All Vars.content.units() entries (70)",
+        "items.json": "All Vars.content.items() entries (22)",
+        "liquids.json": "All Vars.content.liquids() entries (11)",
+        "status.json": "All Vars.content.statusEffects() entries (23)",
+        "rules.json": "All public instance fields in Vars.state.rules plus new Rules() defaults",
     }
     for k in ["blocks.json", "turrets.json", "bullets.json", "units.json", "items.json", "liquids.json",
               "status.json", "rules.json"]:
         key = k.replace(".json", "")
         A("| " + BT + k + BT + " | " + str(nc[key]) + " | %.0fKB | " % (sizes[k] / 1024) + srcmap[k] + " |")
     A("")
-    A("## 通用约定（所有表）")
+    A("## Conventions shared by all tables")
     A("")
-    A("- 每条记录必带：" + BT + "id" + BT + "（游戏内 id，kebab-case，等于 name 字段）、" + BT + "name" + BT +
-      "（英文名；单位/物品/液体/状态取 localizedName en）、" + BT + "src" + BT + "（" + BT +
-      "jar:v160.7#<Java 类全名>" + BT + "，类名里的 " + BT + "$<n>" + BT + " 是匿名内部类）、" + BT + "ver" + BT +
-      "（固定 " + BT + "v160.7" + BT + "）。")
-    A("- **浮点统一 4 位小数**（jar 里 float 2.700000047683716 记为 2.7）。")
+    A("- Every record includes " + BT + "id" + BT + " (the in-game kebab-case ID, equal to the " + BT + "name" + BT + " field), " + BT + "name" + BT +
+      " (the English name; units, items, liquids, and statuses use the en localizedName), " + BT + "src" + BT + " (" + BT +
+      "jar:v160.7#<fully-qualified Java class name>" + BT + "; " + BT + "$<n>" + BT + " in a class name denotes an anonymous inner class), and " + BT + "ver" + BT +
+      " (fixed at " + BT + "v160.7" + BT + ").")
+    A("- **Floats are rounded to 4 decimal places** (for example, the JAR value 2.700000047683716 is written as 2.7).")
     A("")
-    A("### 单位口径（jar 原值 → 游戏单位；换算规则引自 v159.3 源码树 = 语义权威）")
+    A("### Units (raw JAR values → game units; conversions follow the v159.3 source tree, the semantic authority)")
     A("")
-    A("| 量 | 表内字段 | jar 单位 | 换算 | 源码依据 |")
+    A("| Quantity | Table fields | JAR unit | Conversion | Source |")
     A("|---|---|---|---|---|")
-    A("| 世界单位 | — | 1 tile = **8** world units | tiles = v / 8 | " + BT + "core/src/mindustry/Vars.java:135" + BT + "（tilesize = 8） |")
-    A("| 时间/进度 | reload, lifetime, craftTime, drillTime, statusDuration | **ticks** | 秒 = v / 60 | " + BT + "core/src/mindustry/world/blocks/defense/turrets/Turret.java:183" + BT + " |")
-    A("| 功率 | usage, production, capacity | **power/tick** | /s = v × 60 | " + BT + "ConsumePower.usage" + BT + " 由电网每 tick 结算 |")
-    A("| 炮塔射程 | blocks/turrets 的 range | world units | tiles = range / 8 | " + BT + "core/src/mindustry/world/blocks/defense/turrets/Turret.java:421" + BT + "（range() = (range+…) / tilesize） |")
-    A("| 弹体速度 | bullet speed | **world units/tick** | tiles/s = v × 60 / 8 | " + BT + "core/src/mindustry/entities/bullet/BulletType.java:439" + BT + "（range() = speed × lifetime） |")
-    A("| 弹体射程 | bullet range | world units | tiles = range / 8 | 同上 |")
-    A("| 单位速度 | unit speed | **world units/tick** | tiles/s = v × 60 / 8 | " + BT + "core/src/mindustry/type/UnitType.java:791,1441" + BT + "（speed*60f/tilesize） |")
-    A("| 单位射程 | unit range / maxRange | world units | tiles = v / 8 | " + BT + "core/src/mindustry/type/UnitType.java:794" + BT + " |")
-    A("| 单位体积 | hitSize | world units | blocks = v / 8 | " + BT + "core/src/mindustry/type/UnitType.java:792" + BT + " |")
+    A("| World units | — | 1 tile = **8** world units | tiles = v / 8 | " + BT + "core/src/mindustry/Vars.java:135" + BT + " (tilesize = 8) |")
+    A("| Time/progress | reload, lifetime, craftTime, drillTime, statusDuration | **ticks** | seconds = v / 60 | " + BT + "core/src/mindustry/world/blocks/defense/turrets/Turret.java:183" + BT + " |")
+    A("| Power | usage, production, capacity | **power/tick** | /s = v × 60 | " + BT + "ConsumePower.usage" + BT + " is settled by the power grid each tick |")
+    A("| Turret range | range in blocks/turrets | world units | tiles = range / 8 | " + BT + "core/src/mindustry/world/blocks/defense/turrets/Turret.java:421" + BT + " (range() = (range+…) / tilesize) |")
+    A("| Projectile speed | bullet speed | **world units/tick** | tiles/s = v × 60 / 8 | " + BT + "core/src/mindustry/entities/bullet/BulletType.java:439" + BT + " (range() = speed × lifetime) |")
+    A("| Projectile range | bullet range | world units | tiles = range / 8 | Same source as above |")
+    A("| Unit speed | unit speed | **world units/tick** | tiles/s = v × 60 / 8 | " + BT + "core/src/mindustry/type/UnitType.java:791,1441" + BT + " (speed*60f/tilesize) |")
+    A("| Unit range | unit range / maxRange | world units | tiles = v / 8 | " + BT + "core/src/mindustry/type/UnitType.java:794" + BT + " |")
+    A("| Unit size | hitSize | world units | blocks = v / 8 | " + BT + "core/src/mindustry/type/UnitType.java:792" + BT + " |")
+    A("| **Item consumption/output** | " + BT + "consumers[].items[].amount" + BT + ", " + BT + "outputs[].amount" + BT + " | **amount per completed craft** | /s = v × (60 / craftTime) | " + BT + "ConsumeItems" + BT + " / " + BT + "offload()" + BT + " settle when " + BT + "craft()" + BT + " completes |")
+    A("| **Liquid consumption/output** | " + BT + "consumers[].liquids[].amount" + BT + ", " + BT + "outputLiquids[].amount" + BT + " | **per tick (independent of craftTime)** | /s = v × 60 | " + BT + "GenericCrafter.java:242-246" + BT + " (" + BT + "handleLiquid(amount × getProgressIncrease(1f))" + BT + "), " + BT + "BuildingComp.java:1209" + BT + " (" + BT + "1f/baseTime × edelta()" + BT + ") |")
+    A("| **Pump output** | " + BT + "pumpAmount" + BT + " on pump-type blocks | **per tick, per tile** | whole-building /s = v × 60 × effective tile count (" + BT + "Pump" + BT + "); " + BT + "SolidPump" + BT + " / " + BT + "Fracker" + BT + " do not scale by tile count | " + BT + "Pump.java:162" + BT + " (" + BT + "amount × pumpAmount × edelta" + BT + ", where amount is the effective water-tile count), " + BT + "SolidPump.java:127" + BT + " |")
     A("")
-    A("校验样例：duo range=160 → 20 tiles；duo-copper bullet speed=2.5 × lifetime=70 → 175 units → 21.9 tiles；dagger speed=0.5 → 3.75 tiles/s、maxRange=146 → 18.25 tiles、hitSize=8 → 1 tile。")
+    A("Validation examples: duo range=160 → 20 tiles; duo-copper bullet speed=2.5 × lifetime=70 → 175 units → 21.9 tiles; dagger speed=0.5 → 3.75 tiles/s, maxRange=146 → 18.25 tiles, and hitSize=8 → 1 tile.")
     A("")
-    A("- " + BT + "itemCapacity" + BT + " 是件数；" + BT + "liquidCapacity" + BT + " 是液体单位原值（不换算）。")
-    A("- 除按类型白名单强制补齐的字段外，值为 " + BT + "null" + BT + " 的键**省略**；白名单内的键**一定存在**，取不到就是 " +
-      BT + "null" + BT + "（下游可直接 " + BT + "rec[\"craftTime\"]" + BT + " 不判键存在）。")
+    A("- " + BT + "itemCapacity" + BT + " is a count of items; " + BT + "liquidCapacity" + BT + " remains in raw liquid units (no conversion).")
+    A("- Keys whose values are " + BT + "null" + BT + " are **omitted**, except for fields required by a type allowlist. Allowlisted keys **are always present** and are " +
+      BT + "null" + BT + " when unavailable, so downstream code can read " + BT + "rec[\"craftTime\"]" + BT + " without checking whether the key exists.")
     A("")
     A("## blocks.json")
     A("")
-    A("### 稳定契约字段（447 条全部有）")
+    A("### Stable contract fields (present on all 447 records)")
     A("")
-    A(BT + "category" + BT + "、size（格）、health、armor、" + BT + "requirements[].{item,amount}" + BT + "、" +
-      BT + "consumers[]" + BT + "、hasPower/hasItems/hasLiquids、rotate/solid/underBullets、itemCapacity/liquidCapacity、" +
-      "buildVisibility/group/privileged/inEditor/placeablePlayer/alwaysReplace/rebuildable/unitCapModifier、" +
-      "buildTime（ticks）、buildCostMultiplier、" + BT + "types[]" + BT + "（本表类型标签，255/447 条有；墙/植被/岩石/装饰等 192 条无可分类类型，因而没有类型字段）、" +
-      BT + "ammo[]" + BT + "（仅炮塔：" + BT + "{item,bullet}" + BT + "，bullet 指向 bullets.json 的 id）。")
+    A(BT + "category" + BT + ", size (tiles), health, armor, " + BT + "requirements[].{item,amount}" + BT + ", " +
+      BT + "consumers[]" + BT + ", hasPower/hasItems/hasLiquids, rotate/solid/underBullets, itemCapacity/liquidCapacity, " +
+      "buildVisibility/group/privileged/inEditor/placeablePlayer/alwaysReplace/rebuildable/unitCapModifier, " +
+      "buildTime (ticks), buildCostMultiplier, " + BT + "types[]" + BT + " (type tags in this table; present on 255/447 records. The remaining 192 walls, plants, rocks, decorations, and similar blocks have no classifiable type and therefore omit this field), " +
+      BT + "ammo[]" + BT + " (turrets only: " + BT + "{item,bullet}" + BT + "; bullet points to an ID in bullets.json).")
     A("")
-    A(BT + "consumers[]" + BT + "：" + BT + "{cls,...}" + BT + "。**ConsumePower 必带 " + BT + "usage" + BT +
-      "（power/tick）与 " + BT + "usagePerSecond" + BT + "（/s）**；ConsumeItems/ConsumeLiquid 带 " + BT +
-      "items[]/liquids[]" + BT + " 栈。")
+    A(BT + "consumers[]" + BT + " uses " + BT + "{cls,...}" + BT + ". **ConsumePower always includes " + BT + "usage" + BT +
+      " (power/tick) and " + BT + "usagePerSecond" + BT + " (/s)**; ConsumeItems and ConsumeLiquid include " + BT +
+      "items[]/liquids[]" + BT + " stacks.")
     A("")
-    A("### power 对象（hasPower 或发电机/电池才出现）")
+    A("### power object (present when hasPower is true, or on generators/batteries)")
     A("")
-    A(BT + "power = {usage, usagePerSecond, capacity, buffered, production}" + BT + "，全部 5 个键**必定存在**（无值 " +
-      BT + "null" + BT + "）。" + BT + "usage" + BT + " 单位 power/tick，capacity 是电池储能（battery=" +
-      BT + "capacity:4000, buffered:true" + BT + "），production 单位 power/tick。")
+    A(BT + "power = {usage, usagePerSecond, capacity, buffered, production}" + BT + " always contains all 5 keys (using " +
+      BT + "null" + BT + " when a value is unavailable). " + BT + "usage" + BT + " is measured in power/tick; " + BT + "capacity" + BT + " is battery storage (for example, battery=" +
+      BT + "capacity:4000, buffered:true" + BT + "); " + BT + "production" + BT + " is measured in power/tick.")
     A("")
-    A("### 类型特有字段白名单（按 " + BT + "types[]" + BT + " 强制补齐，无值为 null）")
+    A("### Type-specific field allowlists (fields are included based on " + BT + "types[]" + BT + "; unavailable values are null)")
     A("")
-    A("| type | 字段（v160.7 真实字段名） |")
+    A("| Type | Fields (actual v160.7 field names) |")
     A("|---|---|")
     for tname, keys in BLOCK_TYPED.items():
         A("| " + tname + " | " + ", ".join(keys) + " |")
     A("")
-    A("取值来自 jar 同名字段；" + BT + "outputs" + BT + "=" + BT + "outputItems[]" + BT + "、" + BT + "outputLiquids" + BT +
-      "=" + BT + "outputLiquids[]" + BT + "、" + BT + "results" + BT + "（Separator 的产出池）、" + BT +
-      "ammoItems" + BT + "（炮塔接受的弹药物品名）。反射恒为 " + BT + "null" + BT + " 的字段：" + BT + "ignoreLiquidFullness" + BT + "（v160 已并入其它机制）、" + BT + "powerCapacity" + BT + "（v160 电池没有该字段，储能看 " + BT + "power.capacity" + BT + "）；" + BT + "displayedSpeed" + BT + " 只在传送带上可读（conveyor=8、titanium-conveyor=10），其他类型为 null。")
-    A("**白名单是并集**：记录里没有该字段就是 " + BT + "null" + BT + "（如 parallax 无 reload）；v160.7 炮塔基类是 " + BT + "BaseTurret" + BT + "，parallax / segment / repair-point / repair-turret / build-tower 不在 " + BT + "Turret" + BT + " 分支下但仍归 " + BT + "turret" + BT + " 类型。")
+    A("Values come from the same-named JAR fields; " + BT + "outputs" + BT + "=" + BT + "outputItems[]" + BT + ", " + BT + "outputLiquids" + BT +
+      "=" + BT + "outputLiquids[]" + BT + ", and " + BT + "results" + BT + " is the Separator output pool; " + BT +
+      "ammoItems" + BT + " lists accepted turret ammo items. Reflection always returns " + BT + "null" + BT + " for " + BT + "ignoreLiquidFullness" + BT + " (merged into other mechanics in v160), and " + BT + "powerCapacity" + BT + " (v160 batteries do not have this field; use " + BT + "power.capacity" + BT + "). " + BT + "displayedSpeed" + BT + " is readable only on conveyors (conveyor=8, titanium-conveyor=10); other types return null.")
+    A("**The allowlist is a union of fields**: a field absent from a record is " + BT + "null" + BT + " (for example, parallax has no reload). In v160.7, the turret base class is " + BT + "BaseTurret" + BT + "; parallax, segment, repair-point, repair-turret, and build-tower are outside the " + BT + "Turret" + BT + " branch but still have the " + BT + "turret" + BT + " type.")
     A("")
-    A("**best-effort 字段**（反射不保证）：" + BT + "status/liquidDrop/blockedItem/itemDrop" + BT +
-      "（枚举/内容引用，取不到即省略）、floor/wall 类附加字段。")
+    A("**Best-effort fields** (not guaranteed by reflection): " + BT + "status/liquidDrop/blockedItem/itemDrop" + BT +
+      " (enum/content references, omitted when unavailable), and extra fields on floor/wall types.")
     A("")
     A("## turrets.json")
     A("")
-    A("**31 条**（= blocks.json 中 " + BT + "types" + BT + " 含 " + BT + "turret" + BT + " 的条数）。" + BT + "kind" + BT + " 取值：" + BT + "item" + BT + "（弹药炮塔，ammo[] 非空）、" + BT + "liquid" + BT + "（液体炮塔）、" + BT + "power/laser/continuous/continuousliquid" + BT + "（能量类，耗能看 power.usage）、" + BT + "tractorbeam" + BT + "（parallax）、" + BT + "pointdefense" + BT + "（segment）、" + BT + "build" + BT + "（build-tower）、" + BT + "repair" + BT + "（repair-point、repair-turret，无射程无 reload 循环）。" + BT + "turretClass" + BT + " 是命中的继承链类简名（如 " + BT + "defense.turrets.ItemTurret" + BT + "）。")
+    A("**31 records** (the number of blocks whose " + BT + "types" + BT + " includes " + BT + "turret" + BT + " in blocks.json). " + BT + "kind" + BT + " values: " + BT + "item" + BT + " (item-ammo turrets with nonempty ammo[]), " + BT + "liquid" + BT + " (liquid turrets), " + BT + "power/laser/continuous/continuousliquid" + BT + " (energy classes; see power.usage for consumption), " + BT + "tractorbeam" + BT + " (parallax), " + BT + "pointdefense" + BT + " (segment), " + BT + "build" + BT + " (build-tower), and " + BT + "repair" + BT + " (repair-point and repair-turret, with no range or reload cycle). " + BT + "turretClass" + BT + " is the simple class name found in the inheritance chain (for example, " + BT + "defense.turrets.ItemTurret" + BT + ").")
     A("")
-    A("字段：range（world units，÷8=tiles）、minRange、reload（ticks）、maxAmmo、ammoPerShot、clipSize、" + BT + "shootCone" + BT + "（度）、inaccuracy（度）、rotateSpeed（度/tick）、targetAir/targetGround/targetBlocks、" +
-      "coolantMultiplier、ammoEjectBack、recoil、recoilTime、shootWarmupSpeed、minWarmup、velocityRnd、" +
-      "reloadWhileCharging、consumeAmmoOnce、displayAmmoMultiplier、buildTime、power{...}（同上）。")
+    A("Fields: range (world units; ÷8 = tiles), minRange, reload (ticks), maxAmmo, ammoPerShot, clipSize, " + BT + "shootCone" + BT + " (degrees), inaccuracy (degrees), rotateSpeed (degrees/tick), targetAir/targetGround/targetBlocks, " +
+      "coolantMultiplier, ammoEjectBack, recoil, recoilTime, shootWarmupSpeed, minWarmup, velocityRnd, " +
+      "reloadWhileCharging, consumeAmmoOnce, displayAmmoMultiplier, buildTime, and power{...} (see the power object above).")
     A("")
-    A(BT + "ammo[]" + BT + " 每个接受的弹药物品一条：" + BT + "{item, bullet, name, damage, speed, lifetime, range, ammoMultiplier, reloadMultiplier, status, statusDuration}" + BT +
-      "；" + BT + "bullet" + BT + " 是 bullets.json 的主键，" + BT + "name" + BT + " 是人读别名（如 " + BT +
-      "duo-copper" + BT + "）。" + BT + "range" + BT + " 由 speed*lifetime 派生时带 " + BT + "rangeDerived:true" + BT + "。")
+    A(BT + "ammo[]" + BT + " has one record per accepted ammo item: " + BT + "{item, bullet, name, damage, speed, lifetime, range, ammoMultiplier, reloadMultiplier, status, statusDuration}" + BT +
+      ". " + BT + "bullet" + BT + " is the key in bullets.json, and " + BT + "name" + BT + " is a human-readable alias (for example, " + BT +
+      "duo-copper" + BT + "). When " + BT + "range" + BT + " is derived from speed*lifetime, it is marked with " + BT + "rangeDerived:true" + BT + ".")
     A("")
     A("## bullets.json")
     A("")
-    A("137 条（identity 去重）。" + BT + "id = b<identityHashCode>" + BT + " 是**同一次 run 内**的稳定主键（跨 run 不稳定，" +
-      "不要跨 run 比对）；" + BT + "alias" + BT + " = " + BT + "<owner>-<弹药物品|weaponN>" + BT + "，" + BT +
-      "owner/ownerType/owners[]" + BT + " 记录所有引用者（炮塔弹药或单位武器），" + BT + "name" + BT +
-      " 有 owner 时等于 alias，否则为 Java 匿名类简名。")
+    A("137 records (deduplicated by identity). " + BT + "id = b<identityHashCode>" + BT + " is a stable key **within one run only** (it is unstable across runs, so do not compare it between runs); " +
+      BT + "alias" + BT + " = " + BT + "<owner>-<ammo-item|weaponN>" + BT + "; " +
+      BT + "owner/ownerType/owners[]" + BT + " records every reference (turret ammo or unit weapon). When an owner exists, " + BT + "name" + BT +
+      " equals the alias; otherwise it is the Java anonymous-class simple name.")
     A("")
-    A("字段：damage/speed（world units/tick，×60÷8 = tiles/s）/lifetime（ticks）/drag/pierce/pierceCap/splashDamage/splashDamageRadius/" +
+    A("Fields: damage/speed (world units/tick; ×60÷8 = tiles/s)/lifetime (ticks)/drag/pierce/pierceCap/splashDamage/splashDamageRadius/" +
       "splashDamagePierce/lightning/lightningDamage/lightningLength/fragBullets/fragAngle/fragVelocityMin/fragVelocityMax/" +
       "width/height/hitSize/ammoMultiplier/reloadMultiplier/status/statusDuration/collides/collidesAir/collidesGround/" +
       "absorbable/hittable/keepVelocity/range/hitShake/hitUnder/knockback/reflectable/laserAbsorb/pierceArmor/" +
-      "buildingDamageMultiplier/intervalBullets/intervalBulletInterval。")
+      "buildingDamageMultiplier/intervalBullets/intervalBulletInterval.")
     A("")
     A("## units.json")
     A("")
-    A("70 条。health/armor/speed（world units/tick，×60÷8 = tiles/s）/flying/naval/legCount/hitSize（÷8 = blocks）/range、maxRange（÷8 = tiles）/itemCapacity/" +
+    A("70 records. health/armor/speed (world units/tick; ×60÷8 = tiles/s)/flying/naval/legCount/hitSize (÷8 = blocks)/range and maxRange (÷8 = tiles)/itemCapacity/" +
       "buildSpeed/mineSpeed/mineTier/mineRange/buildRange/canBoost/boostMultiplier/useUnitCap/targetPriority/" +
       "targetAir/targetGround/targetBlocks/drag/accel/rotateSpeed/payloadCapacity/engineSize/engineOffset/" +
-      "researchCostMultiplier/ammoCapacity/clipSize 等。")
+      "researchCostMultiplier/ammoCapacity/clipSize, and more.")
     A("")
     A("- " + BT + "weapons[]" + BT + " = " + BT + "{name, bullet, bulletName, reload, x, y, inaccuracy, shootCone, alternate, mirror, ...}" + BT +
-      "，bullet 指向 bullets.json id，bulletName 是可读别名。")
-    A("- " + BT + "abilities[]" + BT + " = " + BT + "{cls, <该 Ability 子类 public 标量字段>}" + BT + "。")
-    A("- " + BT + "immunities[]" + BT + " = 状态名数组（" + BT + "java.util.Set<StatusEffect>" + BT + " 反射）。")
-    A("- " + BT + "legs" + BT + " 是**派生**字段（" + BT + "legCount > 0" + BT + "），带 " + BT + "legsDerived:true" + BT +
-      "：v160.7 的 UnitType 没有 " + BT + "legs" + BT + " 布尔字段，别当原始值用；爬行类用 " + BT + "legCount>0 && !flying && !naval" + BT + " 判断更准。")
-    A("- v160.7 没有 " + BT + "isCounted" + BT + " 字段，单位上限吃掉与否用 " + BT + "useUnitCap" + BT + "。")
+      "; bullet points to an ID in bullets.json, and bulletName is a readable alias.")
+    A("- " + BT + "abilities[]" + BT + " = " + BT + "{cls, <public scalar fields of the Ability subclass>}" + BT + ".")
+    A("- " + BT + "immunities[]" + BT + " = an array of status names (reflected from " + BT + "java.util.Set<StatusEffect>" + BT + ").")
+    A("- " + BT + "legs" + BT + " is a **derived** field (" + BT + "legCount > 0" + BT + "), marked with " + BT + "legsDerived:true" + BT +
+      ". UnitType in v160.7 has no boolean " + BT + "legs" + BT + " field, so do not treat it as a raw value. For crawlers, " + BT + "legCount>0 && !flying && !naval" + BT + " is a more accurate test.")
+    A("- v160.7 has no " + BT + "isCounted" + BT + " field; use " + BT + "useUnitCap" + BT + " to determine whether a unit consumes the unit cap.")
     A("")
     A("## liquids.json / items.json / status.json")
     A("")
-    A("liquids（11）：viscosity/heatCapacity/temperature/flammability/explosiveness/coolant/gas/boilPoint/incinerable/" +
-      "blockReactive/canStayOn/particleSpacing/effectCls/colorHex；" + BT + "effect" + BT + " 与 " + BT + "effectCls" + BT + " 同值（Effect 类全名，不是实例摘要）。")
+    A("liquids (11): viscosity/heatCapacity/temperature/flammability/explosiveness/coolant/gas/boilPoint/incinerable/" +
+      "blockReactive/canStayOn/particleSpacing/effectCls/colorHex; " + BT + "effect" + BT + " and " + BT + "effectCls" + BT + " have the same value (the full Effect class name, not an instance summary).")
     A("")
-    A("items（22）：hardness/cost/flammability/explosiveness/radioactivity/charge/lowPriority/color（ARGB int）/" +
-      "colorHex/healthScaling/hidden/alwaysUnlocked/buildable。")
+    A("items (22): hardness/cost/flammability/explosiveness/radioactivity/charge/lowPriority/color (ARGB int)/" +
+      "colorHex/healthScaling/hidden/alwaysUnlocked/buildable.")
     A("")
-    A("status（23）：damageMultiplier/healthMultiplier/speedMultiplier/reloadMultiplier/buildSpeedMultiplier/" +
+    A("status (23): damageMultiplier/healthMultiplier/speedMultiplier/reloadMultiplier/buildSpeedMultiplier/" +
       "dragMultiplier/disarm/transitionDamage/" + BT + "intervalDamage/intervalDamageTime/intervalDamagePierce" + BT +
-      "/reactive/effect/effectChance/permanent/show/hidden/opposites[]/affinities[]/color。")
+      "/reactive/effect/effectChance/permanent/show/hidden/opposites[]/affinities[]/color.")
     A("")
-    A("**注意**：v160.7 的 StatusEffect 没有 " + BT + "category/duration/interval" + BT + " 字段（本文档旧版按 v159 写的），" +
-      "持续伤害改由 " + BT + "intervalDamage*" + BT + " 描述。" + BT + "opposites/affinities" + BT + " 是 " + BT + "arc.struct.ObjectSet" + BT + "（只有 " + BT + "size" + BT + " 和 " + BT + "each(Cons)" + BT + " 可用，Rhino 里用 " + BT + "JavaAdapter" + BT + " 实现 " + BT + "Cons" + BT + " 回调收集），元素都是 StatusEffect：opposites 只记名字，affinities 记 " + BT + "状态名+damage" + BT + "（权重读 StatusEffect 的 " + BT + "damage" + BT + " 字段），均已排序便于 diff；实测 " + BT + "burning" + BT + " opposites=[freezing,wet]、affinities=[tarred+0]，" + BT + "tarred" + BT + " affinities=[burning+0.167, melting+0.3]。")
+    A("**Note:** StatusEffect in v160.7 has no " + BT + "category/duration/interval" + BT + " fields (an older version of this document followed v159); periodic damage is described by " + BT + "intervalDamage*" + BT + ". " + BT + "opposites/affinities" + BT + " are " + BT + "arc.struct.ObjectSet" + BT + " (only " + BT + "size" + BT + " and " + BT + "each(Cons)" + BT + " are available; in Rhino, collect elements by implementing a " + BT + "Cons" + BT + " callback with " + BT + "JavaAdapter" + BT + "). Elements are StatusEffect values: opposites stores names only, while affinities stores " + BT + "status-name+damage" + BT + " (the weight comes from the StatusEffect " + BT + "damage" + BT + " field). Entries are sorted for easier diffing. Measured examples: " + BT + "burning" + BT + " opposites=[freezing,wet], affinities=[tarred+0]; " + BT + "tarred" + BT + " affinities=[burning+0.167, melting+0.3].")
     A("")
     A("## rules.json")
     A("")
-    A("118 条 = " + BT + "mindustry.game.Rules" + BT + " 全部 public 实例字段（一个字段一条，不是一份 rules 对象）。" +
-      BT + "name/type/value/default" + BT + "：" + BT + "value" + BT + " 是 headless 服务器 " + BT +
-      "Vars.state.rules" + BT + " 的运行值，" + BT + "default" + BT + " 是 " + BT + "new Rules()" + BT + " 的默认值。" +
-      "**只记字段与值，语义解释交给 05-campaign / 07-rules 各篇。**")
+    A("118 records = every public instance field of " + BT + "mindustry.game.Rules" + BT + " (one record per field, not one record per Rules object). In " +
+      BT + "name/type/value/default" + BT + ", " + BT + "value" + BT + " is the runtime value in the headless server's " + BT +
+      "Vars.state.rules" + BT + ", and " + BT + "default" + BT + " is the default from " + BT + "new Rules()" + BT + ". " +
+      "**This table records fields and values only; see the 05-campaign / 07-rules articles for semantic explanations.**")
     A("")
-    A("标量覆盖 " + BT + "value 92/118" + BT + "、" + BT + "default 93/118" + BT + "；其余 26 个是对象/集合/默认 null 字段（" + BT +
-      "teams" + BT + "、" + BT + "attributes" + BT + "、" + BT + "spawns/loadout/weather/ambientMusic/darkMusic" + BT + "（Seq）、" + BT +
-      "bannedBlocks/bannedUnits/revealedBlocks/researched/objectiveFlags" + BT + "（ObjectSet）、" + BT + "blockLimits" + BT + "、" + BT +
-      "objectives" + BT + "、" + BT + "tags" + BT + "、staticColor/dynamicColor/ambientLight/cloudColor" + BT + "、4 个字符串（modeName/mission/customBackgroundCallback/backgroundTexture）、" + BT +
-      "planet/planetBackground/sector" + BT + "），本表只留 " + BT + "type" + BT + " 不展开；要具体值查存档或 05-campaign。")
+    A("Scalar coverage is " + BT + "value 92/118" + BT + " and " + BT + "default 93/118" + BT + "; the remaining 26 fields are objects, collections, or null by default (" + BT +
+      "teams" + BT + ", " + BT + "attributes" + BT + ", " + BT + "spawns/loadout/weather/ambientMusic/darkMusic" + BT + " (Seq), " + BT +
+      "bannedBlocks/bannedUnits/revealedBlocks/researched/objectiveFlags" + BT + " (ObjectSet), " + BT + "blockLimits" + BT + ", " + BT +
+      "objectives" + BT + ", " + BT + "tags" + BT + ", staticColor/dynamicColor/ambientLight/cloudColor, 4 strings (modeName/mission/customBackgroundCallback/backgroundTexture), and " + BT +
+      "planet/planetBackground/sector" + BT + "). This table records their " + BT + "type" + BT + " without expanding them; check a save or the 05-campaign articles for concrete values.")
     A("")
-    A("## 怎么联合查（示例）")
+    A("## Cross-table lookup example")
     A("")
-    A("查一个炮塔的完整画像（blocks.json 白名单字段 + turrets.json 弹药映射 + bullets.json 弹体）：")
+    A("Look up a turret's full profile by joining its allowlisted fields from blocks.json, ammo mapping from turrets.json, and projectile data from bullets.json:")
     A("")
     A(BT * 3 + "python")
     A("import json")
-    A("D = 'kb-stage/00-data/'")
+    A("D = 'knowledge/00-data/'")
     A("blocks = {b['id']: b for b in json.load(open(D + 'blocks.json', encoding='utf-8'))}")
     A("turrets = {t['id']: t for t in json.load(open(D + 'turrets.json', encoding='utf-8'))}")
     A("bullets = {b['id']: b for b in json.load(open(D + 'bullets.json', encoding='utf-8'))}")
     A("b, t = blocks['duo'], turrets['duo']")
-    A("print(b['category'], b['size'], b['health'], b['range'] / 8, 'tiles', b['reload'], 'ticks', b['power'])   # blocks.json 已有炮塔字段")
+    A("print(b['category'], b['size'], b['health'], b['range'] / 8, 'tiles', b['reload'], 'ticks', b['power'])   # blocks.json already has the turret fields")
     A("for a in t['ammo']:")
     A("    print(a['item'], bullets[a['bullet']]['damage'], bullets[a['bullet']]['speed'] * 60 / 8, 'tiles/s')")
     A(BT * 3)
     A("")
-    A("按类型筛 blocks：" + BT + "[b for b in blocks if 'crafter' in b['types']]" + BT + "；" +
-      "查制造时间：" + BT + "blocks['graphite-press']['craftTime']" + BT + "（ticks，÷60 秒）。")
+    A("Filter blocks by type: " + BT + "[b for b in blocks if 'crafter' in b['types']]" + BT + "; " +
+      "look up craft time: " + BT + "blocks['graphite-press']['craftTime']" + BT + " (ticks; divide by 60 for seconds).")
     A("")
-    A("## 条数与覆盖率")
+    A("## Record counts and coverage")
     A("")
-    A("精确条数：blocks=%d, turrets=%d, bullets=%d, units=%d, items=%d, liquids=%d, status=%d, rules=%d。" % (
+    A("Exact record counts: blocks=%d, turrets=%d, bullets=%d, units=%d, items=%d, liquids=%d, status=%d, rules=%d." % (
         nc["blocks"], nc["turrets"], nc["bullets"], nc["units"], nc["items"], nc["liquids"], nc["status"], nc["rules"]))
     A("")
-    A("| 表 | 字段 | 有值/总数 |")
+    A("| Table | Field | Present / total |")
     A("|---|---|---|")
     for tname in ["blocks", "turrets", "bullets", "units", "liquids", "items", "status", "rules"]:
         for k, (c, n) in cov[tname].items():
             A("| %s | %s | %d/%d |" % (tname, k, c, n))
     A("")
-    A("rules 的 value/default 不到 118/118 的原因：26 个对象/集合型字段默认 null，只记 type，见 rules.json 一节。")
+    A("The rules value/default counts are below 118/118 because 26 object/collection fields default to null; only their type is recorded. See the rules.json section.")
     A("")
-    A("blocks 的 " + BT + "types" + BT + " 覆盖 255/447；其余 192 条是静态墙（stone-wall 等）、植被、岩石、装饰方块，v160.7 里没有对应的可分类字段，它们仍有“稳定契约字段”那一段的全部字段。" + BT + "ammo" + BT + " 只出现在炮塔（" + BT + "types" + BT + " 含 " + BT + "turret" + BT + "）。")
+    A("The " + BT + "types" + BT + " field covers 255/447 blocks. The other 192 are static walls (such as stone-wall), plants, rocks, decorations, and similar blocks with no classifiable type field in v160.7; they still have every field listed under “Stable contract fields.” The " + BT + "ammo" + BT + " field appears only on turrets (those whose " + BT + "types" + BT + " includes " + BT + "turret" + BT + ").")
     A("")
-    A("### blocks.json 各类型白名单覆盖率（该类型条数内）")
+    A("### blocks.json allowlist coverage by type (within that type)")
     A("")
-    A("| type | 条数 | 字段: 有值/条数 |")
+    A("| Type | Records | Fields: present / total |")
     A("|---|---|---|")
     for tname in BLOCK_TYPED:
         key = "blocks_" + tname
@@ -998,23 +1023,36 @@ def write_readme(out_dir, sizes, cov, nc, gen_time, elapsed):
         parts = ["%s %d/%d" % (k, c, nn) for k, (c, nn) in cov[key].items()]
         A("| " + tname + " | " + str(n) + " | " + "; ".join(parts) + " |")
     A("")
-    A("## 已知边界")
+    A("## Known limits")
     A("")
-    A("- jar 反射给的是**代码里的基础值**，不等于运行时生效值（range 会被超速/冷却液/加成改变，craftTime 会被超速改变）。")
-    A("- bullets.json 的 id 是 identity hash，**只在本 run 内有效**；不要写进文章，文章引用 " + BT +
-      "alias" + BT + "（如 " + BT + "duo-copper" + BT + "）。")
-    A("- rules.json 的 value 来自 headless 服务端默认 state，不是某个存档的规则。")
-    A("- v160.x 新增内容在 v159.3 源码树里没有：本表不回填源码行号；类层次差异（如 " + BT + "BaseTurret" + BT + " 层）以 jar 反射为准，语义/S 级证据见 01–08 各篇。")
-    A("- 反射只覆盖 public 字段 + public 无参 getter 不在此列：private/protected 字段（如部分内部计时器）不在表内。")
+    A("- JAR reflection provides **base values from the code**, not values active at runtime (range can change with overdrive, coolant, or other bonuses; craftTime can also change with overdrive).")
+    A("- IDs in bullets.json are identity hashes and are **valid only within the current run**. Do not use them in articles; cite the " + BT +
+      "alias" + BT + " instead (for example, " + BT + "duo-copper" + BT + ").")
+    A("- The rules.json value comes from the headless server's default state, not from a particular save.")
+    A("- Content added in v160.x is absent from the v159.3 source tree, so this table does not add source line numbers for it. JAR reflection is authoritative for class hierarchy differences (such as " + BT + "BaseTurret" + BT + "); see the 01–08 articles for semantic and S-level evidence.")
+    A("- Reflection covers public fields only. Public no-argument getters are not included, nor are private/protected fields such as some internal timers.")
     A("")
-    A("## 生成命令")
+    A("## Source-derived table " + BT + "turret_shots.json" + BT + " (not JAR reflection)")
+    A("")
+    A("In the repository, " + BT + "turret_shots.json" + BT + " (28 records) is a separately generated companion table, not an output of " + BT + "extract_rt.py" + BT + "; it is derived from the v159.3 source tree.")
+    A("")
+    A("- **Why it is needed:** JAR reflection sees fields only. " + BT + "ShootPattern.shots" + BT + " (shots per trigger) lives inside the pattern object and is absent from " + BT + "turrets.json" + BT + ". Omitting it understates displayed DPS by these factors: salvo/ripple/swarmer/disperse ×4, fuse ×3, smite ×5, diffuse ×15.")
+    A("- **Fields:** " + BT + "id" + BT + " / " + BT + "name" + BT + " / " + BT + "src" + BT + " (" + BT + "Mindustry-Source/.../Blocks.java:<line>" + BT + ") / " + BT + "ver" + BT + " (" + BT + "v159.3" + BT + ") / " + BT + "class" + BT + " / " + BT + "shots" + BT + " / " + BT + "pattern" + BT + " / " + BT + "barrels" + BT + " / " + BT + "shotDelay" + BT + " / " + BT + "firstShotDelay" + BT + " / " + BT + "evidence[]" + BT + " (line number plus the token that must appear on that line).")
+    A("- **Semantics:** " + BT + "shots" + BT + " = " + BT + "ShootPattern.shots" + BT + " (default 1, " + BT + "ShootPattern.java:9" + BT + "); " + BT + "ShootSpread(3,20f)" + BT + " sets " + BT + "shots" + BT + " directly. **" + BT + "ShootAlternate" + BT + " only alternates barrels; it does not add shots** (Duo's three barrels still fire 1 shot per trigger). " + BT + "barrels" + BT + " is the barrel count, not the shot count. " + BT + "shotDelay" + BT + " is the interval between multiple shots within one trigger (ticks).")
+    A("- **Coverage:** all 28 attack turrets are included; utility turrets (" + BT + "build-tower" + BT + " / " + BT + "repair-point" + BT + " / " + BT + "repair-turret" + BT + ") are excluded.")
+    A("- **Evidence strength:** conf = S (source line numbers for each row). The v159.3 source tree is the semantic authority. The assumption that runtime patterns behave the same in v160.7 is **untested** and is a disclosed evidence gap; if a discrepancy is found later, observed behavior takes precedence.")
+    A("- **Generate/validate:** " + BT + "python -X utf8 knowledge/tools/gen_turret_shots.py" + BT + ". The script reparses " + BT + "Blocks.java" + BT + " and checks that each definition contains " + BT + 'new <Class>("<id>")' + BT + " and each evidence line contains its required token; any failure exits with code 1 and prints " + BT + "[FAIL]" + BT + ".")
+    A("")
+    A("Note: this table does **not** rewrite " + BT + "turrets.json" + BT + ". Downstream consumers (" + BT + "knowledge/tools/gen_turrets.py" + BT + " and article methodology) must read both tables.")
+    A("")
+    A("## Regeneration commands")
     A("")
     A(BT * 3)
-    A("python -u kb-stage/tools/extract_rt.py            # 生成全部表 + 本 README")
-    A("python -u kb-stage/tools/extract_rt.py --out DIR  # 指定输出目录")
+    A("python -u knowledge/tools/extract_rt.py            # regenerate the JAR-reflected tables and this README")
+    A("python -u knowledge/tools/extract_rt.py --out DIR  # choose an output directory")
     A(BT * 3)
     A("")
-    A("生成时间：%s　用时：%.1fs" % (gen_time, elapsed))
+    A("Generated: %s; elapsed: %.1fs" % (gen_time, elapsed))
     A("")
     with open(os.path.join(out_dir, "README.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(L))

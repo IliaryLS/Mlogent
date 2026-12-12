@@ -1,0 +1,954 @@
+path	disposition	reason	han_candidate
+.agents/skills/mindustry-blueprint/SKILL.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.agents/skills/mlog-agentskill/SKILL.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dockerignore	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+.dsh/skills/mindustry-blueprint/.gitignore	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+.dsh/skills/mindustry-blueprint/BLUEPRINT-ANALYSIS.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dsh/skills/mindustry-blueprint/BUILDS.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dsh/skills/mindustry-blueprint/EMULATOR-CROSSCHECK.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dsh/skills/mindustry-blueprint/PATTERNS.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dsh/skills/mindustry-blueprint/README.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dsh/skills/mindustry-blueprint/REFERENCE.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dsh/skills/mindustry-blueprint/SKILL.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.dsh/skills/mlog-agentskill/SKILL.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+.env.example	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+.gitattributes	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+.github/workflows/ci.yml	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+.github/workflows/gates.yml	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+.gitignore	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+CHANGELOG.md	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+LICENSE	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+Logic-Docs-v1.1.0.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+Logic/逻辑代码规范.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+MANIFEST.repo.sha256	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+README.zh-CN.md	LOCALIZE	Existing language edge or its regression coverage	true
+bench/results/README.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+bench/results/runs.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+bench/tasks/arithmetic-constants.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+bench/tasks/branch-on-comparison.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+bench/tasks/compute-average.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+bench/tasks/emit-a-text-report.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+bench/tasks/repair-a-hanging-program.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+bench/tasks/repair-a-static-error.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+data/game/aliases.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+data/game/blocks.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+data/game/bundles/NOTICE.md	LOCALIZE	Existing language edge or its regression coverage	true
+data/game/bundles/bundle.properties	LOCALIZE	Existing language edge or its regression coverage	false
+data/game/bundles/bundle_zh_CN.properties	LOCALIZE	Existing language edge or its regression coverage	true
+data/game/items.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+data/game/liquids.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+data/game/meta.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+data/game/units.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+deploy/Dockerfile	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+deploy/README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+deploy/mlogent-mcp.service	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+deploy/modelscope/README.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+deploy/modelscope/README.zh-CN.md	LOCALIZE	Existing language edge or its regression coverage	true
+deploy/modelscope/remote-connection.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+deploy/modelscope/service-metadata.json	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+deploy/modelscope/verification.json	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/MCP部署.md	TRANSLATE	Translate the maintained deployment guide; preserve machine fields, security boundaries, examples, and the Chinese path compatibility link	true
+docs/Mindcode集成.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Mlog Semantic Core 架构审计报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase 2.2-B0 数据库基础设施交付报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase 2.2-B1 Task State CAS 交付报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase2.0并发压力基线.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Phase2.1性能对比与风险报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase2.1资源边界与调度设计.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Phase2.2数据持久化实施计划.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Phase2.3-AKnowledge Runtime架构与实施计划.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Phase2.3-A知识库现状审计报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase2.3-A知识检索质量报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase2.3-B-B1人工审核登记与裁决状态.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase2.3-B-B1初始信号采集报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase2.3-B活动语料59题答案命中复核清单.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Phase2.3-B知识质量校准计划.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Phase2.3-Issue3-B2-验收与发布状态.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/Phase2.3-Issue5-最终答案质量评测.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/RELEASE-1.2.0.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+docs/RELEASE-1.2.1.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+docs/RELEASE-1.2.2.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+docs/RELEASE-1.2.3.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+docs/RELEASE-1.3.0.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+docs/RELEASE-1.4.0.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+docs/Simulation VM Spike 设计与验证计划.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/Tools分包.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/World后端重构计划.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/adr/phase2.3c-mcp-sdk-v2-spike.md	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+docs/assets/mlogent-icon.png	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+docs/phase2.3c-agent-knowledge-access.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/phase2.3c-ecs-sparse-acceptance.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+docs/phase2.3c-sparse-recall-evaluation.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+docs/phase2.3c-sparse-recall-evaluation.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+docs/v1.13-Phase1收尾报告.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/后端重构验收.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/实施记录.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/数据库架构与数据边界设计.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/数据库现状审计报告.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+docs/断言表.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/观察与差分-契约.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/速查卡.md	LOCALIZE	Existing language edge or its regression coverage	true
+docs/项目结构与数据流.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+docs/验证记录.md	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+dsh-preset-mlog/README.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+dsh-preset-mlog/cordis.patch.yml	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+dsh-preset-mlog/package.json	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+dsh-preset-mlog/sync_blueprint_docs.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+gate.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+knowledge/.gitignore	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/_raw/blocks.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/_raw/bullets.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/_raw/counts.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/_raw/meta.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/_raw/rt_semantics.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/_raw/rules.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/_raw/turrets.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/_raw/units.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/blocks.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/00-data/bullets.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/00-data/constants_rules_difficulty_drill_heat.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/en_titles.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/formula_anchors.tsv	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/formulas.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/items.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/00-data/liquids.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/00-data/rt_list_Difficulty.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/rt_list_LogicBlock.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/rt_list_Rules.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/rt_list_SpawnGroup.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/rt_list_StatusEffect.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/rt_list_WaveSpawner.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/rt_values_raw.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	false
+knowledge/00-data/rules.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/00-data/src_anchors.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/status.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/00-data/turret_shots.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/00-data/turrets.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/00-data/units.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/01-execution/E01-执行模型与预算.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/01-execution/E02-指令语义陷阱.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/01-execution/E03-变量与内存边界.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/01-execution/E04-时间与wait精度.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/01-execution/E05-链接与@常量.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/01-execution/E06-跨版本差异.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/.keep	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/02-world/W01-blocks-multiblock-anchor.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W02-crafting-recipes.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W03-power.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W04-liquids.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W05-heat.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W06-logistics.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W07-drills-resources.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W08-payloads.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	false
+knowledge/02-world/W09-terrain.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	false
+knowledge/02-world/W10-storage.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	false
+knowledge/02-world/W11-block-state.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W12-sandbox-editor.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/02-world/W13-name-blocks-terrain.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/02-world/W14-name-blocks-industry.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/02-world/W15-name-blocks-combat.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/02-world/W16-name-items.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/C01-damage-pipeline.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C02-turrets.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C03-bullets.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C04-status.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C05-armor.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C06-unit-weapons.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C07-support.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C08-waves.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C09-defense.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C10-numbers.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/C11-turret-verdict.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	false
+knowledge/03-combat/_turrets/verdicts.erekir.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/_turrets/verdicts.serpulo.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/03-combat/turrets/T101-duo.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T102-scatter.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T103-scorch.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T104-hail.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T105-wave.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T106-lancer.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T107-arc.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T108-parallax.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T109-swarmer.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T110-salvo.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T111-segment.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T112-tsunami.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T113-fuse.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T114-ripple.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T115-cyclone.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T116-foreshadow.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T117-spectre.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T118-meltdown.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T201-breach.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T202-diffuse.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T203-sublimate.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T204-titan.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T205-disperse.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T206-afflict.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T207-lustre.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T208-scathe.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T209-smite.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/03-combat/turrets/T210-malign.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/04-units/U01-movement.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/04-units/U02-production.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/04-units/U03-ai.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/04-units/U04-abilities.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/04-units/U05-progression.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/04-units/U06-name-units.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/05-campaign/CAMP-RULES.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/05-campaign/CAMP-SECTOR.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/05-campaign/CAMP-WINLOSE.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/05-campaign/CAMP.DIFFICULTY.001.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/05-campaign/CAMP.SPAWN.001.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/05-campaign/CAMP.WAVES.001.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M01-执行模型总览.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M02-变量与作用域.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M03-控制流.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M04-读写与感知.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M05-绘制与文本.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M06-世界交互.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M07-单位与逻辑控制.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M08-性能与限制.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M09-Mindcode.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M10-Mindcode-Syntax.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/M11-世界指令实战样例.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/_README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/enums.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/06-mlog/instructions.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/P01-architecture.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	false
+knowledge/07-patterns/P02-state-machine.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/P03-comm-bus.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/P04-data-structures.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	false
+knowledge/07-patterns/P05-radar-targeting.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/P06-performance.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/P07-unit-multicontrol.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/P08-counter-architectures.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/P09-code-examples.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/07-patterns/code/p09-haul-31slot-v27.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+knowledge/07-patterns/code/p09-haul-8slot-research.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+knowledge/07-patterns/code/p09-luozi-v52-micro8.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+knowledge/07-patterns/code/p09-luozi-v6-micro8.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+knowledge/07-patterns/code/p09-mine-30slot-v3.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+knowledge/07-patterns/code/p09-rows-v2.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+knowledge/08-evidence/CHEAT.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/README.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/_README.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/_report/_rtverify/RERUN.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/_report/_rtverify/_raw/counts.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/_report/_rtverify/_raw/probe_consts.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/_report/_rtverify/rerun.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/_report/rt_verify.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/anti-patterns.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/README.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_check_jsonl.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_gen_core.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_gen_d1.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_gen_d2a.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_gen_d2b.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_gen_d2c.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_gen_derive.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_peek3.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_peek_all.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_peek_flow.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_peek_one.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_sample.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_build_base.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_build_final.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_build_scope.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_count.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_dom.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_dom2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_snap.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_snap2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/_tmp_summary.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/classify_sources.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/eval_report.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/final_ab2_pq.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/final_ab_pq.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/gen_questions.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/hybrid_diag.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/hybrid_diag.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/hybrid_diag_k20.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/kb_refrac.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/kb_scope_eval.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/merge_report.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/questions-derive.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/refrac.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/scope_ab.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/scope_ab_pq.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/snap_ab.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/snap_ab_pq.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/subset_report.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/_scripts/subset_report.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/final_ab.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/final_ab2.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/final_ab3.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/questions.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/bench/source_kind.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/claims-excluded.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/claims.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/idioms.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/README.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/_harness.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/_run_all.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/L1-01.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-02.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-03.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-04.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-05.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-06.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-07.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-08.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-09.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-10.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-11.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-12.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-13.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-14.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-15.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-16.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-18.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-19.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-20.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/L1-21.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/out/_simwork/run-0tp9k70b/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-0tp9k70b/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-0tp9k70b/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-0tp9k70b/config/settings_backups/1794083659658.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-57ejagi5/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-57ejagi5/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-57ejagi5/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-57ejagi5/config/settings_backups/1794084510690.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-5xg_199e/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-5xg_199e/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-5xg_199e/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-5xg_199e/config/settings_backups/1794084142610.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-alv6073i/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-alv6073i/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-alv6073i/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-alv6073i/config/settings_backups/1794084413979.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-cplivw_a/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-cplivw_a/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-cplivw_a/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-cplivw_a/config/settings_backups/1794083813706.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-hhc8y8mm/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-hhc8y8mm/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-hhc8y8mm/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-hhc8y8mm/config/settings_backups/1794084301184.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-kvw_pc8r/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-kvw_pc8r/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-kvw_pc8r/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-kvw_pc8r/config/settings_backups/1794083482152.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-ox4_yqfv/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-ox4_yqfv/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-ox4_yqfv/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-ox4_yqfv/config/settings_backups/1794083969224.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-v23k368w/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-v23k368w/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-v23k368w/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-v23k368w/config/settings_backups/1794084068791.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-z5fig7st/config/logs/log-0.txt	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-z5fig7st/config/rules.hjson	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-z5fig7st/config/settings.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/out/_simwork/run-z5fig7st/config/settings_backups/1794084363702.bin	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/08-evidence/probes/probe_L1-01.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-02.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-03.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-04.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-05.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-06.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-07.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-08.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-09.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-10.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-11.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-12.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-13.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-14.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-15.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-16.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-18.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-19.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-20.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/probe_L1-21.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/08-evidence/probes/run-latest.log	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/AI-SETUP.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/CONVENTIONS.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/GLOSSARY.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/INDEX.en.md	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/INTEGRATION.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/KB.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/STYLE-en.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/VERSION.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/_report/_tok_before.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_b10.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_b10.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_b125.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_b125.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_b15.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_b15.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_new.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_new.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_old.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_old.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_stage3.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_stage3.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_stage3_nw.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_stage3_nw.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_stage3_w.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/bench20_stage3_w.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/gate_all_snapshot.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/gate_merged.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/gate_repo.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_KB-patch.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_app.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_enc.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_f.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_fixdomain.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_gate.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_gate2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_gate3.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_mksmoke.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_mksync.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_prepend.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_q1.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_q2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_q3.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_q4.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_q5.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_r.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_r2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_r3.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_readme_patch.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_sum.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_tmp_fields.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_tmp_vals.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_val.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_val2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_val3.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+knowledge/_report/lead-scripts/_warnnum.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_warnnum2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_warnsec.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_warnsec2.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/lead-scripts/_warnstat.py	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/num_audit.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_bench20.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_bench20.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_official.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_official_bench20.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_official_bench20.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_stage3.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_stage3_bench20.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/postpublish_stage3_bench20.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_demo.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_demo.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_demo.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_demo_new.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_demo_new.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_self.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_self.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/smoke_self.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/warn_policy_advice.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/_report/warnings_by_code.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+knowledge/index.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+knowledge/tools/INDEX_CONTRACT.md	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/tools/README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/REBUILD.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/bench20.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/build_index.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/check_en.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/check_kb.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/dbstat.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/eval_kb.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/extract_classfile_rt.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/extract_rt.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/extract_src.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/gen_game_aliases.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/gen_glossary.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/tools/gen_index_en.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/gen_name_docs.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/gen_turret_shots.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/gen_turrets.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/kb.diff	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+knowledge/tools/kb.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/tools/kb_orig.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+knowledge/tools/kb_scope.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/num_audit.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/postpublish.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/publish_db.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+knowledge/tools/rt_verify.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/smoke_kb.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+knowledge/tools/structured_query.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+mindustry-blueprint/.gitignore	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+mindustry-blueprint/BLUEPRINT-ANALYSIS.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+mindustry-blueprint/BUILDS.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+mindustry-blueprint/EMULATOR-CROSSCHECK.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+mindustry-blueprint/PATTERNS.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+mindustry-blueprint/README.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+mindustry-blueprint/REFERENCE.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+mindustry-blueprint/SKILL.md	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+requirements.txt	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+rules/README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+rules/arity-is-not-effective-params.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/bool-param-constantly-zero.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/constant-null-guard.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/cross-processor-slot-undeclared.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/dead-polarity.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+rules/fetch-count-index-is-unused.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/impact-reactor-cap-is-not-protection.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/jump-target-out-of-range.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/jump-to-jump-chain.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/link-name-base-mismatch.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/link-name-hyphen.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/link-name-not-bound.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/link-name-unbindable.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/link-name-unbound-fragment.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/link-shaped-variable.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/noop-means-version-drift.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/numeric-jump.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/printflush-clears-buffer.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/privileged-var-needs-world-processor.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/radar-takes-no-count.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+rules/reactor-guard-response-time.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/reactor-link-name-proves-nothing.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/reactor-single-threshold-is-fine.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/self-read-undefined.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/self-write-noop.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/sensor-content-not-a-property.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/sensor-item-read-is-fine.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/sensor-not-a-property.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/slot-not-in-enum.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/spin-deadlock.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/status-effect-slot.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+rules/status-name-needs-at.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/surplus-parameter-is-not-an-error.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/true-false-are-numbers.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/ubind-missing.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/ulocate-flag-invalid.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/ulocate-outbuild-discarded.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/ulocate-outxy-discarded.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/unary-op-extra-operand.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/undefined-jump-location.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/undefined-var-read.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/under-arity.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/unknown-instruction.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/unknown-op.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/unreachable-statement.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/version-gate.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+rules/virus-logic.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+scenes/scenarios/building-interaction.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+scenes/scenarios/generated-resource-drain.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+scenes/scenarios/generated-unit-control.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+scenes/scenarios/processor-competition.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+scenes/scenarios/unit-control.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/acl/run_acl_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/benchmark/answers/arith-bad.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/arith-good.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/arith-typed.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/average-good.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/branch-bad.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/branch-good.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/hang-bad.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/hang-good.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/static-bad.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/static-good.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/answers/text-good.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/benchmark/run_benchmark_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/bundles/run_bundle_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/cache/run_cache_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/cases/aigenerated.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/baseline.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/bool-param-zero.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/const-null-guard.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/counter-op.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/counter-set.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/counter-unknown.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/declared-by-mention.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/fetch-count-index.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/gate-emod.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/gate1.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/index-only-summary.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/jump-missing-label-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/jump-missing-label.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/jump-range.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/label-index.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/label.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/labels-check.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+tests/cases/link-base-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/link-base-wrong.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/link-hyphen-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/link-hyphen.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/link-shaped-var.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/link-shaped-variable.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/link-unbound-fragment.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/loop-labels-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/numeric-jump-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/numeric-jump.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/oddname.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+tests/cases/op-long-unknown.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/pack1.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/printflush-clears.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/privileged-var-string.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/privileged-var.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/radar-count-misuse.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/radar-count-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/radar-filter-swapped.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/reactor-guard-impact-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/reactor-guard-impact.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/reactor-guard-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/reactor-guard-slow.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/reactor-guard-unknown.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/select-gate.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/self-readwrite.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/sensor-not-prop.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/sensor-not-property.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/slot-enum-ext.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/slot-enum-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/slot-enum.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/spin-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/spin.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/stale.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/status-at-prefix.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/status-bare-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/status-effect-slot.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/surplus-slot.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/ubind-missing.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/ulocate-flag.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/ulocate-outbuild.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/ulocate-outxy.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/undefined-var-num-slot.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/undefined-var-read.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/under-arity-control.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/under-arity-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/under-arity-radar.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/unknown-instruction-ok.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/unknown-instruction.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/unreachable-statement.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/val1.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/val2.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/val3.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/virus-logic-clean.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/virus-logic.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/wait1.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/cases/wait2.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/check/run_content_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/check/run_slot_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/cjken/run_cjken_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/claims/run_claims_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/cli/run_cli_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/corpus-coverage-baseline.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/deploy/test_modelscope_distribution.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/differential/run_differential_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/docsig/run_docsig.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/dps/run_dps_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/eval/run_eval_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/expected.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/explore/run_explore_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/glossary/run_glossary_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/grief-to-ban/run_gtb_tests.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tests/grief-to-ban/run_lib_tests.js	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tests/grief-to-ban/run_perf_static_tests.js	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tests/grief-to-ban/run_server_probe.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tests/http/run_http_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbgrep/run_kbgrep_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/kbgrep/test_official_terms.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/kbruntime/analyze_quality_thresholds.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/build_final_answer_quality_slice.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/build_quality_manifest.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/compare_quality_chunks.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/evaluate_knowledge.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/evaluate_sparse_calibration_recall.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/final_answer_quality_eval.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/final_answer_quality_eval_report.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+tests/kbruntime/final_answer_quality_slice_v1.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/final_answer_quality_slice_v1_manifest.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+tests/kbruntime/golden_knowledge.jsonl	PRESERVE	Versioned reference, historical record or evaluation fixture	true
+tests/kbruntime/knowledge_quality_ambiguity_challenge_v1.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/knowledge_quality_b2_manifest.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/knowledge_quality_b2_report.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/knowledge_quality_candidate_pool.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/knowledge_quality_manifest.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	false
+tests/kbruntime/knowledge_quality_pilot.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/knowledge_quality_review_ledger.jsonl	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/knowledge_quality_snapshot_migration.json	PRESERVE	Evidence, benchmark, historical material or blueprint contract	true
+tests/kbruntime/mcp_sdk_v2_spike.in	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/mcp_sdk_v2_spike.lock	PRESERVE	Executable sample, fixture, binary, legal or historical content	false
+tests/kbruntime/mcp_sdk_v2_spike.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/prepare_quality_candidate_pool.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/run_kb_runtime_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/kbruntime/run_knowledge_quality_b2.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/kbruntime/run_mcp_knowledge_access_ci.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/run_mcp_remote_acceptance.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/test_final_answer_quality_eval.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/test_kb_publisher_recovery.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/test_knowledge_quality_b2.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/test_knowledge_quality_gates.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/test_mcp_knowledge_access.py	DEFER	MCP V2 or Knowledge Runtime owner overlap	true
+tests/kbruntime/test_mcp_release_corpus.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/kbruntime/test_mcp_remote_acceptance.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/kbruntime/test_mcp_sdk_v2_spike.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/kbruntime/test_sparse_cross_language_recall.py	DEFER	MCP V2 or Knowledge Runtime owner overlap	true
+tests/logicd/run_logicd_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/mcphttp/run_apps_ui_tests.js	LOCALIZE	Mixed language edge or associated regression coverage	true
+tests/mcphttp/run_mcp_http_tests.py	DEFER	MCP V2 or Knowledge Runtime owner overlap	true
+tests/mcphttp/test_auth_i18n.py	LOCALIZE	Existing language edge or its regression coverage	true
+tests/mcphttp/test_github_login.py	LOCALIZE	Mixed language edge or associated regression coverage	true
+tests/mcphttp/test_google_login.py	LOCALIZE	Mixed language edge or associated regression coverage	true
+tests/mcphttp/test_oauth_lifecycle.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/mcphttp/test_world_sleep.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/mcphttp/test_world_work.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/mindcode/run_mindcode_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/mlogauxiliary/cases.json	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tests/mlogauxiliary/harness.js	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tests/mlogauxiliary/run_quickcheck_tests.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tests/mlogauxiliary/run_rhino_parity.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tests/mlogauxiliary/run_ui_smoke.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tests/modifier/run_modifier_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/observation/run_observation_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/packaging/run_pack_tests.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tests/performance/run_phase2_load.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/probes/manifest.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/probes/run_probes.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/resources/run_resource_scheduler_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/rule-coverage.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/ruleids/run_ruleids.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/run_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/runtime/run_runtime_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/scenario/run_scenario_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/scenario/run_schema_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/scenario/run_scoring_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/service/run_package_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/service/run_service_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/shapes/run_shapes.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/simulation/run_data_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/simulation/run_process_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/skillpack/run_build_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/source/fixtures/impact-startup.mlog	PRESERVE	Executable sample, fixture, binary, legal or historical content	true
+tests/source/run_roundtrip_simulation.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/source/run_source_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/sourcemap/run_sourcemap_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/taskstate/run_taskstate_db_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/taskstate/run_taskstate_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/test_world_abort.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/workflowdb/run_workflow_db_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_channel_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/world/run_config_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_display_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_door_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_edit_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_event_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_map_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_mcp_guide_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/world/run_mirror_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_ops_bridge_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/world/run_process_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/world/run_projection_action_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_projection_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_push_agent_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/world/run_query_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_runtime_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_scene_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_schematic_tests.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tests/world/run_transport_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tests/world/run_world_tests.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/README.md	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/aigenerated.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/benchmark.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/block_attrs.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/block_sizes.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/block_sizes.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/build_cmd_index.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/build_release.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/build_skills.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/cache.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/chats.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/check_manifest.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/cjken.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/claims.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/classify_signature.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/cmd_index.json	GENERATED	Refresh reproducible outputs from owning inputs, preserving localized fields and raw snapshots	true
+tools/content_names.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/corpus/check_corpus.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/corpus/instr_coverage.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/corpus/mine_idioms.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/dependencies.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/.gitignore	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/README.md	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/dev/_build_release.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/dev/block_ids_from_source.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/blocks_from_source.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/classdump.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/content_names_from_source.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/dump_game.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/fix_skill_links.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/dev/items_from_source.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/sensor_attrs_from_jar.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/dev/sensor_from_source.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/dev/units_from_source.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/differential.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/dps.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/explore.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/fetch_wiki_ids.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/fidelity.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/find_field_consts.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/find_signature.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/game.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/game_push_reply.py	LOCALIZE	Mixed language edge or associated regression coverage	true
+tools/gen_landing_scheduler.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/gen_thorium_guard.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/install_thorium_guard.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/instr_enums.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/instr_semantics.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/item_ids.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/jobqueue.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/kb.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/kb.py.bak-1C08D124	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/kb_grep.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/kb_mode.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/kb_orig.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/label_rules.json	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/logic_cli.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/logic_http.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/logic_links.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/logic_models.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/logic_runtime.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/logic_service.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/logic_templates.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/logicd.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/map_logic.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mapgen.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/marker_preview.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/marker_svg.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mindcode.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlog.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlog_acl.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/mlog_auth_i18n.py	LOCALIZE	Existing language edge or its regression coverage	true
+tools/mlog_eval.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlog_github_login.py	LOCALIZE	Mixed language edge or associated regression coverage	true
+tools/mlog_google_login.py	LOCALIZE	Mixed language edge or associated regression coverage	true
+tools/mlog_labelize.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlog_mcp.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/mlog_mcp_http.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlog_mcp_http_profiles.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/mlog_needs.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlog_oauth.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/mlog_oauth_admin.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlog_resource_policy.py	DEFER	MCP V2 or Knowledge Runtime owner overlap	false
+tools/mlog_resource_scheduler.py	DEFER	MCP V2 or Knowledge Runtime owner overlap	false
+tools/mlogagent.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc_landing.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc_landing2.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc_landing3.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc_landing4.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc_landing5.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc_rows.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogc_typed.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogcheck.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogcross.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/__init__.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/logic/__init__.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/logic/cleanup.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/logic/controlflow.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/logic/labels.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/logic/payload.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogent/logic/signature.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogent/logic/slots.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/logic/source.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/__init__.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/analysis.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/apps.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogent/mcp/blueprints.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/compilation.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogent/mcp/experiments.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/queries.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogent/mcp/simulation.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/tasks.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/tracing.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/mcp/ui/app.js	LOCALIZE	Existing language edge or its regression coverage	true
+tools/mlogent/mcp/ui/dashboard.html	LOCALIZE	Existing language edge or its regression coverage	true
+tools/mlogent/mcp/ui/signature.html	LOCALIZE	Existing language edge or its regression coverage	true
+tools/mlogent/mcp/ui/style.css	LOCALIZE	Existing language edge or its regression coverage	false
+tools/mlogent/paths.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/scenario/__init__.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/scenario/schema.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/scenario/scoring.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/simulation/__init__.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/simulation/process.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/simulation/results.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogent/simulation/scripts.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogir.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogpack.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mlogprovider.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogrange.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogsearch.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogsim.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/mlogval.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/modifier.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/msch.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/mschgen.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/native_mlog.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/observation.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/official_terms.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/package.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	true
+tools/package_gtb.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/parallel.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/push_wait.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/repo_index.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/review.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/rule_audit.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/rule_capture.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/rule_ids.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/rule_seed.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/rules_export.py	DEFER	Concurrent ownership, mixed language boundary, or legacy status needs review	false
+tools/run_repository_gate_ci.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/scenario.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/scene.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/sensor_attrs.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/sourcemap.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/status_names.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/structured_query.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/sync_mlogagent.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/taskstate.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/unit_attrs.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/verify_knowledge_corpus.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/verify_msch.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/wiki_block_ids.json	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/workflow_db.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_abort.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_cache.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_channel.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_cli.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_client.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_display.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_doors.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_edits.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_events.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_logic_edit.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_maps.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_mcp.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_mcp_guide.py	LOCALIZE	Mixed language edge or associated regression coverage	true
+tools/world_mirrors.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_ops_bridge.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_probe.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_process.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_projection.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_projection_actions.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_protocol.py	LOCALIZE	Mixed language edge or associated regression coverage	true
+tools/world_push_reply.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_queries.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_runtime.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_scenes.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_schematics.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_script_compile.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_server.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_sleep.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_sleep_client.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_sleep_protocol.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true
+tools/world_wayzer_maps.py	PRESERVE	No Han prose candidate found by scan, or baseline technical/configuration asset	false
+tools/world_work.py	TRANSLATE	Review maintained prose, translate eligible text and retain machine fields and localized terms	true

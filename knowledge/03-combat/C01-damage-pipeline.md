@@ -17,7 +17,7 @@ src:
 data: [00-data/rt_values_raw.json]
 depends: [COMBAT.ARMOR.001]
 tags: [damage, armor, shield, splash, pipeline, minimum-damage]
-tokens: 783
+tokens: 703
 ---
 
 ## In one line
@@ -29,16 +29,16 @@ A hit always walks the same 6 stages: **hit test → damage value modifiers (arm
 ### 1. The full order (unit target)
 
 ```
-BulletType.hit(b, x, y)                      // 1. 触发效果与范围伤害
-  → hitEntity(b, unit)                       // 2. 单体命中
-      → 计算护盾（maxDamageFraction 时 cap = maxHealth*fraction + shield）
-      → 选择伤害模式（三选一）
+BulletType.hit(b, x, y)                      // 1. trigger effects and splash damage
+  → hitEntity(b, unit)                       // 2. single-target hit
+      → calculate shield (when maxDamageFraction is set, cap = maxHealth*fraction + shield)
+      → choose one of three damage modes
       → unit.damage / damagePierce / damageArmorMult
           → ShieldComp.damage(amount, withEffect)
               → rawDamage(applyArmor(amount, armor) / healthMultiplier / rules.unitHealth(team))
-                  → shield -= min(shield, amount)   // 3. 护盾先吃
-                  → health -= 剩余                   // 4. 再扣血
-                      → health <= 0 → kill()         // 5. 死亡
+                  → shield -= min(shield, amount)   // 3. shield absorbs first
+                  → health -= remaining                   // 4. reduce health by the remainder
+                      → health <= 0 → kill()         // 5. death
 ```
 
 **The key point: the shield is consumed after armor and before health.** Reversing that order (shielding before armor, or armor applied to health only) is the most common hand-calculation error.
@@ -57,7 +57,7 @@ The three are mutually exclusive; the source is an `if(pierceArmor) … else if(
 
 ```
 applyArmor(damage, armor) = max(damage - armor, minArmorDamage * damage)
-minArmorDamage = 0.1                       // Vars.java:133，v160.7 反射确认 const=0.1
+minArmorDamage = 0.1                       // Vars.java:133; v160.7 reflection confirms const=0.1
 ```
 
 Equivalent form: **actual damage = max(D - A, 0.1·D)**. Once `A ≥ 0.9·D` the hit is in the floor zone and damage stays at `0.1·D`.
@@ -65,7 +65,7 @@ Equivalent form: **actual damage = max(D - A, 0.1·D)**. Once `A ≥ 0.9·D` the
 ### 4. Unit multipliers (applied after armor)
 
 ```
-最终扣血 = applyArmor(amount, armor) / healthMultiplier / rules.unitHealth(team)
+Final health loss = applyArmor(amount, armor) / healthMultiplier / rules.unitHealth(team)
 ```
 
 - `healthMultiplier`: the health multiplier accumulated from the unit's current statuses (a **bigger** healthMultiplier means tougher, because it is a divisor). freezing = 0.8 → incoming damage ×1.25.
@@ -76,7 +76,7 @@ Equivalent form: **actual damage = max(D - A, 0.1·D)**. Once `A ≥ 0.9·D` the
 
 ```
 calculateDamage(radius, dist) = lerp(1 - dist/radius, 1, 0.4)     // falloff = 0.4
-→ 中心 100%，边缘 40%，与距离线性
+→ center 100%, edge 40%, linear with distance
 ```
 
 A radius ≤ 1e-5 counts as a single point and does not fall off. With `scaledSplashDamage = true` the splash damage is multiplied once more by a damage-proportional factor such as `damage / 100` (the `splashDamage * b.damageMultiplier()` branch in the source).

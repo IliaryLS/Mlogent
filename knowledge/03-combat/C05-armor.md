@@ -16,7 +16,7 @@ src:
 data: [00-data/units.json, 00-data/blocks.json]
 depends: [COMBAT.DAMAGE.001]
 tags: [armor, armor, piercing, immunity, floor-damage, block-armor]
-tokens: 839
+tokens: 781
 ---
 
 ## In one line
@@ -29,7 +29,7 @@ Armor is **subtraction**, not a percentage: `actual damage = max(damage − armo
 
 ```
 applyArmor(damage, armor) = max(damage - armor, minArmorDamage * damage)
-minArmorDamage = 0.1                     // 常量，不可配置
+minArmorDamage = 0.1                     // constant; not configurable
 ```
 
 **Derivation**: the source `Damage.applyArmor` is exactly this one line. It means:
@@ -41,7 +41,7 @@ minArmorDamage = 0.1                     // 常量，不可配置
 ### 2. Blocks enter through a different door but use the same formula
 
 ```
-damage = other.type.buildingDamage(other)                        // 含 buildingDamageMultiplier
+damage = other.type.buildingDamage(other)                        // includes buildingDamageMultiplier
 if(!t.pierceArmor)
     damage = Damage.applyArmor(damage, block.armor * t.armorMultiplier * t.blockArmorMultiplier)
 ```

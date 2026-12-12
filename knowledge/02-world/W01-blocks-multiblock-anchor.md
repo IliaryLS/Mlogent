@@ -10,11 +10,11 @@ src:
   - "Mindustry-Source/core/src/mindustry/world/Block.java:112-160"
   - "Mindustry-Source/core/src/mindustry/world/Build.java:237-270"
   - "Mindustry-Source/core/src/mindustry/world/Tile.java:219-279"
-  - "MBO/gamedata/v160.7/gamedata.json (jar 反射，447 blocks)"
+  - "MBO/gamedata/v160.7/gamedata.json (JAR reflection; 447 blocks)"
 data: [00-data/blocks.json]
 depends: []
 tags: [blocks, multiblock, anchor, placement, tileSize]
-tokens: 1175
+tokens: 1070
 ---
 
 ## In one sentence
@@ -27,16 +27,16 @@ A Mindustry map is 8px to a tile; a block's `size` says how many n×n tiles it c
 
 ```
 tilesize = 8                          // px / tile  [src: Vars.java:135]
-tilePayload = tilesize * tilesize     // = 64 px², 载荷面积单位  [src: Vars.java:137]
-blockPx = size * 8                    // 方块视觉/碰撞边长
-bounds(x,y) = Rect(size*8) 中心 (x*8+offset, y*8+offset)   // [src: Block.java:1010-1012]
+tilePayload = tilesize * tilesize     // = 64 px², payload area unit  [src: Vars.java:137]
+blockPx = size * 8                    // block visual/collision side length
+bounds(x,y) = Rect(size*8) centered at (x*8+offset, y*8+offset)   // [src: Block.java:1010-1012]
 ```
 
 ### 2. The multiblock anchor (the easiest one to get wrong)
 
 ```
-offset = -(size - 1) / 2      // Java int 除法，向零取整  [src: Build.java:237-238, Tile.java:256]
-覆盖格 = [x + offset, x + offset + size - 1] × 同 y
+offset = -(size - 1) / 2      // Java integer division, truncated toward zero  [src: Build.java:237-238, Tile.java:256]
+covered tiles = [x + offset, x + offset + size - 1] × same range on y
 ```
 
 | size | offset | Columns covered, relative to the cursor | Centred | Pixel edge |
@@ -53,16 +53,16 @@ The even-size shift up-left is not a bug: `-(size-1)` gives -1 for size=2, and `
 ### 3. One Building, n² proxy tiles
 
 ```java
-// Tile.java:254-279  放置多格方块时
+// Tile.java:254-279  when placing a multiblock
 if(block.isMultiblock()){
     int offset = -(block.size - 1) / 2;
     Building entity = this.build;
-    for(int pass = 0; pass < 2; pass++){          // 两遍：先清场，再填充
+    for(int pass = 0; pass < 2; pass++){          // two passes: clear first, then fill
         for(int dx = 0; dx < block.size; dx++)
           for(int dy = 0; dy < block.size; dy++){
             if(!(worldx == x && worldy == y)){
-                if(pass == 0) other.setBlock(Blocks.air);   // 清场
-                else { other.build = entity; other.block = block; }  // 代理
+                if(pass == 0) other.setBlock(Blocks.air);   // clear the area
+                else { other.build = entity; other.block = block; }  // proxy tile
             }
         }
     }

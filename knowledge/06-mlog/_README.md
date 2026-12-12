@@ -6,17 +6,17 @@ The mlog language layer: 11 articles + 2 machine-readable tables. Wording follow
 
 | File | id | Lines | Topic |
 |---|---|---|---|
-| M01-执行模型总览.md | MLOG.EXEC.001 | 116 | tick / @counter / budget / program steps |
-| M02-变量与作用域.md | MLOG.VAR.001 | 125 | the three LVar states, null, built-in variables |
-| M03-控制流.md | MLOG.FLOW.001 | 120 | the 8 jump conditions, loops, wait, rewriting @counter |
-| M04-读写与感知.md | MLOG.IO.001 | 131 | read/write/sensor/radar/ulocate/getlink/lookup |
-| M05-绘制与文本.md | MLOG.DRAW.001 | 138 | draw/print/printflush/@message/color packing |
-| M06-世界交互.md | MLOG.WORLD.001 | 130 | control/setrule/the 26 world processor instructions |
+| M01-execution-model-overview.md | MLOG.EXEC.001 | 116 | tick / @counter / budget / program steps |
+| M02-variables-and-scope.md | MLOG.VAR.001 | 125 | the three LVar states, null, built-in variables |
+| M03-control-flow.md | MLOG.FLOW.001 | 120 | the 8 jump conditions, loops, wait, rewriting @counter |
+| M04-reading-writing-and-sensing.md | MLOG.IO.001 | 131 | read/write/sensor/radar/ulocate/getlink/lookup |
+| M05-drawing-and-text.md | MLOG.DRAW.001 | 138 | draw/print/printflush/@message/color packing |
+| M06-world-interaction.md | MLOG.WORLD.001 | 130 | control/setrule/the 26 world processor instructions |
 | M07-单位与逻辑控制.md | MLOG.UNIT.001 | 117 | ubind/the 21 ucontrol subcommands/the @unit lifecycle |
-| M08-性能与限制.md | MLOG.PERF.001 | 116 | budget caps/latency/stutter/memory limits |
+| M08-performance-and-limits.md | MLOG.PERF.001 | 116 | budget caps/latency/stutter/memory limits |
 | M09-Mindcode.md | MLOG.MIND.001 | 202 | the .mnd→mlog compile front end: cm/pm, three entry points, version arbitration, the three diagnostic columns, failure classes |
 | M10-Mindcode-Syntax.md | MLOG.MIND.002 | 176 | Mindcode syntax cheat sheet (measured): variables/branches/loops/function inlining/heap arrays/interpolation, each with its compiled output |
-| M11-世界指令实战样例.md | MLOG.WORLD.EXAMPLES.001 | 140 | real world-processor command examples mined from public schematics and local saves |
+| M11-world-instruction-examples.md | MLOG.WORLD.EXAMPLES.001 | 140 | real world-processor command examples mined from public schematics and local saves |
 
 ## instructions.json (73 instructions)
 

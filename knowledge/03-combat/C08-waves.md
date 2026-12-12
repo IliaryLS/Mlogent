@@ -16,7 +16,7 @@ src:
 data: [00-data/rt_list_WaveSpawner.json, 00-data/rt_list_Difficulty.json]
 depends: [COMBAT.ARMOR.001, UNIT.AI.001]
 tags: [waves, enemy-base, spawning, difficulty, boss, attack-mode]
-tokens: 752
+tokens: 676
 ---
 
 ## In one line
@@ -33,7 +33,7 @@ getSpawned(wave):
     if(wave < begin || wave > end || (wave - begin) % spacing != 0) return 0
     return min(unitAmount + (int)(((wave - begin) / spacing) / unitScaling), max)
 
-默认: unitAmount = 1, max = 40, spacing = 1, unitScaling = never(Integer.MAX_VALUE)
+Defaults: unitAmount = 1, max = 40, spacing = 1, unitScaling = never(Integer.MAX_VALUE)
 ```
 
 - `spacing = 1` → spawns every wave; `spacing = 5` → once every 5 waves.
@@ -66,16 +66,16 @@ boss groups use `shieldScaling = shieldsPerWave`, so late-game bosses arrive wit
 
 ```
 rules.waveSpacing = 2 * Time.toMinutes = 7200 tick = 120 s
-首波: wavetime = (initialWaveSpacing <= 0 ? waveSpacing*2 : initialWaveSpacing)   // 默认 240 s
+First wave: wavetime = (initialWaveSpacing <= 0 ? waveSpacing*2 : initialWaveSpacing)   // Defaults 240 s
 ```
 
 ### 5. Spawn points and the shockwave
 
 ```
-eachGroundSpawn: 遍历 state.rules.spawns 的落点（地图上的敌基 spawn 标记）
-   → doShockwave: 范围内 waveTeam 单位受 99999999 伤害（清场，保证落点空出）
-地面 spread = tilesize * 2 = 16 px；飞行 spread = margin / 1.5
-attackMode / wavesSpawnAtCores: 从敌方核心 "指挥点" 生成，距玩家核心 coreMargin = 16 格
+eachGroundSpawn: iterate spawn locations in state.rules.spawns (enemy-core spawn markers on the map)
+   → doShockwave: waveTeam units in range take 99999999 damage (clearing the area so the spawn point is free)
+Ground spread = tilesize * 2 = 16 px; Air spread = margin / 1.5
+attackMode / wavesSpawnAtCores: spawn at "command points" at enemy cores; coreMargin = 16 tiles from the player core
 ```
 
 ### 6. AI target selection

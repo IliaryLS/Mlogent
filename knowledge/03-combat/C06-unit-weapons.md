@@ -6,8 +6,8 @@ status: active
 ver: [v160.7_rt, v159.3_src]
 conf: S
 src:
-  - "jar:v160.7#mindustry.content.UnitTypes$N → kb-stage/00-data/units.json:1（weapons[] 逐挂点枚举）"
-  - "jar:v160.7#bullets → kb-stage/00-data/bullets.json:1（单位弹药 damage）"
+  - "jar:v160.7#mindustry.content.UnitTypes$N → kb-stage/00-data/units.json:1 (weapons[] enumerated per mount)"
+  - "jar:v160.7#bullets → kb-stage/00-data/bullets.json:1 (unit-ammo damage)"
   - "Mindustry-Source/core/src/mindustry/type/Weapon.java:31-163"
   - "Mindustry-Source/core/src/mindustry/type/Weapon.java:188-194"
   - "Mindustry-Source/core/src/mindustry/type/UnitType.java:286-367"
@@ -15,7 +15,7 @@ src:
 data: [00-data/units.json, 00-data/bullets.json]
 depends: [COMBAT.BULLET.001, COMBAT.TURRET.001]
 tags: [unit-weapon, weapon, mount, mirror, alternate, unit-dps]
-tokens: 1342
+tokens: 1226
 ---
 
 ## In one line
@@ -27,9 +27,9 @@ Unit weapons are a handful of entries in `Seq<Weapon> weapons`; `mirror = true` 
 ### 1. Per-mount DPS and unit DPS (jar convention)
 
 ```
-perMountDPS = (60 / mount.reload) * bullet.damage      // reload 单位 = tick
-unitDPS     = Σ perMountDPS over all mounts           // jar 的 weapons[] 已逐条枚举镜像挂点
-mountCount  = weapons[] 条目数（mirror 武器在 jar 里就是 2 条）
+perMountDPS = (60 / mount.reload) * bullet.damage      // reload unit = tick
+unitDPS     = Σ perMountDPS over all mounts           // the jar's weapons[] already lists each mirrored mount
+mountCount  = weapons[] entry count (a mirrored weapon is represented by 2 entries in the jar)
 ```
 
 **Do not** multiply the jar's mount table by 2 again: dagger's jar data is "2 mounts × reload 26", and summing directly gives 41.5 (see table 1); multiplying by 2 gives the wrong answer.
@@ -39,11 +39,11 @@ In the source, `Weapon.dps()` = `(bullet.estimateDPS()/reload) * shoot.shots * 6
 ### 2. Mount coordinates (the easiest part to get wrong)
 
 ```
-weapon.x  = 沿"武器朝向"的前后偏移（px），正 = 朝前
-weapon.y  = 侧向偏移（px），mirror 时另一侧取 -y
-weapon.shootX / shootY = 枪口相对挂点的再偏移；默认 shootX=0, shootY=3（朝前 3px 出膛）
-weapon.baseRotation   = 固定基准角（avert baseRotation=-35）
-weapon.rotate = false → 武器随身体朝向、不独立转向
+weapon.x  = forward/backward offset along the weapon orientation (px); positive is forward
+weapon.y  = lateral offset (px); the mirrored side uses -y
+weapon.shootX / shootY = additional muzzle offset from the mount; default shootX=0, shootY=3 (muzzle 3px forward)
+weapon.baseRotation   = fixed base angle (avert baseRotation=-35)
+weapon.rotate = false → weapon follows the body orientation and does not aim independently
 ```
 
 **These are not screen coordinates**: `x` rotates with `mount.rotation`, so the same `x=4, y=2` lands in different places at different facings. In the jar, vanquish's 4 secondary-gun mounts are the two groups `(±12, 8.5)` and `(±12, -9)`.

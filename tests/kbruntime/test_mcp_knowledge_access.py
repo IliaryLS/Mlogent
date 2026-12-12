@@ -35,6 +35,20 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def setUp(self):
+        # These cases exercise the legacy B2-compatible Search/Read plumbing
+        # with synthetic indexes. The admission failures below opt back into
+        # the real two-version checks explicitly.
+        self._legacy_admission_patches = ExitStack()
+        self._legacy_admission_patches.enter_context(patch.object(
+            kb.knowledge_corpus, "source_version", return_value=None))
+        self._legacy_admission_patches.enter_context(patch.object(
+            kb.knowledge_corpus, "legacy_only", return_value=True))
+        self.addCleanup(self._legacy_admission_patches.close)
+
+    def _use_real_corpus_admission(self):
+        self._legacy_admission_patches.close()
+
     def _compact_search(self, **extra):
         return queries.knowledge({"query": "LogicBlock instructionsPerTick",
                                   "response_mode": "compact", **extra})
@@ -76,7 +90,7 @@ class McpKnowledgeAccess(unittest.TestCase):
 
     def _chunk_search_fixture(self, directory, candidate_ids, *, k=6, dedupe=False,
                               same_path=False, row_count=None, use_actual_sparse=False,
-                              query="candidate phrase"):
+                              query="candidate phrase", source_ranges=None):
         root = Path(directory)
         db = root / "kb.sqlite3"
         with closing(sqlite3.connect(db)) as conn:
@@ -91,9 +105,9 @@ class McpKnowledgeAccess(unittest.TestCase):
                 path = ("knowledge/repeated.md" if same_path else
                         f"knowledge/candidate-{chunk_id}.md")
                 text = f"candidate content {chunk_id}"
+                start, end = (source_ranges or {}).get(chunk_id, (chunk_id, chunk_id))
                 conn.execute("INSERT INTO chunks VALUES (?, ?, ?, ?, 'doc', '', ?, ?, '{}', ?)",
-                             (chunk_id, path, chunk_id, chunk_id,
-                              text, b"", "a" * 64))
+                             (chunk_id, path, start, end, text, b"", "a" * 64))
                 conn.execute("INSERT INTO fts(rowid, text, heading, path) VALUES (?, ?, '', ?)",
                              (chunk_id, text, path))
             conn.commit()
@@ -127,13 +141,18 @@ class McpKnowledgeAccess(unittest.TestCase):
             self.assertEqual(len(one), 1)
             self.assertEqual(one[0]["start"], 3)
 
-    def test_default_file_deduplication_remains_unchanged(self):
-        with tempfile.TemporaryDirectory(prefix="mlog-kb-dedup-default-") as directory:
+    def test_file_deduplication_never_inflates_independent_chunk_ranges(self):
+        ranges = {1: (1, 2), 2: (10, 12), 3: (30, 34)}
+        with tempfile.TemporaryDirectory(prefix="mlog-kb-chunk-evidence-") as directory:
             results = self._chunk_search_fixture(
-                directory, [1, 2, 3], k=6, dedupe=True, same_path=True)
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["path"], "knowledge/repeated.md")
-        self.assertEqual(results[0]["n_chunks"], 3)
+                directory, [1, 2, 3], k=6, dedupe=True, same_path=True,
+                source_ranges=ranges)
+        self.assertEqual(len(results), 3)
+        self.assertEqual([row["path"] for row in results],
+                         ["knowledge/repeated.md"] * 3)
+        self.assertEqual([(row["start"], row["end"]) for row in results],
+                         list(ranges.values()))
+        self.assertTrue(all("n_chunks" not in row for row in results))
 
     def test_sparse_cli_and_mcp_return_the_same_chunk_hits(self):
         with tempfile.TemporaryDirectory(prefix="mlog-kb-cli-mcp-") as directory:
@@ -336,6 +355,193 @@ class McpKnowledgeAccess(unittest.TestCase):
         self.assertEqual(result["mode_source"], "auto")
         keyword_search.assert_called_once()
 
+    def test_unreadable_version_metadata_blocks_full_and_compact_structured_facts(self):
+        self._use_real_corpus_admission()
+        from knowledge_corpus import SOURCE_MARKER
+
+        for metadata_kind in ("marker", "release"):
+            for response_mode in ("full", "compact"):
+                with self.subTest(metadata=metadata_kind, mode=response_mode), \
+                        tempfile.TemporaryDirectory(prefix="mlog-kb-unreadable-version-") as directory:
+                    root = Path(directory)
+                    knowledge = root / "knowledge"
+                    knowledge.mkdir()
+                    unreadable = (root / SOURCE_MARKER if metadata_kind == "marker"
+                                  else root / "RELEASE-METADATA.json")
+                    unreadable.parent.mkdir(parents=True, exist_ok=True)
+                    unreadable.write_text("b2-v1", encoding="utf-8")
+                    original_read_text = type(unreadable).read_text
+
+                    def deny_metadata_read(path, *args, **kwargs):
+                        if path == unreadable:
+                            raise PermissionError("injected unreadable corpus metadata")
+                        return original_read_text(path, *args, **kwargs)
+
+                    with ExitStack() as stack:
+                        stack.enter_context(patch.dict(os.environ, {}, clear=False))
+                        os.environ.pop("KB_MODE", None)
+                        stack.enter_context(patch.object(kb, "ROOT", root))
+                        stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                        stack.enter_context(patch.object(kb, "DB_PATH", root / "missing.sqlite3"))
+                        stack.enter_context(patch.object(
+                            type(unreadable), "read_text", new=deny_metadata_read))
+                        structured = stack.enter_context(patch.object(
+                            queries, "_structured_lookup",
+                            return_value={"mode": "structured", "status": "found", "value": 160}))
+                        snapshot = stack.enter_context(patch.object(queries, "_knowledge_snapshot"))
+
+                        result = queries.knowledge({"query": "duo range",
+                                                    "response_mode": response_mode})
+
+                    self.assertEqual(result["mode"], "unavailable")
+                    self.assertEqual(result["status"], "corpus_integrity_error")
+                    structured.assert_not_called()
+                    if response_mode == "compact":
+                        snapshot.assert_not_called()
+
+    def test_database_open_failure_blocks_full_and_compact_structured_fallback(self):
+        self._use_real_corpus_admission()
+        for response_mode in ("full", "compact"):
+            with self.subTest(mode=response_mode), \
+                    tempfile.TemporaryDirectory(prefix="mlog-kb-open-failure-") as directory:
+                db = Path(directory) / "kb.sqlite3"
+                db.touch()
+                with ExitStack() as stack:
+                    stack.enter_context(patch.object(kb, "DB_PATH", db))
+                    stack.enter_context(patch.object(
+                        kb, "_open", side_effect=sqlite3.OperationalError("injected open failure")))
+                    structured = stack.enter_context(patch.object(
+                        queries, "_structured_lookup",
+                        return_value={"mode": "structured", "status": "found", "value": 160}))
+                    keyword = stack.enter_context(patch.object(kb_grep, "search", return_value=[]))
+
+                    result = queries.knowledge({"query": "duo range",
+                                                "response_mode": response_mode})
+
+                self.assertEqual(result["mode"], "unavailable")
+                self.assertEqual(result["status"], "corpus_integrity_error")
+                structured.assert_not_called()
+                keyword.assert_not_called()
+
+    def test_verified_versioned_source_allows_structured_facts_without_an_index(self):
+        self._use_real_corpus_admission()
+        for response_mode in ("full", "compact"):
+            with self.subTest(mode=response_mode), \
+                    tempfile.TemporaryDirectory(prefix="mlog-kb-source-only-") as directory:
+                with patch.object(kb, "DB_PATH", Path(directory) / "missing.sqlite3"):
+                    result = queries.knowledge({
+                        "query": "duo range", "version": "v160.7",
+                        "response_mode": response_mode,
+                    })
+
+                self.assertEqual(result["mode"], "structured")
+                self.assertEqual(result["status"], "found")
+                structured = result.get("structured", result)
+                self.assertEqual(structured["value"], 160)
+
+    def test_verified_versioned_source_allows_explicitly_degraded_keyword_search(self):
+        self._use_real_corpus_admission()
+        with tempfile.TemporaryDirectory(prefix="mlog-kb-source-only-keyword-") as directory:
+            with patch.object(kb, "DB_PATH", Path(directory) / "missing.sqlite3"):
+                result = queries.knowledge({"query": "链接名 读档", "k": 3})
+
+        self.assertEqual(result["mode"], "keyword")
+        self.assertTrue(result["degraded"])
+        self.assertEqual(result["degradation_reason"], "index_missing")
+        self.assertGreaterEqual(result["count"], 1)
+        self.assertIn("path", result["hits"][0])
+
+    def test_unmarked_source_is_rejected_after_second_corpus_pin_is_registered(self):
+        self._use_real_corpus_admission()
+        import knowledge_corpus
+
+        for response_mode in ("full", "compact"):
+            with self.subTest(mode=response_mode), \
+                    tempfile.TemporaryDirectory(prefix="mlog-kb-missing-pin-marker-") as directory:
+                root = Path(directory)
+                knowledge = root / "knowledge"
+                knowledge.mkdir()
+                db = root / "missing.sqlite3"
+                extra_pin = knowledge_corpus.CorpusPin(
+                    "canonical-en-v1", 1, "0" * 64, "1" * 64,
+                    (("embedding_model", kb.EMB_MODEL), ("embedding_dimensions", "2"),
+                     ("chunker_version", "kb-chunker-v3")))
+                with ExitStack() as stack:
+                    stack.enter_context(patch.dict(
+                        knowledge_corpus.PINS, {extra_pin.version: extra_pin}))
+                    stack.enter_context(patch.object(kb, "ROOT", root))
+                    stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                    stack.enter_context(patch.object(kb, "DB_PATH", db))
+                    structured = stack.enter_context(patch.object(
+                        queries, "_structured_lookup",
+                        return_value={"mode": "structured", "status": "found", "value": 160}))
+
+                    result = queries.knowledge({"query": "duo range",
+                                                "response_mode": response_mode})
+
+                self.assertEqual(result["mode"], "unavailable")
+                self.assertEqual(result["status"], "corpus_integrity_error")
+                structured.assert_not_called()
+
+    def test_versioned_retrieval_rejects_an_alternate_kb_root(self):
+        self._use_real_corpus_admission()
+        import knowledge_corpus
+
+        with tempfile.TemporaryDirectory(prefix="mlog-kb-versioned-root-") as directory:
+            root = Path(directory)
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            (knowledge / "CORPUS-VERSION").write_text("canonical-en-v1", encoding="utf-8")
+            extra_pin = knowledge_corpus.CorpusPin(
+                "canonical-en-v1", 1, "0" * 64, "1" * 64,
+                (("embedding_model", kb.EMB_MODEL), ("embedding_dimensions", "2"),
+                 ("chunker_version", "kb-chunker-v3")))
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(
+                    knowledge_corpus.PINS, {extra_pin.version: extra_pin}))
+                stack.enter_context(patch.object(kb, "ROOT", root))
+                stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                stack.enter_context(patch.object(kb, "DB_PATH", root / "missing.sqlite3"))
+                structured = stack.enter_context(patch.object(
+                    queries, "_structured_lookup",
+                    return_value={"mode": "structured", "status": "found", "value": 160}))
+
+                result = queries.knowledge({"query": "duo range", "response_mode": "compact"})
+
+            self.assertEqual(result["mode"], "unavailable")
+            self.assertEqual(result["status"], "corpus_integrity_error")
+            structured.assert_not_called()
+
+    def test_versioned_root_validator_rejects_each_mismatched_reader(self):
+        self._use_real_corpus_admission()
+        import official_terms
+        import structured_query
+        from knowledge_corpus import CorpusIntegrityError
+
+        app_root = Path(queries.__file__).resolve().parents[3]
+        knowledge = app_root / "knowledge"
+        structured_core = structured_query._core
+        mismatches = (
+            (kb, "ROOT", app_root / "alternate-root"),
+            (kb, "KNOWLEDGE_DIR", app_root / "alternate-knowledge"),
+            (kb, "DATA_DIR", app_root / "alternate-data"),
+            (official_terms, "ROOT", app_root / "alternate-terms"),
+            (structured_core, "ROOT", app_root / "alternate-structured-root"),
+            (structured_core, "DATA", app_root / "alternate-structured-data"),
+        )
+        for module, attribute, alternate in mismatches:
+            with self.subTest(reader=attribute), ExitStack() as stack:
+                stack.enter_context(patch.object(kb, "ROOT", app_root))
+                stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                stack.enter_context(patch.object(kb, "DATA_DIR", knowledge / "00-data"))
+                stack.enter_context(patch.object(official_terms, "ROOT", app_root))
+                stack.enter_context(patch.object(structured_core, "ROOT", app_root))
+                stack.enter_context(patch.object(
+                    structured_core, "DATA", knowledge / "00-data"))
+                stack.enter_context(patch.object(module, attribute, alternate))
+                with self.assertRaises(CorpusIntegrityError):
+                    queries._versioned_source_roots(kb, official_terms)
+
     def test_explicit_modes_with_missing_index_do_not_fall_back_to_keyword(self):
         missing_snapshot = {"scope": "knowledge", "corpus_sha256": "a" * 64,
                             "source_revision": "b" * 40, "source_worktree_dirty": False,
@@ -493,6 +699,114 @@ class McpKnowledgeAccess(unittest.TestCase):
         self.assertEqual(read["line_range"]["start"], hit["line_range"]["start"])
         self.assertIn("instructionsPerTick", read["text"])
         self.assertEqual(read["response_bytes"], len(json.dumps(read, ensure_ascii=False).encode("utf-8")))
+
+    def test_large_chinese_chunk_search_read_pages_cover_lines_78_89_98(self):
+        with tempfile.TemporaryDirectory(prefix="mlog-kb-large-cjk-read-") as directory:
+            root = Path(directory)
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            source = knowledge / "large.md"
+            source_lines = ["# 大型中文证据"] + [
+                f"第{line_no:03d}行甲乙丙" for line_no in range(2, 142)
+            ]
+            source.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
+            relative = "knowledge/large.md"
+            chunks = kb._section_chunks(source.read_text(encoding="utf-8"), relative, "doc")
+            self.assertEqual(len(chunks), 1)
+            chunk = chunks[0]
+            self.assertEqual((chunk["start"], chunk["end"]), (1, 141))
+            self.assertEqual(chunk["text"].splitlines(), source_lines)
+            for target_line in (78, 89, 98):
+                self.assertIn(f"第{target_line:03d}行甲乙丙", chunk["text"])
+
+            db = root / "kb.sqlite3"
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("""CREATE TABLE chunks (
+                    id INTEGER PRIMARY KEY, path TEXT, start INTEGER, end INTEGER,
+                    kind TEXT, heading TEXT, text TEXT, vec BLOB, meta_json TEXT,
+                    content_hash TEXT
+                )""")
+                conn.execute("INSERT INTO chunks VALUES (1, ?, ?, ?, 'doc', ?, ?, ?, '{}', ?)",
+                             (relative, chunk["start"], chunk["end"], chunk["heading"],
+                              chunk["text"], b"", hashlib.sha256(
+                                  source.read_bytes()).hexdigest()))
+                conn.commit()
+            snapshot = {
+                "scope": "knowledge", "corpus_sha256": "a" * 64,
+                "source_revision": "b" * 40, "source_worktree_dirty": False,
+                "knowledge_index_sha256": "c" * 64,
+                "index": {"state": "available", "source_revision": "b" * 40},
+            }
+            allowed = {relative: source}
+            page_calls = []
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(kb, "ROOT", root))
+                stack.enter_context(patch.object(kb, "KNOWLEDGE_DIR", knowledge))
+                stack.enter_context(patch.object(kb, "DB_PATH", db))
+                stack.enter_context(patch.object(kb, "ONLY_KNOWLEDGE", True))
+                stack.enter_context(patch.object(kb, "_corpus_metadata", return_value={}))
+                stack.enter_context(patch.object(kb, "_sparse", return_value=[(1, 1.0)]))
+                hit = kb._search_unlocked("第078行甲乙丙", k=3, mode="sparse")[0]
+                compact = queries._compact_hit(
+                    hit, scope="knowledge", snapshot=snapshot, rank=1,
+                    allowed_paths=allowed)
+                self.assertEqual(compact["line_range"], {
+                    "start": 1, "end": 141, "unit": "source_line"})
+                self.assertTrue(compact["evidence_ref"].startswith("ev1_"))
+                stack.enter_context(patch.object(
+                    queries, "_knowledge_snapshot",
+                    side_effect=lambda: {**snapshot, "_allowed_paths": allowed}))
+                expected_start = 1
+                end_line = 141
+                page = queries._read_reference({
+                    "action": "read", "evidence_ref": compact["evidence_ref"],
+                    "max_bytes": 1024,
+                })
+                collected = []
+                while True:
+                    self.assertEqual(page["status"], "ok")
+                    self.assertEqual(page["evidence_ref"], compact["evidence_ref"])
+                    self.assertEqual(page["path"], relative)
+                    self.assertEqual(page["content_sha256"], compact["content_sha256"])
+                    bounds = page["line_range"]
+                    self.assertEqual(bounds["start"], expected_start)
+                    page_lines = page["text"].splitlines()
+                    self.assertEqual(len(page_lines), bounds["end"] - bounds["start"] + 1)
+                    collected.extend(page_lines)
+                    page_calls.append((bounds["start"], bounds["end"]))
+                    next_start = page.get("next_start_line")
+                    if next_start is not None:
+                        self.assertEqual(next_start, bounds["end"] + 1)
+                        self.assertTrue(page["truncated"])
+                        expected_start = next_start
+                        page_end = min(expected_start + queries._READ_LINE_LIMIT - 1,
+                                       end_line)
+                        page = queries._read_reference({
+                            "action": "read", "evidence_ref": compact["evidence_ref"],
+                            "start_line": expected_start, "end_line": page_end,
+                            "max_bytes": 1024,
+                        })
+                        continue
+                    if bounds["end"] < end_line:
+                        self.assertFalse(page["truncated"])
+                        expected_start = bounds["end"] + 1
+                        page_end = min(expected_start + queries._READ_LINE_LIMIT - 1,
+                                       end_line)
+                        page = queries._read_reference({
+                            "action": "read", "evidence_ref": compact["evidence_ref"],
+                            "start_line": expected_start, "end_line": page_end,
+                            "max_bytes": 1024,
+                        })
+                        continue
+                    self.assertFalse(page["truncated"])
+                    break
+
+            self.assertEqual(collected, source_lines)
+            self.assertGreater(len(page_calls), 1)
+            self.assertTrue(all(left[1] + 1 == right[0]
+                                for left, right in zip(page_calls, page_calls[1:])))
+            for target_line in (78, 89, 98):
+                self.assertIn(f"第{target_line:03d}行甲乙丙", collected[target_line - 1])
 
     def test_keyword_fallback_sources_are_bound_to_their_own_manifest(self):
         result = queries.knowledge({"query": "stop 语句执行时对 @counter 做了什么？",
@@ -880,7 +1194,7 @@ class McpKnowledgeAccess(unittest.TestCase):
                 "SELECT count(*) FROM chunks WHERE kind='data'").fetchone()[0], expected_total)
             metadata = dict(conn.execute("SELECT key,value FROM index_meta"))
         self.assertEqual(metadata["data_record_text_version"], "record-content-v2")
-        self.assertEqual(metadata["chunker_version"], "kb-chunker-v3")
+        self.assertEqual(metadata["chunker_version"], "kb-chunker-v4")
 
         snapshot = {
             "scope": "knowledge", "corpus_sha256": "a" * 64,
@@ -1313,7 +1627,7 @@ class McpKnowledgeAccess(unittest.TestCase):
                 "_allowed_paths": {},
             }
 
-            def keyword_search(args):
+            def keyword_search(args, *, admission=None):
                 return {"mode": "keyword", "count": 1,
                         "hits": kb_grep.search(args["query"], k=6,
                                                root=str(knowledge_dir))}

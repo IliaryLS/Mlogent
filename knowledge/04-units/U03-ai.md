@@ -16,7 +16,7 @@ src:
 data: [00-data/units.json]
 depends: [UNIT.MOVE.001]
 tags: [AI, targeting, targetPriority, pathfinding, command, stance, ucontrol]
-tokens: 813
+tokens: 735
 ---
 
 ## In one line
@@ -30,9 +30,9 @@ Every unit carries one `AIController` (GroundAI / FlyingAI / CommandAI / Builder
 ```
 updateUnit():
     updateVisuals()
-    updateTargeting()     // 选目标
-    updateMovement()      // 移动/寻路
-    updateWeapons()       // 开火
+    updateTargeting()     // select a target
+    updateMovement()      // move/pathfind
+    updateWeapons()       // fire
 ```
 
 - `timer` is a 4-slot Interval (`timerTarget/timerTarget2/3/4`), staggered at startup with `random(40f)` / `random(60f)` so that units map-wide do not all retarget on the same tick.
@@ -42,9 +42,9 @@ updateUnit():
 ### 2. Target selection (Units.closestEnemy / bestEnemy)
 
 ```
-过滤：dead / !predicate / team == derelict / !targetable(team) / inFogTo(team) → 跳过
-距离：dst2 = e.dst2(x,y) - e.hitSize²            // 大单位"中心更近"
-判据：dst2 < range²
+filters: dead / !predicate / team == derelict / !targetable(team) / inFogTo(team) → skip
+distance: dst2 = e.dst2(x,y) - e.hitSize²            // large units are "closer by their center"
+condition: dst2 < range²
       && (result == null || dst2 < cdist || e.type.targetPriority > cpriority)
       && e.type.targetPriority >= cpriority
 ```

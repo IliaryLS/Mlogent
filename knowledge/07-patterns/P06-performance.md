@@ -13,7 +13,7 @@ src:
 data: []
 depends: [PATTERN.ARCH.001, PATTERN.STATE.001]
 tags: [performance, budget, downclock, rotation, robustness, self-recovery]
-tokens: 636
+tokens: 568
 ---
 
 ## One line
@@ -25,9 +25,9 @@ A performance problem in mlog is equivalent to "how many statements this tick ar
 Budget allocation formulas:
 
 ```text
-单 tick 可用条数 K = ipt * edelta（正常速度下 edelta = 1）
-每秒可用条数 = 60 * ipt
-需要的轮转周期 T = 语句总数 / ipt   (tick)
+available statements per tick K = ipt * edelta (at normal speed, edelta = 1)
+available statements per second = 60 * ipt
+required cycle period T = total statements / ipt   (ticks)
 ```
 
 Four cost-reduction moves (ordered by payoff):
@@ -66,7 +66,7 @@ The three-part failure detection kit:
 Standard "rotate + liveness check" skeleton:
 
 ```mlog
-# 每 tick 只处理一个链接，@links 为链接总数
+# process only one link per tick; @links is the total link count
 op mod i i @links
 getlink b i
 jump 跳过 equal b null

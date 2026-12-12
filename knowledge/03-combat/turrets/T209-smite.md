@@ -1,5 +1,5 @@
 ---
-tokens: 502
+tokens: 494
 id: COMBAT.TURRET.209
 title: smite — five barrels of heavy hits, the late-game main gun with the best 22-armor retention
 domain: combat
@@ -10,7 +10,7 @@ src:
   - "Mindustry-Source/core/src/mindustry/content/Blocks.java:5656"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootPattern.java:9"
   - "Mindustry-Source/core/src/mindustry/entities/pattern/ShootMulti.java:30"
-  # ver: v160.7_rt  # jar 反射取值（运行值口径）
+  # ver: v160.7_rt  # JAR-reflected runtime values
   - "jar:v160.7#turrets/smite"
   - "jar:v160.7#blocks/smite"
 data: [00-data/turrets.json, 00-data/blocks.json, 00-data/bullets.json, 00-data/turret_shots.json]

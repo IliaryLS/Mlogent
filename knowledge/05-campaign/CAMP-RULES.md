@@ -5,11 +5,11 @@ domain: camp
 status: active
 ver: [v160.7_rt, v159.3_src]
 conf: E
-src: jar:v160.7#mindustry.game.Rules（反射 118 字段）；Mindustry-Source/core/src/mindustry/game/Rules.java:1-260；core/Logic.java:269-374；entities/Units.java:119-125
+src: jar:v160.7#mindustry.game.Rules (118 reflected fields); Mindustry-Source/core/src/mindustry/game/Rules.java:1-260；core/Logic.java:269-374；entities/Units.java:119-125
 data: [00-data/rules.json#records, 00-data/rt_list_Rules.json]
 depends: [CAMP.WAVES.001]
 tags: [rules, custom, waves, multipliers]
-tokens: 1216
+tokens: 1079
 ---
 
 ## In one line
@@ -39,8 +39,8 @@ tokens: 1216
 The implementation of `getCap(team)` (`Units.java:119-125`):
 
 ```
-waveTeam 且非 pvp / 战役中的 waveTeam / disableUnitCap / team.ignoreUnitCap → Integer.MAX_VALUE
-否则 → max(0, unitCapVariable ? rules.unitCap + team.data().unitCap : rules.unitCap)
+waveTeam and not pvp / campaign waveTeam / disableUnitCap / team.ignoreUnitCap → Integer.MAX_VALUE
+otherwise → max(0, unitCapVariable ? rules.unitCap + team.data().unitCap : rules.unitCap)
 ```
 
 - With `unitCapVariable = true` (the default) and `rules.unitCap = 0`, the real cap = **the sum of the unitCapModifier values the cores provide** (core-shard +8, core-foundation +16, core-nucleus +24 and so on, `Blocks.java:3138/3150/3163`) — neither 0 nor unlimited.
@@ -64,12 +64,12 @@ waveTeam 且非 pvp / 战役中的 waveTeam / disableUnitCap / team.ignoreUnitCa
 A single hit or a single entity may be multiplied by three layers in a row:
 
 ```
-单位血量  = 类型.health      × rules.unitHealthMultiplier × 难度.unitHealthMultiplier(阵营)
-单位伤害  = 子弹.damage     × rules.unitDamageMultiplier × 难度.unitDamageMultiplier(阵营)
-建筑血量  = 方块.health      × rules.blockHealthMultiplier
-建筑受到  = 伤害            × rules.blockDamageMultiplier
-建造成本  = 方块.requirements × buildCostMultiplier ；单位成本 × unitCostMultiplier
-建造速度  = 建造者.buildSpeed × buildSpeedMultiplier ；单位建造 × unitBuildSpeedMultiplier
+unit health  = type.health      × rules.unitHealthMultiplier × difficulty.unitHealthMultiplier (team)
+unit damage  = bullet.damage    × rules.unitDamageMultiplier × difficulty.unitDamageMultiplier (team)
+building health = block.health  × rules.blockHealthMultiplier
+building damage received = damage × rules.blockDamageMultiplier
+build cost = block.requirements × buildCostMultiplier; unit cost × unitCostMultiplier
+build speed = builder.buildSpeed × buildSpeedMultiplier; unit construction × unitBuildSpeedMultiplier
 ```
 
 So `unitHealthMultiplier = 2` stacked with `difficulty.unitHealthMultiplier = 1.5` gives **×3**, not ×2.5. That is where "I set 2× health but it feels like 3×" comes from.
