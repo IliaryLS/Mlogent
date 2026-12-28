@@ -95,7 +95,6 @@ def _get(record: dict, field: str):
 def lookup(query: str, *, version: str | None = None) -> dict | None:
     """Return a cited exact fact, an explicit unknown, or None for non-fact queries."""
     field = _field(query)
-    entities = _entities(query)
     if not field and re.search(r"(?:是否有|有没有|存在|名为|叫做|named|called)", query, re.IGNORECASE):
         named = re.search(r"(?:名为|叫做|named|called)\s*([A-Za-z][A-Za-z0-9_-]{2,})", query,
                           re.IGNORECASE)
@@ -109,7 +108,10 @@ def lookup(query: str, *, version: str | None = None) -> dict | None:
                         "game_version": version or "v160.7",
                         "confidence": "S", "source": "knowledge/00-data/blocks.json",
                         "message": "完整原版方块表中不存在此 ID；未使用语义检索猜测。"}
-    if not field or not entities:
+    if not field:
+        return None
+    entities = _entities(query)
+    if not entities:
         return None
     if len(entities) != 1:
         # Several matched tables for one content ID are equivalent; prefer its

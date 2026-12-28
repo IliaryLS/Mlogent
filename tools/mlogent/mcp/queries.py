@@ -61,7 +61,10 @@ def fidelity(args):
                              for r in rows]}
 
 
-def _knowledge_legacy(args):
+_NOT_LOOKED_UP = object()
+
+
+def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP):
     """Use exact structured facts first, then the unified knowledge retriever."""
     import json
     from pathlib import Path
@@ -89,7 +92,10 @@ def _knowledge_legacy(args):
     if type(rerank) is not bool:
         raise ValueError("rerank must be a boolean")
 
-    fact = _structured_lookup(query, version)
+    # Compact search already checked for a fact before gating the index.
+    # A miss is also a result. Never take that result from client input.
+    fact = (_structured_lookup(query, version)
+            if structured_fact is _NOT_LOOKED_UP else structured_fact)
     if fact is not None:
         if domain and domain.casefold() != fact.get("domain", "data").casefold():
             return {"mode": "structured", "status": "unknown", "entity": fact.get("entity"),
@@ -227,6 +233,10 @@ def _structured_lookup(query, version=None):
 
 
 def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
+    return _safe_source_under(path, tuple(root.resolve() for root in roots))
+
+
+def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...]) -> Path | None:
     raw = path.absolute()
     if any(part.is_symlink() for part in (raw, *raw.parents)):
         return None
@@ -234,7 +244,6 @@ def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
         resolved = path.resolve(strict=True)
     except OSError:
         return None
-    allowed_roots = [root.resolve() for root in roots]
     if not any(resolved == root or root in resolved.parents for root in allowed_roots):
         return None
     return resolved
@@ -246,7 +255,9 @@ def _knowledge_snapshot() -> dict:
 
     records = []
     allowed_paths = {}
-    roots = [kb.ROOT, kb.KNOWLEDGE_DIR]
+    # Resolve fixed roots once per snapshot. Each candidate still needs
+    # its own link check, strict resolution, containment check and live hash.
+    roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
     partial_source_snapshot = False
     try:
         corpus = kb._corpus()
@@ -257,7 +268,7 @@ def _knowledge_snapshot() -> dict:
         corpus = kb._corpus(allow_missing_articles=True)
         partial_source_snapshot = True
     for path, _kind in corpus:
-        safe_path = _safe_source_path(path, roots)
+        safe_path = _safe_source_under(path, roots)
         if safe_path is None:
             continue
         rel = kb._rel(safe_path)
@@ -270,7 +281,7 @@ def _knowledge_snapshot() -> dict:
     for entry in index.get("data", []):
         rel = entry.get("path")
         path = kb.ROOT / rel if isinstance(rel, str) else None
-        safe_path = _safe_source_path(path, roots) if path is not None else None
+        safe_path = _safe_source_under(path, roots) if path is not None else None
         if safe_path is not None and safe_path.is_file():
             allowed_paths[rel] = safe_path
             records.append((rel, hashlib.sha256(safe_path.read_bytes()).hexdigest()))
@@ -874,7 +885,9 @@ def _compact_search(args: dict) -> dict:
     # Exact structured facts do not depend on the searchable SQLite index.
     # Check them before gating index-backed retrieval so a stale index cannot
     # suppress a versioned fact such as duo's range.
-    structured_fact = _structured_lookup(args.get("query"), args.get("version"))
+    query = args.get("query")
+    structured_fact = _structured_lookup(query.strip() if isinstance(query, str) else query,
+                                         args.get("version"))
     snapshot = _knowledge_snapshot()
     allowed_paths = snapshot.pop("_allowed_paths", {})
     index_state = snapshot["index"]["state"]
@@ -897,7 +910,7 @@ def _compact_search(args: dict) -> dict:
         raise ValueError("k must be an integer from 1 to 20")
     fetch_args = dict(args)
     fetch_args["k"] = min(20, k + requested_offset)
-    result = _knowledge_legacy(fetch_args)
+    result = _knowledge_legacy(fetch_args, structured_fact=structured_fact)
     if result.get("mode") == "structured":
         structured = _structured_compact(result, snapshot, allowed_paths)
         structured["budget"] = {"limit_bytes": _budget(args), "response_bytes": 0,
