@@ -27,8 +27,6 @@ import os
 import subprocess  # Compatibility patch point for existing worker supervision clients.
 import sys
 import contextlib
-import threading
-import traceback
 import time
 from pathlib import Path
 
@@ -39,11 +37,8 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from mlogent.paths import TOOLS_ROOT, WORKSPACE_ROOT  # noqa: E402
-from mlogent.mcp import analysis as _analysis  # noqa: E402
 from mlogent.mcp import blueprints as _blueprints  # noqa: E402
-from mlogent.mcp import compilation as _compilation  # noqa: E402
 from mlogent.mcp import simulation as _simulation  # noqa: E402
-from mlogent.mcp import tracing as _tracing  # noqa: E402
 from mlogent.mcp import tasks as _tasks  # noqa: E402
 from mlogent.mcp import queries as _queries  # noqa: E402
 from mlogent.mcp import experiments as _experiments  # noqa: E402
@@ -52,7 +47,7 @@ import mlog_resource_scheduler as _resource_scheduler  # noqa: E402
 HERE = TOOLS_ROOT
 
 import msch  # noqa: E402
-import mlogsim as _sim  # noqa: E402
+from mlogent import simulation as _sim_limits  # noqa: E402
 import world_probe as _world_probe  # noqa: E402
 
 try:  # every byte this process writes is UTF-8
@@ -253,7 +248,7 @@ TOOLS = [
                 "power": {"type": "string", "enum": ["full", "none", "grid"],
                           "description": "Building power mode. Defaults to full, or grid when power_profile is supplied."},
                 "power_profile": {
-                    "type": "array", "minItems": 1, "maxItems": _sim.POWER_PROFILE_MAX_POINTS,
+                    "type": "array", "minItems": 1, "maxItems": _sim_limits.POWER_PROFILE_MAX_POINTS,
                     "description": "Output schedule per power-source block in a loaded save or scene. "
                                    "Start at tick 1 and use strictly increasing ticks. "
                                    "A point applies before its tick's grid update and holds until the next point.",
@@ -263,7 +258,7 @@ TOOLS = [
                         "properties": {
                             "tick": {"type": "integer", "minimum": 1, "maximum": 1200},
                             "power_per_second": {"type": "number", "minimum": 0,
-                                                 "maximum": _sim.POWER_PROFILE_MAX_PER_SECOND},
+                                                 "maximum": _sim_limits.POWER_PROFILE_MAX_PER_SECOND},
                         },
                     },
                 },
@@ -671,14 +666,20 @@ def tool_doctor(_args):
 
 
 def tool_check(args):
+    from mlogent.mcp import analysis as _analysis
+
     return _analysis.check(args, programs=_programs, stash=_stash)
 
 
 def tool_ir(args):
+    from mlogent.mcp import analysis as _analysis
+
     return _analysis.ir(args, programs=_programs)
 
 
 def tool_values(args):
+    from mlogent.mcp import analysis as _analysis
+
     return _analysis.values(args, programs=_programs, stash=_stash)
 
 
@@ -758,10 +759,14 @@ def _sim_subprocess(args):
 
 
 def _trace_vars(names):
+    from mlogent.mcp import tracing as _tracing
+
     return _tracing.validate_variables(names)
 
 
 def tool_trace(args):
+    from mlogent.mcp import tracing as _tracing
+
     return _tracing.trace(args, lookup_artifact=_lookup_artifact)
 
 
@@ -776,10 +781,14 @@ def tool_sim(args, *, images=None):
 
 
 def tool_mindcode_compile(args):
+    from mlogent.mcp import compilation as _compilation
+
     return _compilation.compile(args, stash=_stash)
 
 
 def tool_mlog_validate(args):
+    from mlogent.mcp import compilation as _compilation
+
     return _compilation.validate(args, load_programs=_programs)
 
 
@@ -1031,6 +1040,7 @@ def main():
             req = json.loads(line)
             handle(req)
         except Exception:
+            import traceback
             traceback.print_exc(file=sys.stderr)
     return 0
 

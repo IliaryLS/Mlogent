@@ -187,6 +187,7 @@ def _default_java() -> str:
     return STEAM_JAVA
 
 
+from mlogent.simulation import POWER_PROFILE_MAX_POINTS, POWER_PROFILE_MAX_PER_SECOND
 from mlogent.simulation.process import (
     SimulatorProcess, SimError, absolute_command as _abs_path,
     bind_to_parent as _win_kill_with_parent, close_live_servers as _close_live_servers,
@@ -203,10 +204,6 @@ _CONSOLE_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _JS_CONSOLE_ERROR = re.compile(
     r"\[[A-Z]\]\s+(?:JavaScriptException|EcmaError|EvaluatorException|WrappedException):"
 )
-
-
-POWER_PROFILE_MAX_POINTS = 64
-POWER_PROFILE_MAX_PER_SECOND = 600_000  # default native power-source output per second
 
 
 def validate_power_profile(value, ticks: int) -> list[dict]:

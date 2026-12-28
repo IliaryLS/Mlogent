@@ -489,7 +489,7 @@ def _data_summary_index_fields(chunk: dict) -> tuple[str, str]:
     return "\n".join(record_lines), "\n".join(metadata_lines)
 
 
-def _corpus(*, allow_missing_articles: bool = False) -> list[tuple[Path, str]]:
+def _corpus(*, allow_missing_articles: bool = False, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
     files: list[tuple[Path, str]] = []
     for rel in DOC_FILES:
         p = ROOT / rel
@@ -504,6 +504,10 @@ def _corpus(*, allow_missing_articles: bool = False) -> list[tuple[Path, str]]:
     claims = KNOWLEDGE_DIR / "08-evidence" / "claims.jsonl"
     if claims.is_file():
         files.append((claims, "evidence"))
+    # A live MCP snapshot resolves each candidate strictly before reading.
+    # Let it use that resolution for the same first-path-wins rule.
+    if not resolve_aliases:
+        return files
     # Contract docs are also listed in DOC_FILES; dedupe paths before chunking.
     unique: dict[str, tuple[Path, str]] = {}
     for path, kind in files:
@@ -1091,8 +1095,13 @@ def _result_metadata(row) -> dict:
         meta = json.loads(row[8]) if row[8] else {}
     except (TypeError, ValueError):
         meta = {}
-    base = _corpus_metadata().get(row[1], {})
-    merged = {**base, **meta}
+    # Fully indexed rows already override every source field used below.
+    # Older and partial rows still need the same frontmatter fallback.
+    required = {"title", "document_id", "domain", "status", "confidence", "game_version", "src"}
+    if isinstance(meta, dict) and required <= meta.keys():
+        merged = meta
+    else:
+        merged = {**_corpus_metadata().get(row[1], {}), **meta}
     return {"title": merged.get("title"), "document_id": merged.get("document_id"),
             "domain": merged.get("domain"), "status": merged.get("status"),
             "confidence": merged.get("confidence"),

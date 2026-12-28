@@ -236,16 +236,34 @@ def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
     return _safe_source_under(path, tuple(root.resolve() for root in roots))
 
 
-def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...]) -> Path | None:
+def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...],
+                       checked_dirs: set[str] | None = None,
+                       seen_sources: set[str] | None = None) -> Path | None:
     raw = path.absolute()
-    if any(part.is_symlink() for part in (raw, *raw.parents)):
-        return None
     try:
         resolved = path.resolve(strict=True)
-    except OSError:
+    except (OSError, RuntimeError):
         return None
-    if not any(resolved == root or root in resolved.parents for root in allowed_roots):
+    # As in kb._corpus, the first spelling wins before checking links.
+    # A rejected alias must never be replaced by a later candidate.
+    if seen_sources is not None:
+        key = str(resolved)
+        if key in seen_sources:
+            return None
+        seen_sources.add(key)
+    if raw.is_symlink() or not any(resolved == root or root in resolved.parents for root in allowed_roots):
         return None
+    # Only canonical paths share parent checks within this snapshot.
+    # Strict resolution still detects redirection between two checks.
+    if str(raw) != str(resolved):
+        checked_dirs = None
+    for parent in raw.parents:
+        if checked_dirs is not None and str(parent) in checked_dirs:
+            break
+        if parent.is_symlink():
+            return None
+    if checked_dirs is not None and str(raw.parent) not in checked_dirs:
+        checked_dirs.update(map(str, raw.parents))
     return resolved
 
 
@@ -258,17 +276,19 @@ def _knowledge_snapshot() -> dict:
     # Resolve fixed roots once per snapshot. Each candidate still needs
     # its own link check, strict resolution, containment check and live hash.
     roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
+    checked_dirs: set[str] = set()
+    seen_sources: set[str] = set()
     partial_source_snapshot = False
     try:
-        corpus = kb._corpus()
+        corpus = kb._corpus(resolve_aliases=False)
     except SystemExit:
         # An extracted release can have an incomplete Unicode filename set.
         # Keep Compact Search usable for intact files, but mark its source view
         # partial; hit-level hashes below decide whether a reference is safe.
-        corpus = kb._corpus(allow_missing_articles=True)
+        corpus = kb._corpus(allow_missing_articles=True, resolve_aliases=False)
         partial_source_snapshot = True
     for path, _kind in corpus:
-        safe_path = _safe_source_under(path, roots)
+        safe_path = _safe_source_under(path, roots, checked_dirs, seen_sources)
         if safe_path is None:
             continue
         rel = kb._rel(safe_path)
@@ -281,7 +301,7 @@ def _knowledge_snapshot() -> dict:
     for entry in index.get("data", []):
         rel = entry.get("path")
         path = kb.ROOT / rel if isinstance(rel, str) else None
-        safe_path = _safe_source_under(path, roots) if path is not None else None
+        safe_path = _safe_source_under(path, roots, checked_dirs) if path is not None else None
         if safe_path is not None and safe_path.is_file():
             allowed_paths[rel] = safe_path
             records.append((rel, hashlib.sha256(safe_path.read_bytes()).hexdigest()))

@@ -35,6 +35,119 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def test_discovery_uses_shared_simulation_limits_without_loading_tool_runtimes(self):
+        import subprocess
+
+        program = """
+import sys
+sys.path.insert(0, "tools")
+import mlog_mcp as server
+messages = []
+server.handle({"jsonrpc": "2.0", "method": "tools/list", "id": 1}, emit=messages.append)
+assert messages[-1]["result"]["tools"]
+loaded = {"mlogcheck", "mlogir", "mlogval", "mlogsim"}.intersection(sys.modules)
+assert not loaded, loaded
+import mlogsim
+schema = next(t for t in server.TOOLS if t["name"] == "mlog_sim")["inputSchema"]
+power = schema["properties"]["power_profile"]
+assert power["maxItems"] == mlogsim.POWER_PROFILE_MAX_POINTS
+limit = power["items"]["properties"]["power_per_second"]["maximum"]
+assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", program], cwd=ROOT, check=True)
+
+    def test_snapshot_resolves_each_source_once_and_deduplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            article = root / "single.md"
+            article.write_bytes(b"current")
+            (root / "index.json").write_text('{"domains":[]}', encoding="utf-8")
+            resolve = Path.resolve
+            checks = []
+
+            def count(path, *args, **kwargs):
+                if path == article:
+                    checks.append(kwargs.get("strict"))
+                return resolve(path, *args, **kwargs)
+
+            with (
+                patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", root),
+                patch.object(kb, "DB_PATH", root / "absent"),
+                patch.object(kb, "DOC_FILES", ["single.md"]), patch.object(kb, "DOC_GLOBS", []),
+                patch.object(queries, "_git_identity", return_value=("unknown", True)),
+                patch.object(Path, "resolve", count),
+            ):
+                first = queries._knowledge_snapshot()
+                self.assertEqual(checks, [True])
+                with patch.object(kb, "DOC_FILES", ["single.md", "single.md"]):
+                    self.assertEqual(len(kb._corpus()), 1)
+                    self.assertEqual(queries._knowledge_snapshot(), first)
+                self.assertEqual(first["_allowed_paths"], {"single.md": article})
+
+    def test_snapshot_rejected_alias_cannot_be_replaced_by_a_later_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            article = root / "single.md"
+            article.write_bytes(b"current")
+            link = root / "alias.md"
+            try:
+                link.symlink_to(article)
+            except OSError as exc:
+                self.skipTest(f"symlink creation is unavailable on this runner: {exc}")
+            seen = set()
+            self.assertIsNone(queries._safe_source_under(link, (root,), set(), seen))
+            self.assertIsNone(queries._safe_source_under(article, (root,), set(), seen))
+            self.assertEqual(queries._safe_source_under(article, (root,), set(), set()), article)
+
+    def test_cached_parent_cannot_hide_a_redirect_inside_the_same_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            parent = root / "source"
+            parent.mkdir()
+            article = parent / "article.md"
+            article.write_bytes(b"original")
+            verified = set()
+            self.assertEqual(queries._safe_source_under(article, (root,), verified), article)
+            self.assertIn(str(parent), verified)
+            target = root / "other"
+            parent.rename(target)
+            try:
+                parent.symlink_to(target, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"symlink creation is unavailable on this runner: {exc}")
+            self.assertTrue(article.resolve().is_relative_to(root))
+            self.assertIsNone(queries._safe_source_under(article, (root,), verified))
+
+    def test_index_metadata_shortcut_requires_every_returned_source_field(self):
+        fields = {"title": "test", "document_id": "doc", "status": "active",
+                  "domain": "logic", "confidence": "S", "game_version": ["v160.7"],
+                  "src": ["Logic.java"]}
+
+        def metadata(data):
+            return kb._result_metadata((1, "knowledge/test.md", 1, 1, "doc", "", "", b"",
+                                        json.dumps(data), "hash"))
+
+        with patch.object(kb, "_corpus_metadata", return_value={"knowledge/test.md": fields}) as source:
+            complete = metadata(fields)
+            source.assert_not_called()
+            self.assertEqual(complete["content_hash"], "hash")
+            self.assertEqual(complete["source"], fields["src"])
+            for missing in fields:
+                with self.subTest(missing=missing):
+                    partial = {k: v for k, v in fields.items() if k != missing}
+                    self.assertEqual(metadata(partial), complete)
+            self.assertEqual(source.call_count, len(fields))
+
+    def test_official_term_filter_preserves_literal_aliases_and_name_priority(self):
+        import official_terms
+        short = {"kind": "block", "id": "short", "zh_CN": "处理", "en": "Short",
+                 "aliases": [], "turret": False}
+        long = {**short, "id": "long", "zh_CN": "处理器", "en": "Long", "aliases": ["a+b"]}
+        with patch.object(official_terms, "catalog", return_value=[short, long]):
+            for query in ("查找处理器", "alias a+b", "LONG"):
+                self.assertEqual([r["id"] for r in official_terms.lookup(query)], ["long"])
+            self.assertEqual(official_terms.lookup("aaab"), [])
+
     def test_compact_search_looks_up_each_fact_or_miss_once_per_request(self):
         # A miss can be reused for this search, never across calls or from input.
         request = {"query": "  logic processor  ", "response_mode": "compact",
@@ -537,7 +650,7 @@ class McpKnowledgeAccess(unittest.TestCase):
                          ("corpus_manifest_sha256", "old-index-manifest"))
             conn.commit()
 
-        def corpus(*, allow_missing_articles=False):
+        def corpus(*, allow_missing_articles=False, resolve_aliases=True):
             if not missing.is_file() and not allow_missing_articles:
                 raise SystemExit("knowledge index points at a missing UTF-8 article")
             sources = [(good, "doc")]
