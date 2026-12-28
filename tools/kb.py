@@ -1091,8 +1091,13 @@ def _result_metadata(row) -> dict:
         meta = json.loads(row[8]) if row[8] else {}
     except (TypeError, ValueError):
         meta = {}
-    base = _corpus_metadata().get(row[1], {})
-    merged = {**base, **meta}
+    # Fully indexed rows already override every source field used below.
+    # Older and partial rows still need the same frontmatter fallback.
+    required = {"title", "document_id", "domain", "status", "confidence", "game_version", "src"}
+    if isinstance(meta, dict) and required <= meta.keys():
+        merged = meta
+    else:
+        merged = {**_corpus_metadata().get(row[1], {}), **meta}
     return {"title": merged.get("title"), "document_id": merged.get("document_id"),
             "domain": merged.get("domain"), "status": merged.get("status"),
             "confidence": merged.get("confidence"),

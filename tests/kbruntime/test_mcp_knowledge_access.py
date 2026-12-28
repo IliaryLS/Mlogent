@@ -35,6 +35,55 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def test_cached_parent_cannot_hide_a_redirect_inside_the_same_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            parent = root / "source"
+            parent.mkdir()
+            article = parent / "article.md"
+            article.write_bytes(b"original")
+            verified = set()
+            self.assertEqual(queries._safe_source_under(article, (root,), verified), article)
+            self.assertIn(str(parent), verified)
+            target = root / "other"
+            parent.rename(target)
+            try:
+                parent.symlink_to(target, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"symlink creation is unavailable on this runner: {exc}")
+            self.assertTrue(article.resolve().is_relative_to(root))
+            self.assertIsNone(queries._safe_source_under(article, (root,), verified))
+
+    def test_index_metadata_shortcut_requires_every_returned_source_field(self):
+        fields = {"title": "test", "document_id": "doc", "status": "active",
+                  "domain": "logic", "confidence": "S", "game_version": ["v160.7"],
+                  "src": ["Logic.java"]}
+
+        def metadata(data):
+            return kb._result_metadata((1, "knowledge/test.md", 1, 1, "doc", "", "", b"",
+                                        json.dumps(data), "hash"))
+
+        with patch.object(kb, "_corpus_metadata", return_value={"knowledge/test.md": fields}) as source:
+            complete = metadata(fields)
+            source.assert_not_called()
+            self.assertEqual(complete["content_hash"], "hash")
+            self.assertEqual(complete["source"], fields["src"])
+            for missing in fields:
+                with self.subTest(missing=missing):
+                    partial = {k: v for k, v in fields.items() if k != missing}
+                    self.assertEqual(metadata(partial), complete)
+            self.assertEqual(source.call_count, len(fields))
+
+    def test_official_term_filter_preserves_literal_aliases_and_name_priority(self):
+        import official_terms
+        short = {"kind": "block", "id": "short", "zh_CN": "处理", "en": "Short",
+                 "aliases": [], "turret": False}
+        long = {**short, "id": "long", "zh_CN": "处理器", "en": "Long", "aliases": ["a+b"]}
+        with patch.object(official_terms, "catalog", return_value=[short, long]):
+            for query in ("查找处理器", "alias a+b", "LONG"):
+                self.assertEqual([r["id"] for r in official_terms.lookup(query)], ["long"])
+            self.assertEqual(official_terms.lookup("aaab"), [])
+
     def test_compact_search_looks_up_each_fact_or_miss_once_per_request(self):
         # A miss can be reused for this search, never across calls or from input.
         request = {"query": "  logic processor  ", "response_mode": "compact",

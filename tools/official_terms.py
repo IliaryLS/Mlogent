@@ -55,7 +55,7 @@ def lookup(query: str, limit: int = 80, *, include_turrets: bool = False) -> lis
             if query.strip() == name:
                 candidates.append((0, len(query), row))
                 continue
-            if len(name) < 2:
+            if len(name) < 2 or name not in query:
                 continue
             for m in re.finditer(re.escape(name), query):
                 candidates.append((m.start(), m.end(), row))
