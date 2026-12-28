@@ -20,7 +20,6 @@ import tempfile
 from typing import Callable
 import uuid
 
-import mlogcheck as _check
 import msch
 from mlogent.logic.cleanup import clean as clean_parameters
 
@@ -207,6 +206,7 @@ def _inject_review_source(code: str) -> str:
 
 
 def _inject_checks(target: msch.LogicCodeTarget, code: str) -> dict:
+    import mlogcheck as _check
     from mschgen import block_size
 
     links = target.tile.logic.links
