@@ -135,6 +135,53 @@ class McpKnowledgeAccess(unittest.TestCase):
                 with patch.object(Path, "lstat", side_effect=PermissionError):
                     self.assertTrue(queries._may_have_git(package))
 
+    def test_source_queue_bounds_read_ahead_and_cancels_unconsumed_work(self):
+        from unittest.mock import Mock
+
+        jobs = []
+
+        def submit(fn, item):
+            job = Mock()
+            job.result.return_value = fn(item)
+            jobs.append(job)
+            return job
+
+        pool = Mock()
+        pool.submit.side_effect = submit
+        results = queries._ordered_source_map(pool, lambda x: x * 2, range(1000))
+        self.assertEqual(next(results), 0)
+        self.assertGreater(len(jobs), 1)
+        self.assertLessEqual(len(jobs), 32)
+        queued = len(jobs)
+        self.assertEqual(next(results), 2)
+        self.assertEqual(len(jobs), queued + 1)
+        results.close()
+        for job in jobs[:2]:
+            job.cancel.assert_not_called()
+        for job in jobs[2:]:
+            job.cancel.assert_called_once_with()
+
+    def test_source_queue_checks_parents_again_in_the_next_snapshot(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / "nested"
+            folder.mkdir()
+            docs = [folder / f"{i}.md" for i in range(71)]
+            for doc in docs:
+                doc.write_bytes(b"verified")
+            sources = [(doc, None) for doc in docs]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = list(queries._source_hashes(sources, (root,), pool))
+                self.assertEqual([path for _, path, _ in first], docs)
+                is_link = Path.is_symlink
+                with (
+                    patch.object(Path, "is_symlink", lambda path: path == folder or is_link(path)),
+                    patch.object(Path, "read_bytes", side_effect=AssertionError("followed redirected parent")),
+                ):
+                    self.assertEqual(list(queries._source_hashes(sources, (root,), pool)), [])
+
     def test_queued_read_rejects_redirection_after_reservation(self):
         from concurrent.futures import ThreadPoolExecutor
 
