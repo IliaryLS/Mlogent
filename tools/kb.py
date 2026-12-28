@@ -823,28 +823,32 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     if scope not in ("knowledge", "all"):
         raise ValueError("scope must be knowledge or all")
     retrieval_mode = mode or MODE
-    import numpy as np
     if candidates is None:
         candidates = CANDIDATES
     conn = _open()
     where, args = _scope_clause(kind, scope)
     columns = {row[1] for row in conn.execute("PRAGMA table_info(chunks)")}
     select_meta = ",meta_json,content_hash" if {"meta_json", "content_hash"} <= columns else ",NULL,NULL"
-    rows = conn.execute(f"SELECT id,path,start,end,kind,heading,text,vec{select_meta} FROM chunks{where}",
+    # Keep the existing row layout without reading vector blobs for FTS.
+    vector = "X''" if retrieval_mode == "sparse" else "vec"
+    rows = conn.execute(f"SELECT id,path,start,end,kind,heading,text,{vector}{select_meta} FROM chunks{where}",
                         args).fetchall()
-    meta_map = _corpus_metadata()
+    meta_map = _corpus_metadata() if version or domain or status else None
     filtered = []
     for row in rows:
+        if scope == "knowledge" and not (row[1].startswith("knowledge/") or row[1].startswith("00-data/")):
+            continue
+        if scope == "all" and row[4] == "code":
+            continue
+        if meta_map is None:
+            filtered.append(row)
+            continue
         try:
             row_meta = json.loads(row[8]) if row[8] else {}
         except (TypeError, ValueError):
             row_meta = {}
         source_meta = meta_map.get(row[1], {})
         merged = {**source_meta, **row_meta}
-        if scope == "knowledge" and not (row[1].startswith("knowledge/") or row[1].startswith("00-data/")):
-            continue
-        if scope == "all" and row[4] == "code":
-            continue
         versions = merged.get("game_version") or merged.get("ver", [])
         if isinstance(versions, str):
             versions = [versions]
@@ -859,14 +863,12 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     if not rows:
         conn.close()
         return []
-    if retrieval_mode == "sparse":
-        rows = [(r[0], r[1], r[2], r[3], r[4], r[5], r[6], b"", r[8], r[9])
-                for r in rows]
     by_id = {r[0]: r for r in rows}
     dense: list[int] = []
     sparse: list[tuple[int, float]] = []
     sims = None
     if retrieval_mode in ("hybrid", "dense"):
+        import numpy as np
         qv = np.asarray(next(iter(_embedder().embed([query]))), dtype="float32")
         mat = np.frombuffer(b"".join(r[7] for r in rows), dtype="float32").reshape(len(rows), -1)
         sims = mat @ qv / (np.linalg.norm(mat, axis=1) * np.linalg.norm(qv) + 1e-9)
