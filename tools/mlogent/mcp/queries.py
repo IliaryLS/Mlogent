@@ -204,16 +204,28 @@ def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
     return _safe_source_under(path, tuple(root.resolve() for root in roots))
 
 
-def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...]) -> Path | None:
+def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...],
+                       checked_dirs: set[str] | None = None) -> Path | None:
     raw = path.absolute()
-    if any(part.is_symlink() for part in (raw, *raw.parents)):
+    if raw.is_symlink():
         return None
     try:
         resolved = path.resolve(strict=True)
-    except OSError:
+    except (OSError, RuntimeError):
         return None
     if not any(resolved == root or root in resolved.parents for root in allowed_roots):
         return None
+    # Only share a parent check within this snapshot and for exactly
+    # canonical paths. A redirected parent changes the strict resolution,
+    # so even a link back inside an allowed root must be checked again.
+    if str(raw) != str(resolved):
+        checked_dirs = None
+    directory = str(raw.parent)
+    if checked_dirs is None or directory not in checked_dirs:
+        if any(parent.is_symlink() for parent in raw.parents):
+            return None
+        if checked_dirs is not None:
+            checked_dirs.add(directory)
     return resolved
 
 
@@ -226,8 +238,9 @@ def _knowledge_snapshot() -> dict:
     # Resolve fixed roots once per snapshot. Each candidate still needs
     # its own link check, strict resolution, containment check and live hash.
     roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
+    checked_dirs: set[str] = set()
     for path, _kind in kb._corpus():
-        safe_path = _safe_source_under(path, roots)
+        safe_path = _safe_source_under(path, roots, checked_dirs)
         if safe_path is None:
             continue
         rel = kb._rel(safe_path)
@@ -238,7 +251,7 @@ def _knowledge_snapshot() -> dict:
     for entry in index.get("data", []):
         rel = entry.get("path")
         path = kb.ROOT / rel if isinstance(rel, str) else None
-        safe_path = _safe_source_under(path, roots) if path is not None else None
+        safe_path = _safe_source_under(path, roots, checked_dirs) if path is not None else None
         if safe_path is not None and safe_path.is_file():
             allowed_paths[rel] = safe_path
             records.append((rel, hashlib.sha256(safe_path.read_bytes()).hexdigest()))
