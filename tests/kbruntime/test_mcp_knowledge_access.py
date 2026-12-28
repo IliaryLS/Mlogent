@@ -27,6 +27,185 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def test_git_discovery_keeps_parent_worktrees_and_explicit_overrides(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            package = root / "export"
+            package.mkdir()
+            with patch.dict(os.environ, {"GIT_DIR": str(root / "custom")}):
+                self.assertTrue(queries._may_have_git(package))
+            with patch.dict(os.environ, {}, clear=True):
+                marker = root / ".git"
+                marker.write_text("gitdir: worktree", encoding="utf-8")
+                self.assertTrue(queries._may_have_git(package))
+                marker.unlink()
+                marker.mkdir()
+                self.assertTrue(queries._may_have_git(package))
+                with patch.object(Path, "lstat", side_effect=PermissionError):
+                    self.assertTrue(queries._may_have_git(package))
+
+    def test_queued_read_rejects_redirection_after_reservation(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / "verified.md"
+            source.write_bytes(b"reserved")
+            with (
+                patch.object(queries, "_resolve_source", side_effect=[source, root.parent / "untrusted"]),
+                patch.object(Path, "read_bytes", side_effect=AssertionError("read after redirection")),
+                ThreadPoolExecutor(max_workers=1) as pool,
+            ):
+                self.assertEqual(list(queries._source_hashes([(source, None)], (root,), pool)), [])
+
+    def test_threaded_manifest_preserves_alias_order_and_live_digests(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            other = root / "hidden.md"
+            fake = root / "first-alias.md"
+            other.write_bytes(b"not a source")
+            paths = [root / f"article-{i}.md" for i in range(35)]
+            for idx, path in enumerate(paths):
+                path.write_bytes(str(idx).encode())
+            sources = [(fake, None)] + [(path, None) for path in paths]
+            # A rejected first alias must reserve the canonical name across
+            # batches. The later document spelling must never be read.
+            sources.extend([(other, None), (paths[0], None), (paths[1], "official.json")])
+            resolve = queries._resolve_source
+            original_read = Path.read_bytes
+            is_link = Path.is_symlink
+
+            def read(path):
+                self.assertNotIn(path, (other, fake))
+                return original_read(path)
+
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(queries, "_resolve_source", lambda path: other if path == fake else resolve(path)),
+                patch.object(Path, "is_symlink", lambda p: p == fake or is_link(p)),
+                patch.object(Path, "read_bytes", read),
+                ThreadPoolExecutor(max_workers=3) as pool,
+            ):
+                sequential = list(queries._source_hashes(sources, (root,), None))
+                parallel = list(queries._source_hashes(sources, (root,), pool))
+                self.assertEqual(sequential, parallel)
+                self.assertEqual([x[0] for x in parallel], [p.name for p in paths] + ["official.json"])
+                self.assertEqual(parallel[-1][2], hashlib.sha256(b"1").hexdigest())
+                stamp = paths[1].stat()
+                paths[1].write_bytes(b"x")
+                os.utime(paths[1], ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                again = list(queries._source_hashes(sources, (root,), pool))
+                self.assertEqual(again[-1][2], hashlib.sha256(b"x").hexdigest())
+                self.assertEqual(again[1][2], again[-1][2])
+
+    def test_parallel_manifest_rejects_escape_and_propagates_read_failure(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            root = base / "knowledge"
+            root.mkdir()
+            inside, outside = root / "file.md", base / "outside.md"
+            inside.write_bytes(b"ok")
+            outside.write_bytes(b"private")
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                sources = [(outside, None), (root / "missing", None), (outside, "untrusted")]
+                self.assertEqual(list(queries._source_hashes(sources, (root,), pool)), [])
+                with patch.object(Path, "read_bytes", side_effect=PermissionError):
+                    with self.assertRaises(PermissionError):
+                        list(queries._source_hashes([(inside, None)], (root,), pool))
+
+    def test_sparse_materializes_only_ranked_rows_and_observes_replacement(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "kb.sqlite3"
+            materialized = []
+
+            def open_index():
+                conn = sqlite3.connect(target)
+                conn.create_function("payload", 2,
+                                     lambda cid, value: materialized.append(cid) or value)
+                return conn
+
+            def rank(conn, query, candidates, allowed_ids):
+                self.assertEqual(allowed_ids, {1, 2})
+                return [(2, 1.0)]
+
+            for value in ("first", "next"):
+                replacement = target.with_name("stage.sqlite3")
+                conn = sqlite3.connect(replacement)
+                try:
+                    conn.execute("CREATE TABLE docs (id INTEGER PRIMARY KEY, path TEXT, text TEXT)")
+                    conn.executemany("INSERT INTO docs VALUES (?, ?, ?)", [
+                        (1, "knowledge/ignored.md", "not selected"),
+                        (2, "knowledge/current.md", value), (3, "tools/other", "not visible")])
+                    conn.execute("CREATE VIEW chunks AS SELECT id, path, 1 AS start, 1 AS end, "
+                                 "'doc' AS kind, '' AS heading, payload(id, text) AS text FROM docs")
+                    conn.commit()
+                finally:
+                    conn.close()
+                os.replace(replacement, target)
+                with patch.object(kb, "_open", side_effect=open_index), \
+                        patch.object(kb, "_sparse", side_effect=rank):
+                    result = kb._search_unlocked("logic", mode="sparse", k=1)
+                self.assertEqual([row["text"] for row in result], [value])
+                self.assertEqual(materialized, [2])
+                materialized.clear()
+
+    def test_failed_ranking_releases_index_before_traceback_goes_away(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "kb.sqlite3"
+            conn = sqlite3.connect(target)
+            conn.execute("CREATE TABLE chunks (id INTEGER PRIMARY KEY, path TEXT, kind TEXT)")
+            conn.execute("INSERT INTO chunks VALUES (1, 'knowledge/doc.md', 'doc')")
+            conn.commit()
+            with patch.object(kb, "_open", return_value=conn), \
+                    patch.object(kb, "_sparse", side_effect=RuntimeError("interrupted rank")):
+                with self.assertRaisesRegex(RuntimeError, "interrupted rank"):
+                    kb._search_unlocked("logic", mode="sparse", k=1)
+            with self.assertRaises(sqlite3.ProgrammingError):
+                conn.execute("SELECT 1")
+            os.replace(target, target.with_name("old.sqlite3"))
+
+    def test_git_checks_head_and_local_changes_on_each_read(self):
+        import subprocess
+
+        root = Path(_TMP.name)
+        head = b"a" * 40
+        clean = b"# branch.oid " + head + b"\0# branch.head draft\0# branch.ab +? -?\0"
+        for tail, dirty in ((b"", False), (b"? untracked\n# header\0", True),
+                            (b"1 .M tracked\0", True), (b"2 R. renamed\0# previous name\0", True)):
+            with patch.object(queries.subprocess, "run",
+                              return_value=subprocess.CompletedProcess([], 0, clean + tail)) as git:
+                self.assertEqual(queries._checkout_status(root), (head.decode(), dirty))
+                git.assert_called_once()
+                self.assertIn("-z", git.call_args.args[0])
+                self.assertIn("--porcelain=v2", git.call_args.args[0])
+        with patch.object(queries.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 129, b""),
+                subprocess.CompletedProcess([], 0, "b" * 40 + "\n"),
+                subprocess.CompletedProcess([], 0, b"?? local\n")]):
+            self.assertEqual(queries._checkout_status(root), ("b" * 40, True))
+
+    def test_stdio_discovery_matches_imported_implementation(self):
+        import subprocess
+
+        message = {"jsonrpc": "2.0", "method": "tools/list", "id": 1}
+        observed = []
+        mlog_mcp.handle(message, emit=observed.append)
+        result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(TOOLS / "mlog_mcp.py")],
+                                cwd=ROOT, input=(json.dumps(message) + "\n").encode(),
+                                capture_output=True, check=True, timeout=10)
+        self.assertNotIn(b"Exception in thread", result.stderr)
+        self.assertNotIn(b"Traceback (most recent call last)", result.stderr)
+        self.assertEqual(json.loads(result.stdout), json.loads(json.dumps(observed[-1])))
+
     def test_discovery_uses_shared_simulation_limits_without_loading_tool_runtimes(self):
         import subprocess
 
@@ -37,7 +216,8 @@ import mlog_mcp as server
 messages = []
 server.handle({"jsonrpc": "2.0", "method": "tools/list", "id": 1}, emit=messages.append)
 assert messages[-1]["result"]["tools"]
-loaded = {"mlogcheck", "mlogir", "mlogval", "mlogsim"}.intersection(sys.modules)
+loaded = {"mlogcheck", "mlogir", "mlogval", "mlogsim", "msch", "mlogent.mcp.blueprints",
+          "mlogent.mcp.simulation", "urllib.request"}.intersection(sys.modules)
 assert not loaded, loaded
 import mlogsim
 schema = next(t for t in server.TOOLS if t["name"] == "mlog_sim")["inputSchema"]
@@ -235,6 +415,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
         request = {"query": "duo range"}
         self.assertEqual(queries.knowledge(request), queries._knowledge_legacy(request))
 
+    @patch.object(kb, "DB_PATH", Path(_TMP.name) / "missing.sqlite3")
     def test_search_then_read_returns_verified_physical_lines(self):
         result = self._compact_search()
         self.assertEqual(result["schema"], "mlog-kb-compact/v1")
@@ -249,6 +430,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
         self.assertIn("instructionsPerTick", read["text"])
         self.assertEqual(read["response_bytes"], len(json.dumps(read, ensure_ascii=False).encode("utf-8")))
 
+    @patch.object(kb, "DB_PATH", Path(_TMP.name) / "missing.sqlite3")
     def test_keyword_fallback_sources_are_bound_to_their_own_manifest(self):
         result = queries.knowledge({"query": "stop 语句执行时对 @counter 做了什么？",
                                     "response_mode": "compact"})

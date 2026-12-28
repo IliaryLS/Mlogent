@@ -23,7 +23,6 @@ override with ``KB_LIBS`` / ``KB_MODELS``. On first build set
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
@@ -342,7 +341,7 @@ def _rel(p: Path) -> str:
             return p.name
 
 
-def _knowledge_files() -> list[Path]:
+def _knowledge_files(*, pool=None) -> list[Path]:
     """Return article sources listed in the checked-in knowledge index only."""
     if not KNOWLEDGE_DIR.is_dir():
         return []
@@ -351,7 +350,7 @@ def _knowledge_files() -> list[Path]:
         index = json.loads(index_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise SystemExit("knowledge/index.json is missing or invalid; rebuild and validate it first")
-    out = []
+    articles = []
     for domain in index.get("domains", []):
         for article in domain.get("articles", []):
             rel = article.get("path")
@@ -360,10 +359,17 @@ def _knowledge_files() -> list[Path]:
             if any(part.startswith("_") or part == "__pycache__" for part in Path(rel).parts):
                 continue
             path = KNOWLEDGE_DIR / Path(rel).relative_to("knowledge")
-            if path.is_file():
-                out.append(path)
-            else:
-                raise SystemExit(f"knowledge index points at missing article: {rel}")
+            articles.append((path, rel))
+    out = []
+    if pool is not None:
+        exists = pool.map(Path.is_file, (path for path, _ in articles))
+    else:
+        exists = (path.is_file() for path, _ in articles)
+    for (path, rel), present in zip(articles, exists):
+        if present:
+            out.append(path)
+        else:
+            raise SystemExit(f"knowledge index points at missing article: {rel}")
     return sorted(set(out))
 
 
@@ -423,7 +429,7 @@ def _data_summaries() -> list[tuple[str, str]]:
     return out
 
 
-def _corpus(*, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
+def _corpus(*, pool=None, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
     files: list[tuple[Path, str]] = []
     for rel in DOC_FILES:
         p = ROOT / rel
@@ -433,7 +439,7 @@ def _corpus(*, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
         for p in sorted(ROOT.glob(pattern)):
             if p.is_file() and not any(part in EXCLUDE_DIRS for part in p.parts):
                 files.append((p, "doc"))
-    for p in _knowledge_files():
+    for p in _knowledge_files(pool=pool):
         files.append((p, "doc"))
     claims = KNOWLEDGE_DIR / "08-evidence" / "claims.jsonl"
     if claims.is_file():
@@ -829,58 +835,77 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     retrieval_mode = mode or MODE
     if candidates is None:
         candidates = CANDIDATES
-    conn = _open()
-    where, args = _scope_clause(kind, scope)
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(chunks)")}
-    select_meta = ",meta_json,content_hash" if {"meta_json", "content_hash"} <= columns else ",NULL,NULL"
-    # Keep the existing row layout without reading vector blobs for FTS.
-    vector = "X''" if retrieval_mode == "sparse" else "vec"
-    rows = conn.execute(f"SELECT id,path,start,end,kind,heading,text,{vector}{select_meta} FROM chunks{where}",
-                        args).fetchall()
-    meta_map = _corpus_metadata() if version or domain or status else None
-    filtered = []
-    for row in rows:
-        if scope == "knowledge" and not (row[1].startswith("knowledge/") or row[1].startswith("00-data/")):
-            continue
-        if scope == "all" and row[4] == "code":
-            continue
-        if meta_map is None:
+    from contextlib import closing
+    with closing(_open()) as conn:
+        if os.name == "nt" and retrieval_mode == "sparse":
+            # A per-connection ceiling, not a cache of results or an immutable
+            # index. SQLite still owns locking and may disable or cap mappings.
+            conn.execute("PRAGMA mmap_size = 67108864")
+        where, args = _scope_clause(kind, scope)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(chunks)")}
+        select_meta = ",meta_json,content_hash" if {"meta_json", "content_hash"} <= columns else ",NULL,NULL"
+        # Keep the existing row layout without reading vector blobs for FTS.
+        vector = "X''" if retrieval_mode == "sparse" else "vec"
+        # On unfiltered FTS reads only path and kind are needed to compute the
+        # exact allowed IDs. Filter *before* either ranking pass and its LIMIT.
+        # Keep the scope, ranks and payloads on one SQLite read snapshot.
+        defer_payload = retrieval_mode == "sparse" and not (version or domain or status)
+        payload = f"id,path,start,end,kind,heading,text,{vector}{select_meta}"
+        if defer_payload and not conn.in_transaction:
+            conn.execute("BEGIN")
+        selection = "id,path,NULL,NULL,kind" if defer_payload else payload
+        rows = conn.execute(f"SELECT {selection} FROM chunks{where}", args).fetchall()
+        meta_map = _corpus_metadata() if version or domain or status else None
+        filtered = []
+        for row in rows:
+            if scope == "knowledge" and not (row[1].startswith("knowledge/") or row[1].startswith("00-data/")):
+                continue
+            if scope == "all" and row[4] == "code":
+                continue
+            if meta_map is None:
+                filtered.append(row)
+                continue
+            try:
+                row_meta = json.loads(row[8]) if row[8] else {}
+            except (TypeError, ValueError):
+                row_meta = {}
+            source_meta = meta_map.get(row[1], {})
+            merged = {**source_meta, **row_meta}
+            versions = merged.get("game_version") or merged.get("ver", [])
+            if isinstance(versions, str):
+                versions = [versions]
+            if version and not _version_matches(version, versions):
+                continue
+            if domain and str(merged.get("domain", "")).casefold() != domain.casefold():
+                continue
+            if status and str(merged.get("status", "")).casefold() != status.casefold():
+                continue
             filtered.append(row)
-            continue
-        try:
-            row_meta = json.loads(row[8]) if row[8] else {}
-        except (TypeError, ValueError):
-            row_meta = {}
-        source_meta = meta_map.get(row[1], {})
-        merged = {**source_meta, **row_meta}
-        versions = merged.get("game_version") or merged.get("ver", [])
-        if isinstance(versions, str):
-            versions = [versions]
-        if version and not _version_matches(version, versions):
-            continue
-        if domain and str(merged.get("domain", "")).casefold() != domain.casefold():
-            continue
-        if status and str(merged.get("status", "")).casefold() != status.casefold():
-            continue
-        filtered.append(row)
-    rows = filtered
-    if not rows:
-        conn.close()
-        return []
-    by_id = {r[0]: r for r in rows}
-    dense: list[int] = []
-    sparse: list[tuple[int, float]] = []
-    sims = None
-    if retrieval_mode in ("hybrid", "dense"):
-        import numpy as np
-        qv = np.asarray(next(iter(_embedder().embed([query]))), dtype="float32")
-        mat = np.frombuffer(b"".join(r[7] for r in rows), dtype="float32").reshape(len(rows), -1)
-        sims = mat @ qv / (np.linalg.norm(mat, axis=1) * np.linalg.norm(qv) + 1e-9)
-        dense = list(np.argsort(-sims)[:candidates])
-    if retrieval_mode in ("hybrid", "sparse"):
-        sparse = _sparse(conn, query, candidates,
-                         allowed_ids={r[0] for r in rows})
-    conn.close()
+        rows = filtered
+        if not rows:
+            return []
+        by_id = {r[0]: r for r in rows}
+        dense: list[int] = []
+        sparse: list[tuple[int, float]] = []
+        sims = None
+        if retrieval_mode in ("hybrid", "dense"):
+            import numpy as np
+            qv = np.asarray(next(iter(_embedder().embed([query]))), dtype="float32")
+            mat = np.frombuffer(b"".join(r[7] for r in rows), dtype="float32").reshape(len(rows), -1)
+            sims = mat @ qv / (np.linalg.norm(mat, axis=1) * np.linalg.norm(qv) + 1e-9)
+            dense = list(np.argsort(-sims)[:candidates])
+        if retrieval_mode in ("hybrid", "sparse"):
+            sparse = _sparse(conn, query, candidates, allowed_ids=set(by_id))
+            if defer_payload:
+                # Keep caller-specified candidate counts independent of the
+                # SQLite variable limit, including on older embedded builds.
+                ids = [cid for cid, _ in sparse if cid in by_id]
+                by_id = {}
+                for start in range(0, len(ids), 400):
+                    batch = ids[start:start + 400]
+                    params = ",".join("?" for _ in batch)
+                    sql = f"SELECT {payload} FROM chunks WHERE id IN ({params})"
+                    by_id.update((row[0], row) for row in conn.execute(sql, batch))
     # RRF 的分数是「名次倒数」(1/(60+rank))，同分区分度必然只有百分之几 —— 报告里那串
     # 0.0159/0.0167 就是名次 60 前后的倒数，不是置信度。真要一个能读的数字，得看余弦：
     # 这里顺手把每条命中块与问题的余弦相似度捎出来（只用于显示，不参与排序）。
@@ -1070,6 +1095,7 @@ def serve() -> None:
 
 # ---------------------------------------------------------------- CLI
 def main(argv: list[str] | None = None) -> int:
+    import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     bp = sub.add_parser("build")

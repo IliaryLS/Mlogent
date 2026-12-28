@@ -2,6 +2,7 @@
 """Concurrency and recovery contracts for the host-local resource scheduler."""
 from __future__ import annotations
 
+from contextlib import closing
 import multiprocessing as mp
 import os
 from pathlib import Path
@@ -36,6 +37,18 @@ def _crash_holder(db):
     lease = scheduler.acquire(req)
     lease.__enter__()
     os._exit(0)  # simulate process termination without lease cleanup
+
+
+def _interrupted_reads(db, acquired, stop):
+    """Leave both phases of both read lanes behind, as a killed stdio process does."""
+    scheduler = ResourceScheduler(db)
+    for kind in ("knowledge", "static_pool"):
+        current = ResourceRequest("active", "reader", kind, "test", operation="read")
+        scheduler.acquire(current)
+        scheduler._admit(ResourceRequest("pending", "reader", kind, "test", operation="read"))
+    acquired.set()
+    stop.wait(15)
+    os._exit(0)
 
 
 class ResourceSchedulerTests(unittest.TestCase):
@@ -97,6 +110,55 @@ class ResourceSchedulerTests(unittest.TestCase):
         self.scheduler._release(p1_first, 0)
         self.assertIsNotNone(self.scheduler._attempt_grant(p1_second, deadlines[p1_second.request_id]))
         self.scheduler._release(p1_second, 0)
+
+    def test_grant_wait_cannot_activate_after_deadline(self):
+        clock = [time.time()]
+        connect = self.scheduler._connect
+        begins = []
+
+        def statement(sql):
+            if sql == "BEGIN IMMEDIATE":
+                begins.append(sql)
+                if len(begins) == 2:
+                    clock[0] += 2
+
+        def delayed_grant():
+            cx = connect()
+            cx.set_trace_callback(statement)
+            return cx
+
+        req = self.request("late-grant", kind="knowledge", op="read", timeout=1)
+        with (
+            patch.object(self.scheduler, "_connect", side_effect=delayed_grant),
+            patch.object(resource_module.time, "time", side_effect=lambda: clock[0]),
+        ):
+            with self.assertRaises(ResourceTimeout):
+                self.scheduler.acquire(req)
+        with closing(connect()) as cx:
+            self.assertIsNone(cx.execute("SELECT 1 FROM resource_requests").fetchone())
+            self.assertIsNone(cx.execute("SELECT 1 FROM resource_principals").fetchone())
+
+    def test_reader_setup_counts_against_deadline_and_releases_its_queue_entry(self):
+        clock = [time.time()]
+        connect = self.scheduler._connect
+
+        def delayed_connect():
+            clock[0] += 2
+            return connect()
+
+        # Exercise local read accounting on every platform without sleeps.
+        with patch.object(resource_module, "_windows_read_owner", return_value=("db", os.getpid(), 1)):
+            self.scheduler._init_db()
+        req = self.request("slow-open", kind="knowledge", op="read", timeout=1)
+        with (
+            patch.object(self.scheduler, "_connect", side_effect=delayed_connect),
+            patch.object(resource_module.time, "time", side_effect=lambda: clock[0]),
+        ):
+            with self.assertRaises(ResourceTimeout):
+                self.scheduler.acquire(req)
+        with closing(connect()) as cx:
+            self.assertIsNone(cx.execute("SELECT 1 FROM resource_requests").fetchone())
+            self.assertIsNone(cx.execute("SELECT 1 FROM resource_read_owners").fetchone())
 
     def test_different_resources_run_at_the_same_time(self):
         both = threading.Barrier(2)
@@ -252,6 +314,94 @@ class ResourceSchedulerTests(unittest.TestCase):
         ends = sorted(t for k, t in rows if k == "end")
         self.assertEqual(len(starts), 2); self.assertEqual(len(ends), 2)
         self.assertGreaterEqual(starts[1], ends[0])
+
+    @unittest.skipUnless(os.name == "nt", "Windows process lifetime check")
+    def test_terminated_reader_frees_queue_and_capacity_but_live_reader_does_not(self):
+        if self.scheduler._read_owner is None:
+            self.skipTest("requires a local fixed volume with a process identity")
+        ctx = mp.get_context("spawn")
+        ready, stop = ctx.Event(), ctx.Event()
+        child = ctx.Process(target=_interrupted_reads, args=(str(self.db), ready, stop))
+        child.start()
+
+        def following(kind):
+            return self.request("next", kind=kind, rid="test", op="read", queue_limit=1, timeout=2)
+
+        try:
+            self.assertTrue(ready.wait(10))
+            for kind in ("knowledge", "static_pool"):
+                with self.assertRaises(ResourceCapacityError):
+                    self.scheduler.acquire(following(kind))
+        finally:
+            stop.set()
+            child.join(10)
+        self.assertEqual(child.exitcode, 0)
+        for kind in ("knowledge", "static_pool"):
+            with self.scheduler.hold(following(kind)):
+                pass
+        with closing(self.scheduler._connect()) as cx:
+            for table in ("resource_requests", "resource_read_owners"):
+                self.assertEqual(cx.execute("SELECT COUNT(*) FROM " + table).fetchone()[0], 0)
+
+    @unittest.skipUnless(os.name == "nt", "Windows process lifetime check")
+    def test_pid_reuse_and_uncertain_liveness(self):
+        import _winapi
+        with patch.object(_winapi, "OpenProcess", return_value=901), \
+                patch.object(_winapi, "CloseHandle"), \
+                patch.object(_winapi, "WaitForSingleObject", return_value=_winapi.WAIT_TIMEOUT), \
+                patch.object(resource_module, "_creation_time", side_effect=[10, 11, None]):
+            self.assertFalse(resource_module._owner_exited(8, 10))
+            self.assertTrue(resource_module._owner_exited(8, 10))
+            self.assertFalse(resource_module._owner_exited(8, 10))
+        with patch.object(_winapi, "OpenProcess", side_effect=PermissionError()):
+            self.assertFalse(resource_module._owner_exited(8, 10))
+
+    def test_dead_reader_reaping_is_local_and_only_for_supported_reads(self):
+        def scheduler(owner):
+            with patch.object(resource_module, "_windows_read_owner", return_value=owner):
+                return ResourceScheduler(self.db)
+
+        prior = scheduler(("same", 11, 101))
+        foreign = scheduler(("foreign", 12, 102))
+        current = scheduler(("same", 13, 103))
+        kept = []
+        for index, (kind, op) in enumerate((("knowledge", "write"), ("static_pool", "exclusive"),
+                                            ("world", "read"), ("artifact", "read"))):
+            req = self.request("original", kind=kind, rid=str(index), op=op)
+            prior._admit(req)
+            kept.append(req.request_id)
+        remote = self.request("remote", kind="knowledge", op="read")
+        foreign._admit(remote)
+        kept.append(remote.request_id)
+        local = self.request("local", kind="knowledge", op="read")
+        prior._admit(local)
+        self.assertTrue(prior.cancel(local.request_id))
+        with patch.object(resource_module, "_owner_exited", return_value=True) as exited:
+            for kind, rid in (("knowledge", "0"), ("static_pool", "1"),
+                              ("world", "2"), ("artifact", "3"), ("knowledge", "one")):
+                following = self.request("new", kind=kind, rid=rid, op="read")
+                current._admit(following)
+                current._cancel_waiter(following)
+            exited.assert_called_once_with(11, 101)
+        with closing(current._connect()) as cx:
+            self.assertCountEqual([r[0] for r in cx.execute("SELECT request_id FROM resource_requests")], kept)
+            self.assertEqual(cx.execute("SELECT request_id FROM resource_read_owners").fetchall(),
+                             [(remote.request_id,)])
+
+    def test_legacy_rows_and_positional_inserts_survive_upgrade(self):
+        db = Path(self.tmp.name) / "legacy.sqlite3"
+        with patch.object(resource_module, "_windows_read_owner", return_value=None):
+            legacy = ResourceScheduler(db)
+        legacy._admit(self.request("before", kind="knowledge", op="read"))
+        with patch.object(resource_module, "_windows_read_owner", return_value=("local", 13, 103)):
+            current = ResourceScheduler(db)
+        legacy._admit(self.request("after", kind="knowledge", op="read"))
+        with patch.object(resource_module, "_owner_exited", return_value=True) as exited:
+            with self.assertRaises(ResourceCapacityError):
+                current.acquire(self.request("new", kind="knowledge", op="read", queue_limit=2))
+            exited.assert_not_called()
+        with closing(current._connect()) as cx:
+            self.assertEqual(len(cx.execute("PRAGMA table_info(resource_requests)").fetchall()), 11)
 
     def test_crashed_process_lease_expires(self):
         ctx = mp.get_context("spawn")
