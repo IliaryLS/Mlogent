@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import closing
+from contextlib import ExitStack, closing
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -70,8 +70,11 @@ sys.path.insert(0, os.path.join(os.environ["REPO_ROOT"], "tools"))
 import taskstate as ts
 import workflow_db
 task = ts.load("T001")
-with open(os.environ["READY_FILE"], "w", encoding="utf-8") as f:
+ready = os.environ["READY_FILE"]
+# A visible marker must contain both lines, even if the worker is preempted.
+with open(ready + ".tmp", "x", encoding="utf-8") as f:
     f.write(str(task["revision"]) + "\n" + str(workflow_db.database_path()))
+os.replace(ready + ".tmp", ready)
 while not os.path.exists(os.environ["GO_FILE"]):
     time.sleep(0.005)
 try:
@@ -84,28 +87,37 @@ except ts.TaskConflict as exc:
                      GO_FILE=str(go), TASK_STAGE="static")
         env_b = dict(os.environ, REPO_ROOT=str(ROOT), READY_FILE=str(ready_b),
                      GO_FILE=str(go), TASK_STAGE="compilation")
-        procs = [subprocess.Popen([sys.executable, "-X", "utf8", "-c", worker],
-                                  cwd=str(ROOT), env=env, text=True,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                 for env in (env_a, env_b)]
-        deadline = time.time() + 20
-        while time.time() < deadline and not (ready_a.is_file() and ready_b.is_file()):
-            if any(proc.poll() is not None for proc in procs):
-                break
-            time.sleep(0.01)
-        self.assertTrue(ready_a.is_file() and ready_b.is_file(),
-                        "workers did not reach the revision barrier")
-        a = ready_a.read_text(encoding="utf-8").splitlines()
-        b = ready_b.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(a[0], "1")
-        self.assertEqual(b[0], "1")
-        self.assertEqual(Path(a[1]), Path(b[1]))
-        go.touch()
-        outputs = []
-        for proc in procs:
-            stdout, stderr = proc.communicate(timeout=20)
-            self.assertEqual(proc.returncode, 0, stderr or stdout)
-            outputs.append(stdout.strip())
+        with ExitStack() as workers:
+            procs = []
+            for env in (env_a, env_b):
+                proc = workers.enter_context(subprocess.Popen(
+                    [sys.executable, "-X", "utf8", "-c", worker],
+                    cwd=str(ROOT), env=env, text=True,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+                # On a failed assertion a child may still be waiting for go.
+                # Stop it before Popen.__exit__ closes the pipes and waits.
+                workers.callback(proc.kill)
+                procs.append(proc)
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline and not (ready_a.is_file() and ready_b.is_file()):
+                if any(proc.poll() is not None for proc in procs):
+                    break
+                time.sleep(0.01)
+            self.assertTrue(ready_a.is_file() and ready_b.is_file(),
+                            "workers did not reach the revision barrier")
+            a = ready_a.read_text(encoding="utf-8").splitlines()
+            b = ready_b.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(a), 2, a)
+            self.assertEqual(len(b), 2, b)
+            self.assertEqual(a[0], "1")
+            self.assertEqual(b[0], "1")
+            self.assertEqual(Path(a[1]), Path(b[1]))
+            go.touch()
+            outputs = []
+            for proc in procs:
+                stdout, stderr = proc.communicate(timeout=20)
+                self.assertEqual(proc.returncode, 0, stderr or stdout)
+                outputs.append(stdout.strip())
         self.assertEqual(sum(out.startswith("SUCCESS") for out in outputs), 1, outputs)
         self.assertEqual(sum(out.startswith("CONFLICT") for out in outputs), 1, outputs)
 
