@@ -205,27 +205,33 @@ def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
 
 
 def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...],
-                       checked_dirs: set[str] | None = None) -> Path | None:
+                       checked_dirs: set[str] | None = None,
+                       seen_sources: set[str] | None = None) -> Path | None:
     raw = path.absolute()
-    if raw.is_symlink():
-        return None
     try:
         resolved = path.resolve(strict=True)
     except (OSError, RuntimeError):
         return None
-    if not any(resolved == root or root in resolved.parents for root in allowed_roots):
+    # As in kb._corpus, the first spelling wins before checking links.
+    # A rejected alias must never be replaced by a later candidate.
+    if seen_sources is not None:
+        key = str(resolved)
+        if key in seen_sources:
+            return None
+        seen_sources.add(key)
+    if raw.is_symlink() or not any(resolved == root or root in resolved.parents for root in allowed_roots):
         return None
-    # Only share a parent check within this snapshot and for exactly
-    # canonical paths. A redirected parent changes the strict resolution,
-    # so even a link back inside an allowed root must be checked again.
+    # Only canonical paths share parent checks within this snapshot.
+    # Strict resolution still detects redirection between two checks.
     if str(raw) != str(resolved):
         checked_dirs = None
-    directory = str(raw.parent)
-    if checked_dirs is None or directory not in checked_dirs:
-        if any(parent.is_symlink() for parent in raw.parents):
+    for parent in raw.parents:
+        if checked_dirs is not None and str(parent) in checked_dirs:
+            break
+        if parent.is_symlink():
             return None
-        if checked_dirs is not None:
-            checked_dirs.add(directory)
+    if checked_dirs is not None and str(raw.parent) not in checked_dirs:
+        checked_dirs.update(map(str, raw.parents))
     return resolved
 
 
@@ -239,8 +245,9 @@ def _knowledge_snapshot() -> dict:
     # its own link check, strict resolution, containment check and live hash.
     roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
     checked_dirs: set[str] = set()
-    for path, _kind in kb._corpus():
-        safe_path = _safe_source_under(path, roots, checked_dirs)
+    seen_sources: set[str] = set()
+    for path, _kind in kb._corpus(resolve_aliases=False):
+        safe_path = _safe_source_under(path, roots, checked_dirs, seen_sources)
         if safe_path is None:
             continue
         rel = kb._rel(safe_path)

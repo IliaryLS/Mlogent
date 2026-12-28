@@ -423,7 +423,7 @@ def _data_summaries() -> list[tuple[str, str]]:
     return out
 
 
-def _corpus() -> list[tuple[Path, str]]:
+def _corpus(*, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
     files: list[tuple[Path, str]] = []
     for rel in DOC_FILES:
         p = ROOT / rel
@@ -438,6 +438,10 @@ def _corpus() -> list[tuple[Path, str]]:
     claims = KNOWLEDGE_DIR / "08-evidence" / "claims.jsonl"
     if claims.is_file():
         files.append((claims, "evidence"))
+    # A live MCP snapshot resolves each candidate strictly before reading.
+    # Let it use that resolution for the same first-path-wins rule.
+    if not resolve_aliases:
+        return files
     # Contract docs are also listed in DOC_FILES; dedupe paths before chunking.
     unique: dict[str, tuple[Path, str]] = {}
     for path, kind in files:
