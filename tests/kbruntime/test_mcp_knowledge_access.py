@@ -35,6 +35,93 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def test_compact_search_looks_up_each_fact_or_miss_once_per_request(self):
+        # A miss can be reused for this search, never across calls or from input.
+        request = {"query": "  logic processor  ", "response_mode": "compact",
+                   "structured_fact": {"mode": "structured", "status": "forged"}}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(kb, "DB_PATH", Path(__file__)), \
+                patch.object(kb, "MODELS", Path(directory)), \
+                patch.object(kb, "search", return_value=[]) as search, \
+                patch.object(queries, "_knowledge_snapshot", side_effect=lambda: {
+                    "index": {"state": "available"}}), \
+                patch.object(queries, "_structured_lookup", return_value=None) as lookup:
+            for attempt in (1, 2):
+                self.assertEqual(queries.knowledge(request)["status"], "no_hits")
+                self.assertEqual(lookup.call_count, attempt)
+                lookup.assert_called_with("logic processor", None)
+            self.assertEqual(search.call_count, 2)
+            self.assertEqual(queries.knowledge({**request, "response_mode": "full"})["count"], 0)
+            self.assertEqual(lookup.call_count, 3)
+        with patch.object(queries, "_structured_lookup", wraps=queries._structured_lookup) as lookup:
+            self.assertEqual(self._compact_search(query="duo range")["mode"], "structured")
+            lookup.assert_called_once_with("duo range", None)
+
+    def test_non_fact_skips_entities_but_named_block_still_checks_table(self):
+        import structured_query
+        with patch.object(structured_query._core, "_entities",
+                          side_effect=AssertionError("unexpected entity scan")):
+            self.assertIsNone(structured_query.lookup("Mindustry logic processor"))
+            missing = structured_query.lookup("block named missing-test-block-1234")
+            self.assertEqual((missing["status"], missing["field"]), ("not_found", "id"))
+
+    def test_snapshot_rechecks_source_bytes_and_containment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve() / "repo"
+            knowledge = root / "knowledge"
+            knowledge.mkdir(parents=True)
+            article = knowledge / "test.md"
+            article.write_bytes(b"one")
+            outside = root.parent / "outside.md"
+            outside.write_bytes(b"outside")
+            (knowledge / "index.json").write_text(
+                json.dumps({"data": [{"path": "../outside.md"}]}), encoding="utf-8")
+            with patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", knowledge), \
+                    patch.object(kb, "DB_PATH", root / "absent"), \
+                    patch.object(kb, "_corpus", return_value=[(article, "doc"), (outside, "doc")]), \
+                    patch.object(queries, "_git_identity", return_value=("unknown", True)):
+                before = queries._knowledge_snapshot()
+                stamp = article.stat()
+                article.write_bytes(b"two")
+                os.utime(article, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                after = queries._knowledge_snapshot()
+                self.assertNotEqual(before["corpus_sha256"], after["corpus_sha256"])
+                for snapshot in (before, after):
+                    self.assertEqual(snapshot["_allowed_paths"], {"knowledge/test.md": article})
+
+    def test_sparse_skips_vector_column_and_keeps_scope_and_filters(self):
+        import sqlite3
+
+        def open_index():
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE chunks (id INTEGER, path TEXT, start INTEGER, end INTEGER, "
+                       "kind TEXT, heading TEXT, text TEXT, vec BLOB, meta_json TEXT, content_hash TEXT)")
+            for number, path, kind in [(1, "knowledge/test.md", "doc"), (2, "README.md", "doc"),
+                                       (3, "tools/test.py", "code")]:
+                db.execute("INSERT INTO chunks VALUES (?, ?, 1, 2, ?, '', 'logic', ?, ?, 'abc')",
+                           (number, path, kind, b"unused", json.dumps({"domain": "logic"})))
+            db.set_authorizer(lambda action, table, column, *_:
+                              sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and column == "vec"
+                              else sqlite3.SQLITE_OK)
+            return db
+
+        def sparse(conn, query, candidates, allowed_ids):
+            return [(cid, 1.0) for cid in sorted(allowed_ids)]
+
+        metadata = {"knowledge/test.md": {"domain": "other", "status": "active",
+                                         "game_version": ["v160.7"]}}
+        with patch.object(kb, "_open", side_effect=open_index), \
+                patch.object(kb, "_sparse", side_effect=sparse), \
+                patch.object(kb, "_corpus_metadata", return_value=metadata), \
+                patch.dict(sys.modules, {"numpy": None}):
+            def find(**filters):
+                return [r["path"] for r in kb._search_unlocked("logic", mode="sparse", **filters)]
+            self.assertEqual(find(), ["knowledge/test.md"])
+            self.assertCountEqual(find(scope="all"), ["knowledge/test.md", "README.md"])
+            self.assertEqual(find(domain="logic", version="160.7", status="active"), ["knowledge/test.md"])
+            for filters in [dict(domain="other"), dict(status="archived"), dict(version="v99")]:
+                self.assertEqual(find(**filters), [])
+
     def _compact_search(self, **extra):
         return queries.knowledge({"query": "LogicBlock instructionsPerTick",
                                   "response_mode": "compact", **extra})
@@ -1313,7 +1400,8 @@ class McpKnowledgeAccess(unittest.TestCase):
                 "_allowed_paths": {},
             }
 
-            def keyword_search(args):
+            def keyword_search(args, *, structured_fact):
+                self.assertIsNone(structured_fact)
                 return {"mode": "keyword", "count": 1,
                         "hits": kb_grep.search(args["query"], k=6,
                                                root=str(knowledge_dir))}
