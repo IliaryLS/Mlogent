@@ -381,7 +381,6 @@ def _knowledge_snapshot() -> dict:
     # its own link check, strict resolution, containment check and live hash.
     roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
     with _snapshot_io() as pool:
-        identity = pool.submit(_git_identity, kb.ROOT) if pool else None
         partial_source_snapshot = False
         try:
             corpus = kb._corpus(resolve_aliases=False, pool=pool)
@@ -406,7 +405,9 @@ def _knowledge_snapshot() -> dict:
         for rel, path, digest in _source_hashes(sources, roots, reads):
             allowed_paths[rel] = path
             records.append((rel, digest))
-        revision, dirty = identity.result() if identity else _git_identity(kb.ROOT)
+    # Sample Git after the live reads so an edit included in this manifest
+    # cannot be paired with a clean status captured before hashing.
+    revision, dirty = _git_identity(kb.ROOT)
     corpus_sha = _manifest_sha256(records)
     index_info = {"state": "missing", "corpus_sha256": None,
                   "source_revision": None, "schema_version": None,

@@ -111,6 +111,101 @@ class ResourceSchedulerTests(unittest.TestCase):
         self.assertIsNotNone(self.scheduler._attempt_grant(p1_second, deadlines[p1_second.request_id]))
         self.scheduler._release(p1_second, 0)
 
+    def _reader_process(self, pid):
+        with patch.object(resource_module, "_windows_read_owner", return_value=("local", pid, pid + 100)):
+            return ResourceScheduler(self.db)
+
+    def test_rebuild_waits_for_live_reader_then_reclaims_only_dead_reads(self):
+        prior = self._reader_process(11)
+        current = self._reader_process(12)
+        reader = self.request("reader", kind="knowledge", op="read")
+        prior.acquire(reader)
+        prior._admit(self.request("waiting", kind="knowledge", op="read"))
+        self.assertTrue(prior.cancel(reader.request_id))
+        writer = self.request("build", kind="knowledge", op="write")
+        with patch.object(resource_module, "_owner_exited", return_value=False) as exited:
+            deadline = current._admit(writer)
+            self.assertIsNone(current._attempt_grant(writer, deadline))
+            exited.return_value = True
+            self.assertEqual(current._attempt_grant(writer, deadline), 0)
+        current._release(writer, 0)
+        with closing(current._connect()) as cx:
+            for table in ("resource_requests", "resource_read_owners"):
+                self.assertEqual(cx.execute("SELECT COUNT(*) FROM " + table).fetchone()[0], 0)
+
+    def test_first_read_after_interruption_cannot_stall_an_earlier_rebuild(self):
+        prior = self._reader_process(11)
+        current = self._reader_process(12)
+        build = self.request("build", kind="knowledge", op="write", principal="knowledge-service")
+        rebuild = self.request("next", kind="knowledge", op="write", principal="knowledge-service")
+        lost = self.request("lost", kind="knowledge", op="read", principal="stdio")
+        retry = self.request("retry", kind="knowledge", op="read", principal="stdio")
+        # A reader is killed while queued behind a build. Its first retry must
+        # neither overtake nor block the writer that queued before the retry.
+        clock = [time.time()]
+        with patch.object(resource_module.time, "time", side_effect=lambda: clock[0]), \
+                patch.object(resource_module, "_owner_exited", return_value=False) as exited:
+            active = current.acquire(build)
+            prior._admit(lost)
+            clock[0] += .1
+            writer_deadline = current._admit(rebuild)
+            exited.return_value = True
+            clock[0] += .1
+            retry_deadline = current._admit(retry)
+            active.release()
+            self.assertIsNone(current._attempt_grant(retry, retry_deadline))
+            self.assertEqual(current._attempt_grant(rebuild, writer_deadline), 1)
+            current._release(rebuild, 0)
+            self.assertEqual(current._attempt_grant(retry, retry_deadline), 0)
+            current._release(retry, 0)
+
+    def test_admission_uses_fresh_expiry_and_original_deadline_after_lock_wait(self):
+        start = time.time()
+        self.scheduler._admit(self.request("old", timeout=.5), now=start)
+        req = self.request("new", timeout=2, queue_limit=1)
+        with patch.object(resource_module.time, "time", return_value=start + 1):
+            self.assertEqual(self.scheduler._admit(req, now=start), start + 2)
+            with self.assertRaises(ResourceTimeout):
+                self.scheduler._admit(self.request("late", timeout=.5, queue_limit=1), now=start)
+        self.scheduler._cancel_waiter(req)
+        with closing(self.scheduler._connect()) as cx:
+            self.assertIsNone(cx.execute("SELECT 1 FROM resource_requests").fetchone())
+
+    def test_grant_update_or_commit_must_not_dispatch_after_deadline(self):
+        scheduler = self._reader_process(12)
+        connect = scheduler._connect
+        for trigger in ("update", "commit"):
+            with self.subTest(trigger=trigger):
+                clock = [time.time()]
+                granting = False
+
+                def statement(sql):
+                    nonlocal granting
+                    if sql.startswith("UPDATE resource_requests SET state='active'"):
+                        granting = True
+                    if granting and (trigger == "update" or sql == "COMMIT"):
+                        clock[0] += 2
+                        granting = False
+
+                def delayed_grant():
+                    cx = connect()
+                    cx.set_trace_callback(statement)
+                    return cx
+
+                req = self.request(trigger, kind="knowledge", op="read", timeout=1)
+                with (
+                    patch.object(scheduler, "_connect", side_effect=delayed_grant),
+                    patch.object(resource_module.time, "time", side_effect=lambda: clock[0]),
+                    self.assertRaises(ResourceTimeout),
+                    scheduler.hold(req),
+                ):
+                    self.fail("expired grant reached application code")
+                with closing(connect()) as cx:
+                    for table in ("resource_requests", "resource_read_owners"):
+                        self.assertIsNone(cx.execute("SELECT 1 FROM " + table).fetchone())
+                    if trigger == "update":
+                        self.assertIsNone(cx.execute("SELECT 1 FROM resource_principals").fetchone())
+
     def test_grant_wait_cannot_activate_after_deadline(self):
         clock = [time.time()]
         connect = self.scheduler._connect

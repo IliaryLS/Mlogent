@@ -246,14 +246,18 @@ class ResourceScheduler:
                     AFTER DELETE ON resource_requests BEGIN
                     DELETE FROM resource_read_owners WHERE request_id=OLD.request_id; END""")
 
+    def _local_read_scope(self, request):
+        return self._read_owner is not None and request.resource_type in ("static_pool", "knowledge")
+
     def _track_read(self, request):
-        return (self._read_owner is not None and request.operation == "read"
-                and request.resource_type in ("static_pool", "knowledge"))
+        return request.operation == "read" and self._local_read_scope(request)
 
     def _reap_dead_reads(self, cx, request):
         # Called under BEGIN IMMEDIATE before checking queue capacity or granting.
         # Hard cancellation of a Windows stdio process bypasses both cleanup paths.
-        if not self._track_read(request):
+        # A rebuild can be the first waiter after a cancelled search. Only
+        # the dead reader rows below are eligible, never the waiting writer.
+        if not self._local_read_scope(request):
             return
         rows = cx.execute("""SELECT r.request_id, o.pid, o.started
             FROM resource_requests r JOIN resource_read_owners o USING(request_id)
@@ -279,14 +283,24 @@ class ResourceScheduler:
                 if cx.in_transaction:
                     cx.rollback()
 
+    def _check_wait(self, request, deadline):
+        request.check_cancelled()
+        now = time.time()
+        if now >= deadline:
+            raise ResourceTimeout("timed out waiting for %s/%s" % self._scope(request))
+        return now
+
     def _admit(self, request: ResourceRequest, *, connection=None, now=None):
         if now is None:
             now = time.time()
         deadline = now + request.timeout
         with self._transaction(connection) as cx:
             cx.execute("BEGIN IMMEDIATE")
-            cx.execute("DELETE FROM resource_requests WHERE state IN ('active','cancel_requested') AND expires<=?", (now,))
-            cx.execute("DELETE FROM resource_requests WHERE state='queued' AND deadline<=?", (now,))
+            # The original arrival time orders requests and fixes their deadline;
+            # purge rows that expired while opening the connection or waiting for the lock.
+            cutoff = self._check_wait(request, deadline)
+            cx.execute("DELETE FROM resource_requests WHERE state IN ('active','cancel_requested') AND expires<=?", (cutoff,))
+            cx.execute("DELETE FROM resource_requests WHERE state='queued' AND deadline<=?", (cutoff,))
             self._reap_dead_reads(cx, request)
             queued = cx.execute("SELECT count(*) FROM resource_requests WHERE resource_type=? AND resource_id=? AND state='queued'",
                                 self._scope(request)).fetchone()[0]
@@ -309,10 +323,7 @@ class ResourceScheduler:
         scope = self._scope(request)
         with self._transaction(connection) as cx:
             cx.execute("BEGIN IMMEDIATE")
-            # Another process can hold the write lock past our deadline.
-            now = time.time()
-            if now >= deadline:
-                raise ResourceTimeout("timed out waiting for %s/%s" % scope)
+            now = self._check_wait(request, deadline)
             cx.execute("DELETE FROM resource_requests WHERE state IN ('active','cancel_requested') AND expires<=?", (now,))
             cx.execute("DELETE FROM resource_requests WHERE state='queued' AND deadline<=?", (now,))
             self._reap_dead_reads(cx, request)
@@ -334,29 +345,33 @@ class ResourceScheduler:
             last_granted = {(principal): granted for principal, granted in cx.execute(
                 "SELECT principal,last_granted FROM resource_principals WHERE resource_type=? AND resource_id=?",
                 scope).fetchall()}
-            heads = {}
+            # Rows are in priority/FIFO order. Apply the writer barrier before
+            # rotating principals so an ineligible retry cannot block the writer.
+            heads = []
+            seen = set()
+            writer_pending = False
             for row in rows:
-                rid, principal, operation, priority, created = row
-                heads.setdefault(principal, row)
-            candidate = min(heads.values(), key=lambda r: (
+                principal, operation = row[1], row[2]
+                if operation != "read":
+                    writer_pending = True
+                if principal in seen:
+                    continue
+                seen.add(principal)
+                if operation != "read" or not writer_pending:
+                    heads.append(row)
+            candidate = min(heads, key=lambda r: (
                 -r[3], active_by_principal.get(r[1], 0),
-                last_granted.get(r[1], 0.0), r[4], r[0])) if heads else None
+                last_granted.get(r[1], 0.0), r[4], r[0]), default=None)
             current_ops = [op for _principal, op in active]
             compatible = False
             if candidate and candidate[0] == request.request_id:
                 if request.operation == "read":
-                    earlier_writer = any(r[2] != "read" and (r[3] > request.priority or
-                                          (r[3] == request.priority and (r[4], r[0]) < (candidate[4], candidate[0])))
-                                         for r in rows)
                     compatible = (not any(op != "read" for op in current_ops)
-                                   and sum(op == "read" for op in current_ops) < request.capacity
-                                   and not earlier_writer)
+                                   and len(current_ops) < request.capacity)
                 else:
                     compatible = not active
             if compatible:
-                now = time.time()
-                if now >= deadline:
-                    raise ResourceTimeout("timed out waiting for %s/%s" % scope)
+                now = self._check_wait(request, deadline)
                 depth = len(rows) - 1
                 cx.execute("UPDATE resource_requests SET state='active',expires=? WHERE request_id=?",
                            (now + request.lease_seconds, request.request_id))
@@ -365,6 +380,7 @@ class ResourceScheduler:
                     ON CONFLICT(resource_type,resource_id,principal)
                     DO UPDATE SET last_granted=excluded.last_granted""",
                     (request.resource_type, request.resource_id, request.principal, now))
+                self._check_wait(request, deadline)
                 cx.execute("COMMIT")
                 return depth
             cx.execute("COMMIT")
@@ -375,23 +391,31 @@ class ResourceScheduler:
         # last handle after each poll repeatedly tears down the WAL files.
         # Include connection setup in the deadline, and close before yield.
         now = time.time()
-        with (closing(self._connect()) if self._track_read(request) else nullcontext()) as db:
-            deadline = self._admit(request, connection=db, now=now)
-            start = time.monotonic()
-            try:
+        admitted = granted = False
+        try:
+            with (closing(self._connect()) if self._track_read(request) else nullcontext()) as db:
+                deadline = self._admit(request, connection=db, now=now)
+                admitted = True
+                start = time.monotonic()
                 while True:
-                    request.check_cancelled()
-                    if time.time() >= deadline:
-                        raise ResourceTimeout("timed out waiting for %s/%s" % self._scope(request))
+                    self._check_wait(request, deadline)
                     depth = self._attempt_grant(request, deadline, connection=db)
                     if depth is not None:
-                        wait = max(0.0, time.monotonic() - start)
-                        self._metric(request, wait=wait, depth=depth)
-                        return ResourceLease(self, request, wait, depth)
+                        granted = True
+                        break
                     time.sleep(POLL_SECONDS)
-            except BaseException:
+            # COMMIT or the last WAL close can exhaust the budget after the
+            # last in-transaction check. Do not hand a late lease to the caller.
+            self._check_wait(request, deadline)
+            wait = max(0.0, time.monotonic() - start)
+            self._metric(request, wait=wait, depth=depth)
+            return ResourceLease(self, request, wait, depth)
+        except BaseException:
+            if granted:
+                self._release(request, 0.0)
+            elif admitted:
                 self._cancel_waiter(request)
-                raise
+            raise
 
     @contextmanager
     def hold(self, request: ResourceRequest):

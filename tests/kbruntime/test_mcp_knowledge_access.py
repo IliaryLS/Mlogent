@@ -35,6 +35,55 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def test_git_identity_observes_edits_during_parallel_hashing(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            paths = [knowledge / f"article-{i}.md" for i in range(12)]
+            for path in paths:
+                path.write_bytes(b"original")
+            articles = [{"path": path.relative_to(root).as_posix()} for path in paths]
+            (knowledge / "index.json").write_text(
+                json.dumps({"domains": [{"articles": articles}]}), encoding="utf-8")
+            target = paths[-1]
+            read_bytes = Path.read_bytes
+
+            def read(path):
+                if path == target and read_bytes(path) == b"original":
+                    path.write_bytes(b"edited")
+                return read_bytes(path)
+
+            def status(checkout):
+                self.assertEqual(checkout, root)
+                return "a" * 40, read_bytes(target) == b"edited"
+
+            # One worker makes early status sampling deterministic. Any job
+            # submitted before article discovery finishes before the edit.
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(kb, "KNOWLEDGE_DIR", knowledge),
+                patch.object(kb, "DB_PATH", root / "absent.sqlite3"),
+                patch.object(queries, "_snapshot_io", side_effect=lambda: ThreadPoolExecutor(max_workers=1)),
+                patch.object(queries, "_may_have_git", return_value=True),
+                patch.object(queries, "_checkout_status", side_effect=status) as checkout,
+                patch.object(Path, "read_bytes", read),
+                patch.dict(queries._EVIDENCE_REFS, clear=True),
+            ):
+                snapshot = queries._knowledge_snapshot()
+                allowed = snapshot.pop("_allowed_paths")
+                ref = queries._issue_reference(
+                    path=articles[-1]["path"], scope="knowledge", snapshot=snapshot,
+                    content_sha256=hashlib.sha256(b"edited").hexdigest(), start=1, end=1,
+                    allowed_paths=allowed)
+                result = queries._read_reference({"action": "read", "evidence_ref": ref})
+                self.assertEqual(result.get("text"), "edited", result)
+                self.assertTrue(snapshot["source_worktree_dirty"])
+                self.assertEqual(checkout.call_count, 2)
+
     def test_git_discovery_keeps_parent_worktrees_and_explicit_overrides(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
