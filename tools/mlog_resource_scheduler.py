@@ -25,7 +25,7 @@ if str(HERE) not in sys.path:
 from mlogent.mcp.router import normalize_tool_call  # noqa: E402
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = HERE.parent
 DB_PATH = Path(os.environ.get("MLOG_RESOURCE_DB", ROOT / "out" / "resource-scheduler.sqlite3"))
 LEASE_SECONDS = 45.0
 HEARTBEAT_SECONDS = 0.5

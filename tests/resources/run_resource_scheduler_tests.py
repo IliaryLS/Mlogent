@@ -51,6 +51,79 @@ def _interrupted_reads(db, acquired, stop):
     os._exit(0)
 
 
+class StdioStartupTests(unittest.TestCase):
+    def _launch(self, platform, *, script=True, error=None):
+        """Exercise the real entry point without replacing the process's sys or imports."""
+        import builtins
+        from types import SimpleNamespace
+
+        entry = ROOT / "tools" / "mlog_mcp.py"
+        caller = threading.current_thread()
+        parallel = script and platform == "win32"
+        started, catalog = threading.Event(), threading.Event()
+        ready = threading.Event()
+        attempts, reads = [], []
+        typed = threading.local()
+
+        class Input:
+            def __iter__(self):
+                reads.append(ready.is_set())
+                return iter(())
+
+        stream = SimpleNamespace(platform=platform, path=[str(entry.parent)], stdin=Input())
+
+        def observe(name, *args, **kw):
+            if name == "sys":
+                return stream
+            if name == "typing":
+                module = builtins.__import__(name, *args, **kw)
+                typed.ready = True
+                return module
+            if name == "mlog_resource_scheduler":
+                attempts.append(threading.current_thread() is caller)
+                if parallel:
+                    self.assertFalse(attempts[-1], "scheduler blocks the catalog")
+                    started.set()
+                    self.assertTrue(getattr(typed, "ready", False), "typing may be incomplete")
+                    self.assertTrue(catalog.wait(5), "catalog did not overlap scheduler startup")
+                if error is not None:
+                    raise error
+                ready.set()
+                return resource_module
+            if name == "world_probe" and parallel:
+                self.assertTrue(started.wait(5), "scheduler was not started")
+                catalog.set()
+            return builtins.__import__(name, *args, **kw)
+
+        scope = {"__name__": "__main__" if script else "mlog_mcp", "__file__": str(entry),
+                 "__builtins__": dict(vars(builtins), __import__=observe)}
+        code = compile(entry.read_bytes(), str(entry), "exec")
+        if error is not None:
+            with self.assertRaises(type(error)) as caught:
+                exec(code, scope)
+            self.assertIs(caught.exception, error)
+        elif script:
+            with self.assertRaises(SystemExit) as done:
+                exec(code, scope)
+            self.assertEqual(done.exception.code, 0)
+        else:
+            exec(code, scope)
+        self.assertEqual(attempts, [not parallel])
+        self.assertEqual(reads, [True] if script and error is None else [])
+        if error is None:
+            self.assertIs(scope["_resource_scheduler"], resource_module)
+
+    def test_windows_stdio_overlaps_scheduler_and_joins_before_input(self):
+        self._launch("win32")
+
+    def test_windows_stdio_propagates_scheduler_failure_without_retry_or_input(self):
+        self._launch("win32", error=RuntimeError("scheduler initialization failed"))
+
+    def test_import_and_non_windows_start_synchronously(self):
+        self._launch("win32", script=False)
+        self._launch("linux")
+
+
 class ResourceSchedulerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="mlog-resources-")
