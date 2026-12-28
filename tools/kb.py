@@ -430,11 +430,11 @@ def _data_summaries() -> list[tuple[str, str]]:
 
 
 def _corpus(*, pool=None, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
-    files: list[tuple[Path, str]] = []
-    for rel in DOC_FILES:
-        p = ROOT / rel
-        if p.is_file():
-            files.append((p, "doc"))
+    # Use the snapshot's existing pool for the fixed documents too.
+    # Consume checks in allowlist order so the first path still wins.
+    docs = [ROOT / rel for rel in DOC_FILES]
+    present = (pool.map if pool is not None else map)(Path.is_file, docs)
+    files = [(p, "doc") for p, exists in zip(docs, present) if exists]
     for pattern in DOC_GLOBS:
         for p in sorted(ROOT.glob(pattern)):
             if p.is_file() and not any(part in EXCLUDE_DIRS for part in p.parts):

@@ -138,8 +138,10 @@ def table(force: bool = False) -> dict[str, list[str]]:
 
 def matches(query: str) -> list[tuple[str, list[str]]]:
     """Longest-first, non-overlapping Chinese terms found in ``query``."""
+    if not CJK.search(query):
+        return []
     t = table()
-    if not t or not CJK.search(query):
+    if not t:
         return []
     keys = sorted(t, key=len, reverse=True)
     taken = [False] * len(query)

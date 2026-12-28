@@ -317,14 +317,10 @@ def _source_hashes(sources, roots, pool):
         digest = hashlib.sha256(safe.read_bytes()).hexdigest()
         return (kb._rel(safe) if rel is None else rel, safe, digest)
 
-    # Ordered results reserve even a rejected alias before any file read.
-    # Data entries have independent manifest names and do not participate
-    # in document deduplication. Bound queued work on large input indexes.
-    size = 32 if pool else 1
-    for start in range(0, len(sources), size):
-        batch = sources[start:start + size]
+    def reserve(batch):
+        # Reserve each canonical spelling on the caller before its read,
+        # even if the link check later rejects it. Data names are independent.
         resolved_paths = ordered_map(_resolve_source, (p for p, _ in batch))
-        accepted = []
         for (path, rel), resolved in zip(batch, resolved_paths):
             if resolved is None:
                 continue
@@ -333,8 +329,14 @@ def _source_hashes(sources, roots, pool):
                 if key in seen:
                     continue
                 seen.add(key)
-            accepted.append((path, rel, resolved))
-        for row in ordered_map(fingerprint, accepted):
+            yield path, rel, resolved
+
+    # Feed the pool as ordered resolutions arrive, without waiting for
+    # the slowest path in the batch. Keep both passes bounded.
+    size = 32 if pool else 1
+    for start in range(0, len(sources), size):
+        batch = sources[start:start + size]
+        for row in ordered_map(fingerprint, reserve(batch)):
             if row is not None:
                 yield row
 

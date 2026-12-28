@@ -27,6 +27,40 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def test_non_cjk_queries_skip_the_expansion_table(self):
+        import cjken
+
+        with patch.dict(os.environ, {"MLOG_NO_EXPAND": ""}), \
+                patch.object(cjken, "table", return_value={"处理器": ["processor"]}) as table:
+            for query in ("Mindustry logic processor", "LExecutor.java:10", "logic → control"):
+                self.assertEqual(cjken.expand(query), (query, []))
+            table.assert_not_called()
+            self.assertEqual(cjken.expand("logic 处理器"),
+                             ("logic 处理器 processor", [("处理器", ["processor"])]))
+            table.assert_called_once_with()
+
+    def test_pooled_document_checks_keep_order_and_recheck_missing_files(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=2) as pool:
+            root = Path(directory)
+            names = ["z.md", "missing.md", "a.md", "z.md"]
+            (root / "z.md").write_bytes(b"z")
+            (root / "a.md").write_bytes(b"a")
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(kb, "KNOWLEDGE_DIR", root / "knowledge"),
+                patch.object(kb, "DOC_FILES", names),
+                patch.object(kb, "DOC_GLOBS", []),
+            ):
+                def paths():
+                    return [p.name for p, _ in kb._corpus(pool=pool, resolve_aliases=False)]
+
+                self.assertEqual(paths(), ["z.md", "a.md", "z.md"])
+                (root / "missing.md").write_bytes(b"found")
+                self.assertEqual(paths(), names)
+                self.assertEqual(kb._corpus(pool=pool), kb._corpus())
+
     def test_git_identity_observes_edits_during_parallel_hashing(self):
         from concurrent.futures import ThreadPoolExecutor
         import hashlib

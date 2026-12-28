@@ -24,11 +24,11 @@ import sys
 
 
 # On Windows a cancelled stdio request leaves the next caller paying for
-# another Python process. Overlap independent imports only. Keep scheduler
-# creation and all reads on their normal call paths.
+# another Python process. Overlap independent imports, finishing mandatory
+# scheduler initialization before reading the first request.
 def _prepare_types():
-    import dataclasses
     import typing
+    import dataclasses
     from concurrent.futures import ThreadPoolExecutor
 
 
@@ -64,10 +64,47 @@ _MCP_AUTHOR_LOCK = threading.Lock()
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+
+def _local_stdio_module(filename):
+    if not _startup or sys.path[0] != str(HERE):
+        return False
+    import stat
+    try:
+        return stat.S_ISREG((HERE / filename).lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _import_scheduler():
+    global _resource_scheduler
+    if _startup:
+        # dataclasses consults sys.modules directly. Wait for typing.ClassVar
+        # before decorating requests, even when the types worker is still busy.
+        import typing
+    import mlog_resource_scheduler as _resource_scheduler
+
+
+def _prepare_scheduler():
+    global _scheduler_error
+    try:
+        _import_scheduler()
+    except BaseException as exc:
+        # The scheduler owns SQLite setup. Propagate its failure without retrying.
+        _scheduler_error = exc
+
+
+_scheduler_error = None
+_parallel_scheduler = _local_stdio_module("mlog_resource_scheduler.py")
+if _parallel_scheduler:
+    job = threading.Thread(target=_prepare_scheduler, name="stdio-scheduler")
+    job.start()
+    _startup.append(job)
+
 import subprocess  # Compatibility patch point for existing worker supervision clients.
 from mlogent.paths import TOOLS_ROOT, WORKSPACE_ROOT  # noqa: E402
 from mlogent.mcp import queries as _queries  # noqa: E402
-import mlog_resource_scheduler as _resource_scheduler  # noqa: E402
+if not _parallel_scheduler:
+    _import_scheduler()
 
 HERE = TOOLS_ROOT
 
@@ -1044,4 +1081,6 @@ def main():
 if __name__ == "__main__":
     for job in _startup:
         job.join()
+    if _scheduler_error is not None:
+        raise _scheduler_error
     raise SystemExit(main())
