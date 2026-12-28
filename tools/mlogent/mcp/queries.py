@@ -6,6 +6,7 @@ from collections import OrderedDict
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
@@ -68,7 +69,6 @@ def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP):
     """Use exact structured facts first, then the unified knowledge retriever."""
     import json
     from pathlib import Path
-    import kb_grep
     import kb_mode
     import official_terms
     # Validate before structured lookup or the optional-runtime fallback can
@@ -154,6 +154,7 @@ def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP):
         # A dependency-free Keyword fallback is valid only when the caller
         # left engine selection to automatic detection.
 
+    import kb_grep
     hits = kb_grep.search(expanded, k=max(k, 20), include_docs=(kind == "all"))
     # Apply the same version/domain/status filters to the no-index fallback.
     try:
@@ -188,30 +189,67 @@ def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP):
                                   "Mod content needs its own matching locale bundle."}
 
 
-def _git_identity(root: Path) -> tuple[str, bool]:
+def _may_have_git(root: Path) -> bool:
+    # Do not spawn a Git process on every Windows release lookup.
+    # Any override, worktree marker, bare repository or uncertainty
+    # leaves discovery to Git. Never infer a clean revision here.
+    if os.name != "nt" or not root.is_absolute() or any(k.startswith("GIT_") for k in os.environ):
+        return True
     try:
-        revision = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
-                                  check=True, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace").stdout.strip()
-        dirty = bool(subprocess.run(["git", "-C", str(root), "status", "--porcelain"],
-                                    check=True, capture_output=True, text=True,
-                                    encoding="utf-8", errors="replace").stdout.strip())
-        return revision, dirty
-    except (OSError, subprocess.CalledProcessError):
-        # Release ZIPs intentionally omit .git. The release builder writes
-        # this provenance only after checking a clean, full Git revision and
-        # binding the payload to its verified knowledge-corpus manifest.
+        root = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return True
+    for base in (root, *root.parents):
+        for marker in (".git", "HEAD"):
+            try:
+                (base / marker).lstat()
+                return True
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return True
+    return False
+
+
+def _checkout_status(root: Path) -> tuple[str, bool]:
+    # A single Git process reports both HEAD and dirtiness. Do not cache
+    # across requests, skip untracked paths, or read loose refs directly.
+    command = ["git", "-C", str(root)]
+    result = subprocess.run(command + ["status", "--porcelain=v2", "--branch",
+                                       "--no-ahead-behind", "-z"], capture_output=True)
+    if not result.returncode:
+        records = result.stdout.split(b"\0")
+        if records and records[-1] == b"" and re.fullmatch(
+                rb"# branch[.]oid ([0-9a-f]{40}|[0-9a-f]{64})", records[0]):
+            revision = records[0].split()[-1].decode("ascii")
+            return revision, any(row and not row.startswith(b"# ") for row in records)
+    # Older Git versions and unborn branches keep the original behavior.
+    revision = subprocess.run(command + ["rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+    status = subprocess.run(command + ["status", "--porcelain"], check=True, capture_output=True)
+    return revision.stdout.strip(), bool(status.stdout.strip())
+
+
+def _git_identity(root: Path) -> tuple[str, bool]:
+    if _may_have_git(root):
         try:
-            metadata = json.loads((root / "RELEASE-METADATA.json").read_text(encoding="utf-8"))
-            revision = metadata.get("source_revision")
-            if (metadata.get("schema") == "mlogent-release-metadata/v1"
-                    and isinstance(revision, str) and len(revision) == 40
-                    and all(ch in "0123456789abcdef" for ch in revision.lower())
-                    and metadata.get("source_worktree_dirty") is False):
-                return revision, False
-        except (OSError, ValueError, TypeError):
+            return _checkout_status(root)
+        except (OSError, subprocess.CalledProcessError):
             pass
-        return "unknown", True
+    # Release ZIPs intentionally omit .git. The release builder writes
+    # this provenance only after checking a clean, full Git revision and
+    # binding the payload to its verified knowledge-corpus manifest.
+    try:
+        metadata = json.loads((root / "RELEASE-METADATA.json").read_text(encoding="utf-8"))
+        revision = metadata.get("source_revision")
+        if (metadata.get("schema") == "mlogent-release-metadata/v1"
+                and isinstance(revision, str) and len(revision) == 40
+                and all(ch in "0123456789abcdef" for ch in revision.lower())
+                and metadata.get("source_worktree_dirty") is False):
+            return revision, False
+    except (OSError, ValueError, TypeError):
+        pass
+    return "unknown", True
 
 
 def _manifest_sha256(records: list[tuple[str, str]]) -> str:
@@ -239,10 +277,8 @@ def _safe_source_path(path: Path, roots: list[Path]) -> Path | None:
 def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...],
                        checked_dirs: set[str] | None = None,
                        seen_sources: set[str] | None = None) -> Path | None:
-    raw = path.absolute()
-    try:
-        resolved = path.resolve(strict=True)
-    except (OSError, RuntimeError):
+    resolved = _resolve_source(path)
+    if resolved is None:
         return None
     # As in kb._corpus, the first spelling wins before checking links.
     # A rejected alias must never be replaced by a later candidate.
@@ -251,6 +287,18 @@ def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...],
         if key in seen_sources:
             return None
         seen_sources.add(key)
+    return _checked_path(path, resolved, allowed_roots, checked_dirs)
+
+
+def _resolve_source(path):
+    try:
+        return path.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+
+
+def _checked_path(path, resolved, allowed_roots, checked_dirs):
+    raw = path.absolute()
     if raw.is_symlink() or not any(resolved == root or root in resolved.parents for root in allowed_roots):
         return None
     # Only canonical paths share parent checks within this snapshot.
@@ -267,6 +315,62 @@ def _safe_source_under(path: Path, allowed_roots: tuple[Path, ...],
     return resolved
 
 
+def _snapshot_io():
+    # On Windows metadata I/O can dominate the first search after restart.
+    # Scope both the pool and its directory checks to exactly one request.
+    if os.name == "nt":
+        from concurrent.futures import ThreadPoolExecutor
+        return ThreadPoolExecutor(max_workers=12, thread_name_prefix="kb-source")
+    from contextlib import nullcontext
+    return nullcontext()
+
+
+def _source_hashes(sources, roots, pool):
+    """Strictly resolve and hash live files. Only the caller handles aliases."""
+    import kb
+
+    seen = set()
+    local = threading.local()
+    ordered_map = pool.map if pool else map
+
+    def fingerprint(item):
+        path, rel, resolved = item
+        if not hasattr(local, "checked"):
+            local.checked = set()
+        # A previously verified parent can be redirected while a batch
+        # is queued. Re-check cached directories at the point of use.
+        if pool:
+            live = _resolve_source(path)
+            if live is None or str(live) != str(resolved):
+                return None
+        safe = _checked_path(path, resolved, roots, local.checked)
+        if safe is None or (rel is not None and not safe.is_file()):
+            return None
+        digest = hashlib.sha256(safe.read_bytes()).hexdigest()
+        return (kb._rel(safe) if rel is None else rel, safe, digest)
+
+    # Ordered results reserve even a rejected alias before any file read.
+    # Data entries have independent manifest names and do not participate
+    # in document deduplication. Bound queued work on large input indexes.
+    size = 32 if pool else 1
+    for start in range(0, len(sources), size):
+        batch = sources[start:start + size]
+        resolved_paths = ordered_map(_resolve_source, (p for p, _ in batch))
+        accepted = []
+        for (path, rel), resolved in zip(batch, resolved_paths):
+            if resolved is None:
+                continue
+            if rel is None:
+                key = str(resolved)
+                if key in seen:
+                    continue
+                seen.add(key)
+            accepted.append((path, rel, resolved))
+        for row in ordered_map(fingerprint, accepted):
+            if row is not None:
+                yield row
+
+
 def _knowledge_snapshot() -> dict:
     """Return the same source manifest identity recorded by the KB builder."""
     import kb
@@ -276,36 +380,33 @@ def _knowledge_snapshot() -> dict:
     # Resolve fixed roots once per snapshot. Each candidate still needs
     # its own link check, strict resolution, containment check and live hash.
     roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
-    checked_dirs: set[str] = set()
-    seen_sources: set[str] = set()
-    partial_source_snapshot = False
-    try:
-        corpus = kb._corpus(resolve_aliases=False)
-    except SystemExit:
-        # An extracted release can have an incomplete Unicode filename set.
-        # Keep Compact Search usable for intact files, but mark its source view
-        # partial; hit-level hashes below decide whether a reference is safe.
-        corpus = kb._corpus(allow_missing_articles=True, resolve_aliases=False)
-        partial_source_snapshot = True
-    for path, _kind in corpus:
-        safe_path = _safe_source_under(path, roots, checked_dirs, seen_sources)
-        if safe_path is None:
-            continue
-        rel = kb._rel(safe_path)
-        allowed_paths[rel] = safe_path
-        records.append((rel, hashlib.sha256(safe_path.read_bytes()).hexdigest()))
-    index_path = kb.KNOWLEDGE_DIR / "index.json"
-    index_bytes = index_path.read_bytes()
-    knowledge_index_sha256 = hashlib.sha256(index_bytes).hexdigest()
-    index = json.loads(index_bytes.decode("utf-8"))
-    for entry in index.get("data", []):
-        rel = entry.get("path")
-        path = kb.ROOT / rel if isinstance(rel, str) else None
-        safe_path = _safe_source_under(path, roots, checked_dirs) if path is not None else None
-        if safe_path is not None and safe_path.is_file():
-            allowed_paths[rel] = safe_path
-            records.append((rel, hashlib.sha256(safe_path.read_bytes()).hexdigest()))
-    revision, dirty = _git_identity(kb.ROOT)
+    with _snapshot_io() as pool:
+        identity = pool.submit(_git_identity, kb.ROOT) if pool else None
+        partial_source_snapshot = False
+        try:
+            corpus = kb._corpus(resolve_aliases=False, pool=pool)
+        except SystemExit:
+            # An extracted release can have an incomplete Unicode filename set.
+            # Keep Compact Search usable for intact files, but mark its source view
+            # partial; hit-level hashes below decide whether a reference is safe.
+            corpus = kb._corpus(allow_missing_articles=True, resolve_aliases=False, pool=pool)
+            partial_source_snapshot = True
+        index_path = kb.KNOWLEDGE_DIR / "index.json"
+        index_bytes = index_path.read_bytes()
+        knowledge_index_sha256 = hashlib.sha256(index_bytes).hexdigest()
+        index = json.loads(index_bytes.decode("utf-8"))
+        sources = [(path, None) for path, _kind in corpus]
+        for entry in index.get("data", []):
+            rel = entry.get("path")
+            if isinstance(rel, str):
+                sources.append((kb.ROOT / rel, rel))
+        # A short manifest stays on the caller thread. Only queued
+        # batches have a scheduling gap between resolution and use.
+        reads = pool if len(sources) >= 12 else None
+        for rel, path, digest in _source_hashes(sources, roots, reads):
+            allowed_paths[rel] = path
+            records.append((rel, digest))
+        revision, dirty = identity.result() if identity else _git_identity(kb.ROOT)
     corpus_sha = _manifest_sha256(records)
     index_info = {"state": "missing", "corpus_sha256": None,
                   "source_revision": None, "schema_version": None,

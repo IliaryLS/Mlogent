@@ -2,8 +2,6 @@
 import json
 import re
 import time
-import urllib.error
-import urllib.request
 
 MAPS_SCHEMA = {
     "name": "world_wayzer_maps",
@@ -35,6 +33,8 @@ def maps(client, args):
 
 
 def switch(client, map_id):
+    import urllib.request
+
     endpoint = "https://api.mindustry.top/maps/{}.json".format(map_id)
     try:
         request = urllib.request.Request(endpoint,headers={"Accept":"application/json"})
