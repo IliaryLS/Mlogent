@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import OrderedDict, deque
 import hashlib
 import json
 import os
@@ -288,9 +288,27 @@ def _snapshot_io():
     # Scope both the pool and its directory checks to exactly one request.
     if os.name == "nt":
         from concurrent.futures import ThreadPoolExecutor
-        return ThreadPoolExecutor(max_workers=12, thread_name_prefix="kb-source")
+        return ThreadPoolExecutor(max_workers=16, thread_name_prefix="kb-source")
     from contextlib import nullcontext
     return nullcontext()
+
+
+def _ordered_source_map(pool, fn, items):
+    """Bound work in flight and replenish the queue in input order."""
+    if not pool:
+        yield from map(fn, items)
+        return
+    pending = deque()
+    try:
+        for item in items:
+            pending.append(pool.submit(fn, item))
+            if len(pending) >= 32:
+                yield pending.popleft().result()
+        while pending:
+            yield pending.popleft().result()
+    finally:
+        for job in pending:
+            job.cancel()
 
 
 def _source_hashes(sources, roots, pool):
@@ -298,30 +316,30 @@ def _source_hashes(sources, roots, pool):
     import kb
 
     seen = set()
-    local = threading.local()
-    ordered_map = pool.map if pool else map
+    # Share confirmed canonical parents only during this traversal. Workers
+    # can redundantly check a directory, but only add it after verifying
+    # every ancestor. Alternate spellings never consult the shared set.
+    checked = set()
 
     def fingerprint(item):
         path, rel, resolved = item
-        if not hasattr(local, "checked"):
-            local.checked = set()
-        # A previously verified parent can be redirected while a batch
+        # A previously verified parent can be redirected while a read
         # is queued. Re-check cached directories at the point of use.
         if pool:
             live = _resolve_source(path)
             if live is None or str(live) != str(resolved):
                 return None
-        safe = _checked_path(path, resolved, roots, local.checked)
+        safe = _checked_path(path, resolved, roots, checked)
         if safe is None or (rel is not None and not safe.is_file()):
             return None
         digest = hashlib.sha256(safe.read_bytes()).hexdigest()
         return (kb._rel(safe) if rel is None else rel, safe, digest)
 
-    def reserve(batch):
+    def reserve():
         # Reserve each canonical spelling on the caller before its read,
         # even if the link check later rejects it. Data names are independent.
-        resolved_paths = ordered_map(_resolve_source, (p for p, _ in batch))
-        for (path, rel), resolved in zip(batch, resolved_paths):
+        resolved_paths = _ordered_source_map(pool, _resolve_source, (p for p, _ in sources))
+        for (path, rel), resolved in zip(sources, resolved_paths):
             if resolved is None:
                 continue
             if rel is None:
@@ -331,15 +349,9 @@ def _source_hashes(sources, roots, pool):
                 seen.add(key)
             yield path, rel, resolved
 
-    # Feed the pool as ordered resolutions arrive, without waiting for
-    # the slowest path in the batch. Keep both passes bounded.
-    size = 32 if pool else 1
-    for start in range(0, len(sources), size):
-        batch = sources[start:start + size]
-        for row in ordered_map(fingerprint, reserve(batch)):
-            if row is not None:
-                yield row
-
+    for row in _ordered_source_map(pool, fingerprint, reserve()):
+        if row is not None:
+            yield row
 
 def _knowledge_snapshot() -> dict:
     """Return the same source manifest identity recorded by the KB builder."""
