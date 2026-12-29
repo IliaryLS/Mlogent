@@ -61,6 +61,150 @@ class McpKnowledgeAccess(unittest.TestCase):
                 self.assertEqual(paths(), names)
                 self.assertEqual(kb._corpus(pool=pool), kb._corpus())
 
+    def test_nested_knowledge_read_observes_caller_cancellation(self):
+        from contextlib import closing
+        import threading
+        import mlog_resource_scheduler as resources
+
+        with tempfile.TemporaryDirectory() as tmp:
+            scheduler = resources.ResourceScheduler(Path(tmp) / "scheduler.db")
+            grant = scheduler._attempt_grant
+            for stage in ("queued", "owned", "ranking"):
+                token = threading.Event()
+                reader = stage == "owned"
+                outer = resources.ResourceRequest(
+                    "caller", "reader", "knowledge" if reader else "static_pool",
+                    str(kb.DB_PATH.resolve()) if reader else "host",
+                    "read", cancellation_token=token)
+
+                def attempt(request, *args, **kwargs):
+                    if stage == "queued":
+                        token.set()
+                    return grant(request, *args, **kwargs)
+
+                def rank(*args, **kwargs):
+                    if stage == "ranking":
+                        token.set()
+                    return []
+
+                with (
+                    self.subTest(stage=stage),
+                    patch.object(resources, "SCHEDULER", scheduler),
+                    scheduler.hold_many([outer]),
+                    patch.object(scheduler, "_attempt_grant", side_effect=attempt),
+                    patch.object(kb, "_search_unlocked", side_effect=rank) as called,
+                ):
+                    if reader:
+                        token.set()
+                    with self.assertRaises(resources.ResourceCancelled):
+                        kb.search("processor", mode="sparse")
+                    self.assertEqual(called.call_count, int(stage == "ranking"))
+                with closing(scheduler._connect()) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM resource_requests").fetchone()[0], 0)
+
+    def test_compact_search_rechecks_cancellation_after_git(self):
+        import threading
+        import mlog_resource_scheduler as resources
+
+        token = threading.Event()
+        outer = resources.ResourceRequest("caller", "reader", "static_pool", "host", "read",
+                                           cancellation_token=token)
+
+        class Pending:
+            def result(self):
+                token.set()
+                return "a" * 40, False
+
+        snapshot = {"index": {"state": "available"}, "_pending_git": Pending()}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            resources.ResourceScheduler(Path(tmp) / "scheduler.db").hold_many([outer]),
+            patch.object(queries, "_structured_lookup", return_value=None),
+            patch.object(queries, "_knowledge_snapshot", return_value=snapshot),
+            patch.object(queries, "_knowledge_legacy", return_value={"mode": "sparse", "hits": []}),
+            patch.object(queries, "_issue_reference") as issue,
+        ):
+            with self.assertRaises(resources.ResourceCancelled):
+                queries._compact_search({"query": "processor"})
+            issue.assert_not_called()
+
+    def test_compact_search_rechecks_the_actual_index_before_ranking(self):
+        from contextlib import closing
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "index.json").write_bytes(b"{}")
+            db, other = root / "active.db", root / "new.db"
+            manifest = queries._manifest_sha256([])
+            original_open = kb._open
+
+            def build(path, revision, corpus):
+                with closing(sqlite3.connect(path)) as conn:
+                    if corpus is not None:
+                        conn.execute("CREATE TABLE index_meta(key TEXT PRIMARY KEY, value TEXT)")
+                        conn.executemany("INSERT INTO index_meta VALUES (?, ?)",
+                                         [("source_revision", revision), ("corpus_manifest_sha256", corpus)])
+                        conn.commit()
+
+            def publish():
+                # Initial metadata has been read. This is the connection
+                # opened for ranking, after any wait for the knowledge lease.
+                other.replace(db)
+                return original_open()
+
+            for corpus in (manifest, "stale", None):
+                with (
+                    self.subTest(corpus=corpus),
+                    patch.object(kb, "ROOT", root),
+                    patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.object(kb, "DB_PATH", db),
+                    patch.object(kb, "_corpus", return_value=[]),
+                    patch.object(kb, "_open", side_effect=publish) as opened,
+                    patch.object(kb, "_scope_clause", side_effect=AssertionError("ranked a new index")) as scope,
+                    patch.object(queries, "_git_identity", return_value=("a" * 40, False)),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_issue_reference") as issue,
+                ):
+                    db.unlink(missing_ok=True)
+                    build(db, "a" * 40, manifest)
+                    build(other, "b" * 40, corpus)
+                    result = queries._compact_search({"query": "processor", "_index_guard": None})
+                    opened.assert_called_once()
+                    scope.assert_not_called()
+                    issue.assert_not_called()
+                    self.assertEqual(result["status"], "stale_index" if corpus is not None else "index_error")
+                    self.assertEqual(result["snapshot"]["source_revision"], "a" * 40)
+                    if corpus is not None:
+                        self.assertEqual(result["snapshot"]["index"]["source_revision"], "b" * 40)
+                    self.assertEqual(result["hits"], [])
+
+    def test_index_guard_and_ranking_share_one_transaction(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.execute("CREATE TABLE index_meta (key TEXT, value TEXT)")
+        connection.execute("INSERT INTO index_meta VALUES ('source_revision', 'original')")
+        connection.commit()
+        phases = []
+
+        def check(meta):
+            self.assertEqual(meta, {"source_revision": "original"})
+            self.assertTrue(connection.in_transaction)
+            phases.append("identity")
+
+        def rank(*args):
+            self.assertTrue(connection.in_transaction)
+            phases.append("ranking")
+            raise RuntimeError("stop before materializing hits")
+
+        with patch.object(kb, "_open", return_value=connection), patch.object(kb, "_scope_clause", rank):
+            with self.assertRaisesRegex(RuntimeError, "stop before materializing hits"):
+                kb._search_unlocked("processor", mode="sparse", _index_guard=check)
+        self.assertEqual(phases, ["identity", "ranking"])
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
+
     def test_compact_search_joins_source_check_before_reply_and_on_error(self):
         from concurrent.futures import ThreadPoolExecutor
         import threading

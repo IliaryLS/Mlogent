@@ -682,11 +682,12 @@ def _build_unlocked(quiet: bool = False, output: Path | None = None) -> dict:
 
 
 def _knowledge_request(operation, *, timeout):
-    from mlog_resource_scheduler import ResourceRequest, current_resource_principal
+    from mlog_resource_scheduler import ResourceRequest, current_cancellation_token, current_resource_principal
     return ResourceRequest(task_id="kb-" + uuid.uuid4().hex,
                            principal=current_resource_principal() or "knowledge-service",
                            resource_type="knowledge", resource_id=str(DB_PATH.resolve()),
                            operation=operation, timeout=timeout,
+                           cancellation_token=current_cancellation_token() if operation == "read" else None,
                            capacity=4 if operation == "read" else 1, queue_limit=8)
 
 
@@ -822,7 +823,7 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
                      rerank: bool = False, candidates: int | None = None,
                      *, scope: str = "knowledge", version: str | None = None,
                      domain: str | None = None, status: str | None = None,
-                     mode: str | None = None) -> list[dict]:
+                     mode: str | None = None, _index_guard=None) -> list[dict]:
     """A/B/C 三开关默认全开（KB_ONLY_KNOWLEDGE / KB_DEDUPE_FILE / KB_ASCII_BOOST 置 0 回退）。
 
     返回项里的 score 是 RRF 融合分（名次派生，区分度天生只有百分之几），sim 是与问题的
@@ -836,11 +837,27 @@ def _search_unlocked(query: str, k: int = 6, kind: str | None = None,
     if candidates is None:
         candidates = CANDIDATES
     from contextlib import closing
-    with closing(_open()) as conn:
+    try:
+        database = _open()
+    except (OSError, sqlite3.Error, SystemExit):
+        if _index_guard is not None:
+            _index_guard(None)
+        raise
+    with closing(database) as conn:
         if os.name == "nt" and retrieval_mode == "sparse":
             # A per-connection ceiling, not a cache of results or an immutable
             # index. SQLite still owns locking and may disable or cap mappings.
             conn.execute("PRAGMA mmap_size = 67108864")
+        # A writer can publish a new index before we acquire the read
+        # lease. Pin the metadata and ranked rows to one read transaction.
+        if _index_guard is not None and not conn.in_transaction:
+            conn.execute("BEGIN")
+        if _index_guard is not None:
+            try:
+                active_meta = dict(conn.execute("SELECT key,value FROM index_meta"))
+            except sqlite3.Error:
+                active_meta = None
+            _index_guard(active_meta)
         where, args = _scope_clause(kind, scope)
         columns = {row[1] for row in conn.execute("PRAGMA table_info(chunks)")}
         select_meta = ",meta_json,content_hash" if {"meta_json", "content_hash"} <= columns else ",NULL,NULL"
@@ -1008,7 +1025,7 @@ def search(query: str, k: int = 6, kind: str | None = None,
            rerank: bool = False, candidates: int | None = None, *,
            scope: str = "knowledge", version: str | None = None,
            domain: str | None = None, status: str | None = None,
-           mode: str | None = None) -> list[dict]:
+           mode: str | None = None, _index_guard=None) -> list[dict]:
     if kind == "code":
         # Backward-compatible CLI path, now backed by the independent Python
         # AST repository index instead of the Knowledge DB.
@@ -1018,14 +1035,17 @@ def search(query: str, k: int = 6, kind: str | None = None,
     request = _knowledge_request("read", timeout=30)
     if mode is not None and mode not in ("hybrid", "dense", "sparse"):
         raise ValueError("mode must be hybrid, dense or sparse")
-    if SCHEDULER.owns_current_resource("knowledge", request.resource_id):
-        return _search_unlocked(query, k, kind, rerank, candidates,
+    from contextlib import nullcontext
+    owned = SCHEDULER.owns_current_resource("knowledge", request.resource_id)
+    # Reuse an outer lease, including its cancellation signal. Check again
+    # after ranking so a late cancellation cannot publish the result.
+    request.check_cancelled()
+    with (nullcontext() if owned else SCHEDULER.hold(request)):
+        hits = _search_unlocked(query, k, kind, rerank, candidates,
                                 scope=scope, version=version, domain=domain, status=status,
-                                mode=mode)
-    with SCHEDULER.hold(request):
-        return _search_unlocked(query, k, kind, rerank, candidates,
-                                scope=scope, version=version, domain=domain, status=status,
-                                mode=mode)
+                                mode=mode, _index_guard=_index_guard)
+    request.check_cancelled()
+    return hits
 
 
 def _format(results: list[dict]) -> str:

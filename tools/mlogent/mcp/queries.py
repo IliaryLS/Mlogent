@@ -65,7 +65,37 @@ def fidelity(args):
 _NOT_LOOKED_UP = object()
 
 
-def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP):
+class _IndexChanged(RuntimeError):
+    def __init__(self, current):
+        super().__init__("Knowledge index changed before ranking")
+        self.current = current
+
+
+def _index_info(meta, corpus_sha):
+    if meta is None:
+        return {"state": "invalid", "corpus_sha256": None,
+                "source_revision": None, "schema_version": None,
+                "chunker_version": None, "embedding_model": None,
+                "embedding_dimensions": None, "source_worktree_dirty": None}
+    return {
+        "state": "available" if meta.get("corpus_manifest_sha256") == corpus_sha else "stale",
+        "corpus_sha256": meta.get("corpus_manifest_sha256"),
+        "source_revision": meta.get("source_revision"),
+        "schema_version": meta.get("schema_version"),
+        "chunker_version": meta.get("chunker_version"),
+        "embedding_model": meta.get("embedding_model"),
+        "embedding_dimensions": meta.get("embedding_dimensions"),
+        "source_worktree_dirty": meta.get("source_worktree_dirty"),
+    }
+
+
+def _check_index(snapshot, meta):
+    current = _index_info(meta, snapshot.get("corpus_sha256"))
+    if current != snapshot["index"]:
+        raise _IndexChanged(current)
+
+
+def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP, checked_snapshot=None):
     """Use exact structured facts first, then the unified knowledge retriever."""
     import json
     from pathlib import Path
@@ -110,20 +140,29 @@ def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP):
     # lexical fallback; absence of optional models degrades to indexed FTS.
     try:
         import kb
-        if kb.DB_PATH.is_file():
+        index_available = kb.DB_PATH.is_file()
+        options = {}
+        if checked_snapshot is not None:
+            if not index_available and checked_snapshot["index"]["state"] != "missing":
+                raise _IndexChanged({"state": "missing"})
+            options["_index_guard"] = lambda meta: _check_index(checked_snapshot, meta)
+        if index_available:
+            from mlog_resource_scheduler import ResourceCancelled
             mode = "sparse"
             cached_model = any(kb.MODELS.glob("models--*bge-small-zh*"))
             if cached_model and kb.LIBS.is_dir():
                 mode = "hybrid"
             try:
                 hits = kb.search(expanded, k=k, scope=kind, version=version,
-                                 domain=domain, status=status, mode=mode, rerank=rerank)
+                                 domain=domain, status=status, mode=mode, rerank=rerank, **options)
+            except (_IndexChanged, ResourceCancelled):
+                raise
             except Exception:
                 if mode != "hybrid":
                     raise
                 mode = "sparse"
                 hits = kb.search(expanded, k=k, scope=kind, version=version,
-                                 domain=domain, status=status, mode=mode, rerank=rerank)
+                                 domain=domain, status=status, mode=mode, rerank=rerank, **options)
             return {"count": len(hits), "mode": mode,
                     "note": "Dense + SQLite FTS5 fused with RRF." if mode == "hybrid"
                             else "SQLite FTS5 only; embedding runtime is unavailable.",
@@ -409,21 +448,9 @@ def _knowledge_snapshot(*, search_pool=None) -> dict:
             uri = kb.DB_PATH.resolve().as_uri() + "?mode=ro"
             with closing(sqlite3.connect(uri, uri=True, timeout=1)) as conn:
                 meta = dict(conn.execute("SELECT key, value FROM index_meta"))
-            index_info = {
-                "state": "available" if meta.get("corpus_manifest_sha256") == corpus_sha else "stale",
-                "corpus_sha256": meta.get("corpus_manifest_sha256"),
-                "source_revision": meta.get("source_revision"),
-                "schema_version": meta.get("schema_version"),
-                "chunker_version": meta.get("chunker_version"),
-                "embedding_model": meta.get("embedding_model"),
-                "embedding_dimensions": meta.get("embedding_dimensions"),
-                "source_worktree_dirty": meta.get("source_worktree_dirty"),
-            }
         except (OSError, sqlite3.Error, ValueError):
-            index_info = {"state": "invalid", "corpus_sha256": None,
-                          "source_revision": None, "schema_version": None,
-                          "chunker_version": None, "embedding_model": None,
-                          "embedding_dimensions": None, "source_worktree_dirty": None}
+            meta = None
+        index_info = _index_info(meta, corpus_sha)
     return {"scope": "knowledge", "corpus_sha256": corpus_sha, **source,
             "index": index_info, "_allowed_paths": allowed_paths}
 
@@ -919,6 +946,7 @@ def _compact_search(args: dict) -> dict:
         index_state = snapshot["index"]["state"]
         stale = index_state == "stale" and structured_fact is None
         invalid = index_state == "invalid" and structured_fact is None
+        changed = False
         if not stale and not invalid:
             requested_offset = args.get("offset", 0)
             if type(requested_offset) is not int or not 0 <= requested_offset <= 20:
@@ -928,15 +956,32 @@ def _compact_search(args: dict) -> dict:
                 raise ValueError("k must be an integer from 1 to 20")
             fetch_args = dict(args)
             fetch_args["k"] = min(20, k + requested_offset)
-            result = _knowledge_legacy(fetch_args, structured_fact=structured_fact)
+            try:
+                result = _knowledge_legacy(fetch_args, structured_fact=structured_fact,
+                                           checked_snapshot=snapshot)
+            except _IndexChanged as error:
+                changed = True
+                snapshot["index"] = error.current
+                invalid = error.current["state"] == "invalid"
+                stale = not invalid
+                if error.current["state"] == "available":
+                    # The corpus can be identical across two distinct revisions.
+                    snapshot["index"]["state"] = "stale"
         pending = snapshot.pop("_pending_git", None)
         if pending is not None:
             snapshot["source_revision"], snapshot["source_worktree_dirty"] = pending.result()
+    # A cancellation can also arrive while waiting for the final source check.
+    from mlog_resource_scheduler import ResourceCancelled, current_cancellation_token
+    cancellation = current_cancellation_token()
+    if cancellation is not None and cancellation.is_set():
+        raise ResourceCancelled("resource request was cancelled")
     if stale:
+        message = ("Knowledge index changed during search; retry with a fresh snapshot." if changed else
+                   "Active index corpus does not match current sources; rebuild or publish a matching index.")
         return {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "unavailable",
                 "status": "stale_index", "degraded": True, "snapshot": snapshot,
                 "hits": [], "official_terms": [], "truncated": False,
-                "error": {"code": "stale_index", "message": "Active index corpus does not match current sources; rebuild or publish a matching index."}}
+                "error": {"code": "stale_index", "message": message}}
     if invalid:
         return {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "unavailable",
                 "status": "index_error", "degraded": True, "snapshot": snapshot,
