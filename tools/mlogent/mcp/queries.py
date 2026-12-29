@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict, deque
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -316,29 +317,24 @@ def _source_hashes(sources, roots, pool):
     import kb
 
     seen = set()
-    # Share confirmed canonical parents only during this traversal. Workers
-    # can redundantly check a directory, but only add it after verifying
-    # every ancestor. Alternate spellings never consult the shared set.
-    checked = set()
 
     def fingerprint(item):
         path, rel, resolved = item
-        # A previously verified parent can be redirected while a read
-        # is queued. Re-check cached directories at the point of use.
+        # Resolution and reading are separate stages. A directory can
+        # change between them, even between two reads on the same worker.
         if pool:
             live = _resolve_source(path)
             if live is None or str(live) != str(resolved):
                 return None
-        safe = _checked_path(path, resolved, roots, checked)
+        safe = _checked_path(path, resolved, roots, checked_dirs=None)
         if safe is None or (rel is not None and not safe.is_file()):
             return None
         digest = hashlib.sha256(safe.read_bytes()).hexdigest()
         return (kb._rel(safe) if rel is None else rel, safe, digest)
 
-    def reserve():
+    def reserve(resolved_paths):
         # Reserve each canonical spelling on the caller before its read,
         # even if the link check later rejects it. Data names are independent.
-        resolved_paths = _ordered_source_map(pool, _resolve_source, (p for p, _ in sources))
         for (path, rel), resolved in zip(sources, resolved_paths):
             if resolved is None:
                 continue
@@ -349,9 +345,15 @@ def _source_hashes(sources, roots, pool):
                 seen.add(key)
             yield path, rel, resolved
 
-    for row in _ordered_source_map(pool, fingerprint, reserve()):
-        if row is not None:
-            yield row
+    # Close both generators explicitly. A read exception can retain the
+    # reservation iterator in its traceback while the pool waits for work.
+    with (
+        closing(_ordered_source_map(pool, _resolve_source, (p for p, _ in sources))) as resolved_paths,
+        closing(_ordered_source_map(pool, fingerprint, reserve(resolved_paths))) as rows,
+    ):
+        for row in rows:
+            if row is not None:
+                yield row
 
 def _knowledge_snapshot() -> dict:
     """Return the same source manifest identity recorded by the KB builder."""
