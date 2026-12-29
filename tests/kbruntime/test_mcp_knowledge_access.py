@@ -35,6 +35,718 @@ from mlogent.mcp import queries
 
 
 class McpKnowledgeAccess(unittest.TestCase):
+    def test_non_cjk_queries_skip_the_expansion_table(self):
+        import cjken
+
+        with patch.dict(os.environ, {"MLOG_NO_EXPAND": ""}), \
+                patch.object(cjken, "table", return_value={"处理器": ["processor"]}) as table:
+            for query in ("Mindustry logic processor", "LExecutor.java:10", "logic → control"):
+                self.assertEqual(cjken.expand(query), (query, []))
+            table.assert_not_called()
+            self.assertEqual(cjken.expand("logic 处理器"),
+                             ("logic 处理器 processor", [("处理器", ["processor"])]))
+            table.assert_called_once_with()
+
+    def test_pooled_document_checks_keep_order_and_recheck_missing_files(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=2) as pool:
+            root = Path(directory)
+            names = ["z.md", "missing.md", "a.md", "z.md"]
+            (root / "z.md").write_bytes(b"z")
+            (root / "a.md").write_bytes(b"a")
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(kb, "KNOWLEDGE_DIR", root / "knowledge"),
+                patch.object(kb, "DOC_FILES", names),
+                patch.object(kb, "DOC_GLOBS", []),
+            ):
+                def paths():
+                    return [p.name for p, _ in kb._corpus(pool=pool, resolve_aliases=False)]
+
+                self.assertEqual(paths(), ["z.md", "a.md", "z.md"])
+                (root / "missing.md").write_bytes(b"found")
+                self.assertEqual(paths(), names)
+                self.assertEqual(kb._corpus(pool=pool), kb._corpus())
+
+    def test_nested_knowledge_read_observes_caller_cancellation(self):
+        from contextlib import closing
+        import threading
+        import mlog_resource_scheduler as resources
+
+        with tempfile.TemporaryDirectory() as tmp:
+            scheduler = resources.ResourceScheduler(Path(tmp) / "scheduler.db")
+            grant = scheduler._attempt_grant
+            for stage in ("queued", "owned", "ranking"):
+                token = threading.Event()
+                reader = stage == "owned"
+                outer = resources.ResourceRequest(
+                    "caller", "reader", "knowledge" if reader else "static_pool",
+                    str(kb.DB_PATH.resolve()) if reader else "host",
+                    "read", cancellation_token=token)
+
+                def attempt(request, *args, **kwargs):
+                    if stage == "queued":
+                        token.set()
+                    return grant(request, *args, **kwargs)
+
+                def rank(*args, **kwargs):
+                    if stage == "ranking":
+                        token.set()
+                    return []
+
+                with (
+                    self.subTest(stage=stage),
+                    patch.object(resources, "SCHEDULER", scheduler),
+                    scheduler.hold_many([outer]),
+                    patch.object(scheduler, "_attempt_grant", side_effect=attempt),
+                    patch.object(kb, "_search_unlocked", side_effect=rank) as called,
+                ):
+                    if reader:
+                        token.set()
+                    with self.assertRaises(resources.ResourceCancelled):
+                        kb.search("processor", mode="sparse")
+                    self.assertEqual(called.call_count, int(stage == "ranking"))
+                with closing(scheduler._connect()) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM resource_requests").fetchone()[0], 0)
+
+    def test_compact_search_rechecks_cancellation_after_git(self):
+        import threading
+        import mlog_resource_scheduler as resources
+
+        token = threading.Event()
+        outer = resources.ResourceRequest("caller", "reader", "static_pool", "host", "read",
+                                           cancellation_token=token)
+
+        class Pending:
+            def result(self):
+                token.set()
+                return "a" * 40, False
+
+        snapshot = {"index": {"state": "available"}, "_pending_git": Pending()}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            resources.ResourceScheduler(Path(tmp) / "scheduler.db").hold_many([outer]),
+            patch.object(queries, "_structured_lookup", return_value=None),
+            patch.object(queries, "_knowledge_snapshot", return_value=snapshot),
+            patch.object(queries, "_knowledge_legacy", return_value={"mode": "sparse", "hits": []}),
+            patch.object(queries, "_issue_reference") as issue,
+        ):
+            with self.assertRaises(resources.ResourceCancelled):
+                queries._compact_search({"query": "processor"})
+            issue.assert_not_called()
+
+    def test_compact_search_rechecks_the_actual_index_before_ranking(self):
+        from contextlib import closing
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "index.json").write_bytes(b"{}")
+            db, other = root / "active.db", root / "new.db"
+            manifest = queries._manifest_sha256([])
+            original_open = kb._open
+
+            def build(path, revision, corpus):
+                with closing(sqlite3.connect(path)) as conn:
+                    if corpus is not None:
+                        conn.execute("CREATE TABLE index_meta(key TEXT PRIMARY KEY, value TEXT)")
+                        conn.executemany("INSERT INTO index_meta VALUES (?, ?)",
+                                         [("source_revision", revision), ("corpus_manifest_sha256", corpus)])
+                        conn.commit()
+
+            def publish():
+                # Initial metadata has been read. This is the connection
+                # opened for ranking, after any wait for the knowledge lease.
+                other.replace(db)
+                return original_open()
+
+            for corpus in (manifest, "stale", None):
+                with (
+                    self.subTest(corpus=corpus),
+                    patch.object(kb, "ROOT", root),
+                    patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.object(kb, "DB_PATH", db),
+                    patch.object(kb, "_corpus", return_value=[]),
+                    patch.object(kb, "_open", side_effect=publish) as opened,
+                    patch.object(kb, "_scope_clause", side_effect=AssertionError("ranked a new index")) as scope,
+                    patch.object(queries, "_git_identity", return_value=("a" * 40, False)),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_issue_reference") as issue,
+                ):
+                    db.unlink(missing_ok=True)
+                    build(db, "a" * 40, manifest)
+                    build(other, "b" * 40, corpus)
+                    result = queries._compact_search({"query": "processor", "_index_guard": None})
+                    opened.assert_called_once()
+                    scope.assert_not_called()
+                    issue.assert_not_called()
+                    self.assertEqual(result["status"], "stale_index" if corpus is not None else "index_error")
+                    self.assertEqual(result["snapshot"]["source_revision"], "a" * 40)
+                    if corpus is not None:
+                        self.assertEqual(result["snapshot"]["index"]["source_revision"], "b" * 40)
+                    self.assertEqual(result["hits"], [])
+
+    def test_index_guard_and_ranking_share_one_transaction(self):
+        import sqlite3
+
+        connection = sqlite3.connect(":memory:")
+        connection.execute("CREATE TABLE index_meta (key TEXT, value TEXT)")
+        connection.execute("INSERT INTO index_meta VALUES ('source_revision', 'original')")
+        connection.commit()
+        phases = []
+
+        def check(meta):
+            self.assertEqual(meta, {"source_revision": "original"})
+            self.assertTrue(connection.in_transaction)
+            phases.append("identity")
+
+        def rank(*args):
+            self.assertTrue(connection.in_transaction)
+            phases.append("ranking")
+            raise RuntimeError("stop before materializing hits")
+
+        with patch.object(kb, "_open", return_value=connection), patch.object(kb, "_scope_clause", rank):
+            with self.assertRaisesRegex(RuntimeError, "stop before materializing hits"):
+                kb._search_unlocked("processor", mode="sparse", _index_guard=check)
+        self.assertEqual(phases, ["identity", "ranking"])
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
+
+    def test_compact_search_joins_source_check_before_reply_and_on_error(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import threading
+
+        caller = threading.current_thread()
+        for failure in (None, "lookup", "git"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                (root / "index.json").write_bytes(b"{}")
+                checking = threading.Event()
+                looked_up = threading.Event()
+                finished = threading.Event()
+
+                def identify(path):
+                    self.assertIsNot(threading.current_thread(), caller)
+                    self.assertEqual(path, root)
+                    checking.set()
+                    try:
+                        self.assertTrue(looked_up.wait(2))
+                        if failure == "git":
+                            raise RuntimeError("git failed")
+                        return "a" * 40, True
+                    finally:
+                        finished.set()
+
+                def lookup(args, *, structured_fact, checked_snapshot):
+                    self.assertIs(threading.current_thread(), caller)
+                    self.assertTrue(checking.wait(2))
+                    looked_up.set()
+                    self.assertEqual(args["query"], "processor")
+                    self.assertIsNone(structured_fact)
+                    self.assertEqual(checked_snapshot["index"]["state"], "missing")
+                    self.assertEqual(checked_snapshot["corpus_sha256"], queries._manifest_sha256([]))
+                    if failure == "lookup":
+                        raise RuntimeError("lookup failed")
+                    return {"mode": "sparse", "hits": []}
+
+                with (
+                    patch.object(kb, "ROOT", root),
+                    patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.object(kb, "DB_PATH", root / "missing.db"),
+                    patch.object(kb, "_corpus", return_value=[]),
+                    patch.object(queries, "_snapshot_io", side_effect=lambda: ThreadPoolExecutor(max_workers=1)),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_git_identity", side_effect=identify),
+                    patch.object(queries, "_knowledge_legacy", side_effect=lookup),
+                    patch.object(queries, "_issue_reference") as issue,
+                ):
+                    if failure:
+                        with self.assertRaisesRegex(RuntimeError, failure + " failed"):
+                            queries._compact_search({"query": "processor"})
+                    else:
+                        reply = queries._compact_search({"query": "processor"})
+                        self.assertEqual(reply["snapshot"]["source_revision"], "a" * 40)
+                        self.assertTrue(reply["snapshot"]["source_worktree_dirty"])
+                        self.assertNotIn("_pending_git", json.dumps(reply))
+                    self.assertTrue(finished.is_set())
+                    issue.assert_not_called()
+
+    def test_compact_source_overlap_preserves_index_gate_and_provenance(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "index.json").write_bytes(b"{}")
+            db = root / "index.sqlite3"
+            connect = sqlite3.connect
+
+            def track(*args, **kwargs):
+                connection = connect(*args, **kwargs)
+                opened.append(connection)
+                return connection
+
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(kb, "KNOWLEDGE_DIR", root),
+                patch.object(kb, "DB_PATH", db),
+                patch.object(kb, "_corpus", return_value=[]),
+                patch.object(queries, "_snapshot_io", side_effect=lambda: ThreadPoolExecutor(max_workers=1)),
+                patch.object(queries, "_git_identity", return_value=("b" * 40, True)) as identity,
+                patch.object(queries, "_structured_lookup", return_value=None),
+                patch.object(queries, "_knowledge_legacy") as lookup,
+            ):
+                for code in ("index_error", "stale_index"):
+                    with closing(sqlite3.connect(db)) as cx:
+                        if code == "stale_index":
+                            cx.execute("CREATE TABLE index_meta (key TEXT, value TEXT)")
+                    opened = []
+                    try:
+                        with patch.object(queries.sqlite3, "connect", side_effect=track):
+                            result = queries._compact_search({"query": "processor"})
+                        self.assertEqual(len(opened), 1)
+                        # A connection context by itself only ends a transaction.
+                        # Retain a strong reference to rule out incidental GC.
+                        with self.assertRaises(sqlite3.ProgrammingError):
+                            opened[0].execute("SELECT 1")
+                    finally:
+                        for connection in opened:
+                            connection.close()
+                    self.assertEqual(result["status"], code)
+                    self.assertEqual(result["snapshot"]["source_revision"], "b" * 40)
+                    self.assertTrue(result["snapshot"]["source_worktree_dirty"])
+                    self.assertNotIn("_pending_git", json.dumps(result))
+                    lookup.assert_not_called()
+                self.assertEqual(identity.call_count, 2)
+
+    def test_git_identity_observes_edits_during_parallel_hashing(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            knowledge = root / "knowledge"
+            knowledge.mkdir()
+            paths = [knowledge / f"article-{i}.md" for i in range(12)]
+            for path in paths:
+                path.write_bytes(b"original")
+            articles = [{"path": path.relative_to(root).as_posix()} for path in paths]
+            (knowledge / "index.json").write_text(
+                json.dumps({"domains": [{"articles": articles}]}), encoding="utf-8")
+            target = paths[-1]
+            read_bytes = Path.read_bytes
+
+            def read(path):
+                if path == target and read_bytes(path) == b"original":
+                    path.write_bytes(b"edited")
+                return read_bytes(path)
+
+            def status(checkout):
+                self.assertEqual(checkout, root)
+                return "a" * 40, read_bytes(target) == b"edited"
+
+            # One worker makes early status sampling deterministic. Any job
+            # submitted before article discovery finishes before the edit.
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(kb, "KNOWLEDGE_DIR", knowledge),
+                patch.object(kb, "DB_PATH", root / "absent.sqlite3"),
+                patch.object(queries, "_snapshot_io", side_effect=lambda: ThreadPoolExecutor(max_workers=1)),
+                patch.object(queries, "_may_have_git", return_value=True),
+                patch.object(queries, "_checkout_status", side_effect=status) as checkout,
+                patch.object(Path, "read_bytes", read),
+                patch.dict(queries._EVIDENCE_REFS, clear=True),
+            ):
+                snapshot = queries._knowledge_snapshot()
+                allowed = snapshot.pop("_allowed_paths")
+                ref = queries._issue_reference(
+                    path=articles[-1]["path"], scope="knowledge", snapshot=snapshot,
+                    content_sha256=hashlib.sha256(b"edited").hexdigest(), start=1, end=1,
+                    allowed_paths=allowed)
+                result = queries._read_reference({"action": "read", "evidence_ref": ref})
+                self.assertEqual(result.get("text"), "edited", result)
+                self.assertTrue(snapshot["source_worktree_dirty"])
+                self.assertEqual(checkout.call_count, 2)
+
+    def test_git_discovery_keeps_parent_worktrees_and_explicit_overrides(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            package = root / "export"
+            package.mkdir()
+            with patch.dict(os.environ, {"GIT_DIR": str(root / "custom")}):
+                self.assertTrue(queries._may_have_git(package))
+            with patch.dict(os.environ, {}, clear=True):
+                marker = root / ".git"
+                marker.write_text("gitdir: worktree", encoding="utf-8")
+                self.assertTrue(queries._may_have_git(package))
+                marker.unlink()
+                marker.mkdir()
+                self.assertTrue(queries._may_have_git(package))
+                with patch.object(Path, "lstat", side_effect=PermissionError):
+                    self.assertTrue(queries._may_have_git(package))
+
+    def test_source_queue_bounds_read_ahead_and_cancels_unconsumed_work(self):
+        from unittest.mock import Mock
+
+        jobs = []
+
+        def submit(fn, item):
+            job = Mock()
+            job.result.return_value = fn(item)
+            jobs.append(job)
+            return job
+
+        pool = Mock()
+        pool.submit.side_effect = submit
+        results = queries._ordered_source_map(pool, lambda x: x * 2, range(1000))
+        self.assertEqual(next(results), 0)
+        self.assertGreater(len(jobs), 1)
+        self.assertLessEqual(len(jobs), 32)
+        queued = len(jobs)
+        self.assertEqual(next(results), 2)
+        self.assertEqual(len(jobs), queued + 1)
+        results.close()
+        for job in jobs[:2]:
+            job.cancel.assert_not_called()
+        for job in jobs[2:]:
+            job.cancel.assert_called_once_with()
+
+    def test_source_queue_checks_parents_again_in_the_next_snapshot(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / "nested"
+            folder.mkdir()
+            docs = [folder / f"{i}.md" for i in range(71)]
+            for doc in docs:
+                doc.write_bytes(b"verified")
+            sources = [(doc, None) for doc in docs]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first = list(queries._source_hashes(sources, (root,), pool))
+                self.assertEqual([path for _, path, _ in first], docs)
+                is_link = Path.is_symlink
+                with (
+                    patch.object(Path, "is_symlink", lambda path: path == folder or is_link(path)),
+                    patch.object(Path, "read_bytes", side_effect=AssertionError("followed redirected parent")),
+                ):
+                    self.assertEqual(list(queries._source_hashes(sources, (root,), pool)), [])
+
+    def test_source_queue_rechecks_each_parent_at_read_time(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event, get_ident
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / "nested"
+            folder.mkdir()
+            first, second = folder / "a.md", folder / "b.md"
+            for path in (first, second):
+                path.write_bytes(b"expected")
+            original_check = Path.is_symlink
+            for workers in (1, 2):
+                with self.subTest(workers=workers):
+                    ready, redirected = Event(), Event()
+                    readers = {}
+
+                    def check(path):
+                        if path == second:
+                            # B has resolved its path. Redirect its parent only
+                            # after A has checked the same directory.
+                            self.assertTrue(ready.wait(5))
+                            readers["b"] = get_ident()
+                            redirected.set()
+                        return (path == folder and redirected.is_set()) or original_check(path)
+
+                    def read(path):
+                        self.assertEqual(path, first, "followed the replaced parent")
+                        readers["a"] = get_ident()
+                        ready.set()
+                        if workers > 1:
+                            self.assertTrue(redirected.wait(5))
+                        return b"expected"
+
+                    with (
+                        patch.object(Path, "is_symlink", check),
+                        patch.object(Path, "read_bytes", read),
+                        ThreadPoolExecutor(max_workers=workers) as pool,
+                    ):
+                        rows = list(queries._source_hashes([(first, None), (second, None)], (root,), pool))
+                    self.assertEqual([row[1] for row in rows], [first])
+                    self.assertEqual(len(set(readers.values())), workers)
+
+    def test_source_queue_closes_both_stages_on_failure_or_consumer_exit(self):
+        from unittest.mock import Mock
+
+        # Run work only when demanded, leaving both queues observably pending.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            sources = [(root / f"{i}.md", None) for i in range(100)]
+            for path, _ in sources:
+                path.touch()
+
+            for fail in (True, False):
+                with self.subTest(fail=fail):
+                    jobs = {"resolve": [], "hash": []}
+
+                    def submit(fn, item):
+                        job = Mock()
+                        job.result.side_effect = lambda: fn(item)
+                        jobs["resolve" if fn is queries._resolve_source else "hash"].append(job)
+                        return job
+
+                    def check_pending():
+                        for stage, group in jobs.items():
+                            pending = [job for job in group if not job.result.called]
+                            self.assertTrue(pending, stage)
+                            for job in pending:
+                                job.cancel.assert_called_once_with()
+
+                    pool = Mock()
+                    pool.submit.side_effect = submit
+                    rows = queries._source_hashes(sources, (root,), pool)
+                    if fail:
+                        with patch.object(Path, "read_bytes", side_effect=PermissionError("unreadable")):
+                            try:
+                                next(rows)
+                            except PermissionError:
+                                # Keep the traceback alive. Cleanup must be synchronous.
+                                check_pending()
+                            else:
+                                self.fail("source read failure was swallowed")
+                    else:
+                        self.assertEqual(next(rows)[1], sources[0][0])
+                        rows.close()
+                        check_pending()
+
+    def test_source_queue_keeps_front_future_tracked_while_waiting(self):
+        from concurrent.futures import Future
+        from unittest.mock import Mock
+
+        # Simulate an interruption on the waiting thread before a worker
+        # starts. Cover both a full window and a short final window.
+        for count in (1, 64):
+            with self.subTest(count=count):
+                jobs = []
+
+                def submit(fn, item):
+                    future = Future()
+                    jobs.append(future)
+                    return future
+
+                pool = Mock()
+                pool.submit.side_effect = submit
+                results = queries._ordered_source_map(pool, str, range(count))
+                with patch.object(Future, "result", side_effect=InterruptedError("wait interrupted")):
+                    with self.assertRaises(InterruptedError):
+                        next(results)
+                self.assertEqual(len(jobs), min(32, count))
+                self.assertTrue(all(job.cancelled() for job in jobs))
+
+    def test_queued_read_rejects_redirection_after_reservation(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / "verified.md"
+            source.write_bytes(b"reserved")
+            with (
+                patch.object(queries, "_resolve_source", side_effect=[source, root.parent / "untrusted"]),
+                patch.object(Path, "read_bytes", side_effect=AssertionError("read after redirection")),
+                ThreadPoolExecutor(max_workers=1) as pool,
+            ):
+                self.assertEqual(list(queries._source_hashes([(source, None)], (root,), pool)), [])
+
+    def test_threaded_manifest_preserves_alias_order_and_live_digests(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            other = root / "hidden.md"
+            fake = root / "first-alias.md"
+            other.write_bytes(b"not a source")
+            paths = [root / f"article-{i}.md" for i in range(35)]
+            for idx, path in enumerate(paths):
+                path.write_bytes(str(idx).encode())
+            sources = [(fake, None)] + [(path, None) for path in paths]
+            # A rejected first alias must reserve the canonical name across
+            # batches. The later document spelling must never be read.
+            sources.extend([(other, None), (paths[0], None), (paths[1], "official.json")])
+            resolve = queries._resolve_source
+            original_read = Path.read_bytes
+            is_link = Path.is_symlink
+
+            def read(path):
+                self.assertNotIn(path, (other, fake))
+                return original_read(path)
+
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(queries, "_resolve_source", lambda path: other if path == fake else resolve(path)),
+                patch.object(Path, "is_symlink", lambda p: p == fake or is_link(p)),
+                patch.object(Path, "read_bytes", read),
+                ThreadPoolExecutor(max_workers=3) as pool,
+            ):
+                sequential = list(queries._source_hashes(sources, (root,), None))
+                parallel = list(queries._source_hashes(sources, (root,), pool))
+                self.assertEqual(sequential, parallel)
+                self.assertEqual([x[0] for x in parallel], [p.name for p in paths] + ["official.json"])
+                self.assertEqual(parallel[-1][2], hashlib.sha256(b"1").hexdigest())
+                stamp = paths[1].stat()
+                paths[1].write_bytes(b"x")
+                os.utime(paths[1], ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                again = list(queries._source_hashes(sources, (root,), pool))
+                self.assertEqual(again[-1][2], hashlib.sha256(b"x").hexdigest())
+                self.assertEqual(again[1][2], again[-1][2])
+
+    def test_parallel_manifest_rejects_escape_and_propagates_read_failure(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            root = base / "knowledge"
+            root.mkdir()
+            inside, outside = root / "file.md", base / "outside.md"
+            inside.write_bytes(b"ok")
+            outside.write_bytes(b"private")
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                sources = [(outside, None), (root / "missing", None), (outside, "untrusted")]
+                self.assertEqual(list(queries._source_hashes(sources, (root,), pool)), [])
+                with patch.object(Path, "read_bytes", side_effect=PermissionError):
+                    with self.assertRaises(PermissionError):
+                        list(queries._source_hashes([(inside, None)], (root,), pool))
+
+    def test_sparse_materializes_only_ranked_rows_and_observes_replacement(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "kb.sqlite3"
+            materialized = []
+
+            def open_index():
+                conn = sqlite3.connect(target)
+                conn.create_function("payload", 2,
+                                     lambda cid, value: materialized.append(cid) or value)
+                return conn
+
+            def rank(conn, query, candidates, allowed_ids):
+                self.assertEqual(allowed_ids, {1, 2})
+                return [(2, 1.0)]
+
+            for value in ("first", "next"):
+                replacement = target.with_name("stage.sqlite3")
+                conn = sqlite3.connect(replacement)
+                try:
+                    conn.execute("CREATE TABLE docs (id INTEGER PRIMARY KEY, path TEXT, text TEXT)")
+                    conn.executemany("INSERT INTO docs VALUES (?, ?, ?)", [
+                        (1, "knowledge/ignored.md", "not selected"),
+                        (2, "knowledge/current.md", value), (3, "tools/other", "not visible")])
+                    conn.execute("CREATE VIEW chunks AS SELECT id, path, 1 AS start, 1 AS end, "
+                                 "'doc' AS kind, '' AS heading, payload(id, text) AS text FROM docs")
+                    conn.commit()
+                finally:
+                    conn.close()
+                os.replace(replacement, target)
+                with patch.object(kb, "_open", side_effect=open_index), \
+                        patch.object(kb, "_sparse", side_effect=rank):
+                    result = kb._search_unlocked("logic", mode="sparse", k=1)
+                self.assertEqual([row["text"] for row in result], [value])
+                self.assertEqual(materialized, [2])
+                materialized.clear()
+
+    def test_failed_ranking_releases_index_before_traceback_goes_away(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "kb.sqlite3"
+            conn = sqlite3.connect(target)
+            conn.execute("CREATE TABLE chunks (id INTEGER PRIMARY KEY, path TEXT, kind TEXT)")
+            conn.execute("INSERT INTO chunks VALUES (1, 'knowledge/doc.md', 'doc')")
+            conn.commit()
+            with patch.object(kb, "_open", return_value=conn), \
+                    patch.object(kb, "_sparse", side_effect=RuntimeError("interrupted rank")):
+                with self.assertRaisesRegex(RuntimeError, "interrupted rank"):
+                    kb._search_unlocked("logic", mode="sparse", k=1)
+            with self.assertRaises(sqlite3.ProgrammingError):
+                conn.execute("SELECT 1")
+            os.replace(target, target.with_name("old.sqlite3"))
+
+    def test_git_checks_head_and_local_changes_on_each_read(self):
+        import subprocess
+
+        root = Path(_TMP.name)
+        head = b"a" * 40
+        clean = b"# branch.oid " + head + b"\0# branch.head draft\0# branch.ab +? -?\0"
+        for tail, dirty in ((b"", False), (b"? untracked\n# header\0", True),
+                            (b"1 .M tracked\0", True), (b"2 R. renamed\0# previous name\0", True)):
+            with patch.object(queries.subprocess, "run",
+                              return_value=subprocess.CompletedProcess([], 0, clean + tail)) as git:
+                self.assertEqual(queries._checkout_status(root), (head.decode(), dirty))
+                git.assert_called_once()
+                self.assertIn("-z", git.call_args.args[0])
+                self.assertIn("--porcelain=v2", git.call_args.args[0])
+                self.assertEqual(git.call_args.kwargs.get("env", {}).get("GIT_OPTIONAL_LOCKS"), "0")
+        with patch.object(queries.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 129, b""),
+                subprocess.CompletedProcess([], 0, "b" * 40 + "\n"),
+                subprocess.CompletedProcess([], 0, b"?? local\n")]) as git:
+            self.assertEqual(queries._checkout_status(root), ("b" * 40, True))
+            self.assertEqual([call.kwargs["env"]["GIT_OPTIONAL_LOCKS"] for call in git.call_args_list],
+                             ["0", "0", "0"])
+
+    def test_git_snapshot_does_not_refresh_or_lock_the_index(self):
+        import shutil
+        import subprocess
+
+        if not shutil.which("git"):
+            self.skipTest("requires Git")
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS="1")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, env, clear=True):
+            root = Path(tmp)
+
+            def git(*args):
+                return subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True).stdout
+
+            git("init", "--template=")
+            tracked = root / "tracked"
+            tracked.write_bytes(b"first\n")
+            git("add", "tracked")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "test")
+            head = git("rev-parse", "HEAD").decode("ascii").strip()
+            # Drop stat data so an ordinary status would rewrite the index.
+            git("read-tree", "--empty")
+            git("read-tree", "HEAD")
+            index = root / ".git" / "index"
+            lock = index.with_suffix(".lock")
+            before = index.read_bytes()
+            self.assertEqual(queries._checkout_status(root), (head, False))
+            self.assertEqual(index.read_bytes(), before)
+            self.assertFalse(lock.exists())
+            lock.write_bytes(b"another writer")
+            (root / "untracked").touch()
+            self.assertEqual(queries._checkout_status(root), (head, True))
+            (root / "untracked").unlink()
+            tracked.write_bytes(b"second\n")
+            self.assertEqual(queries._checkout_status(root), (head, True))
+            self.assertEqual(lock.read_bytes(), b"another writer")
+            self.assertEqual(index.read_bytes(), before)
+            self.assertEqual(os.environ["GIT_OPTIONAL_LOCKS"], "1")
+
+    def test_stdio_discovery_matches_imported_implementation(self):
+        import subprocess
+
+        message = {"jsonrpc": "2.0", "method": "tools/list", "id": 1}
+        observed = []
+        mlog_mcp.handle(message, emit=observed.append)
+        result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(TOOLS / "mlog_mcp.py")],
+                                cwd=ROOT, input=(json.dumps(message) + "\n").encode(),
+                                capture_output=True, check=True, timeout=10)
+        self.assertNotIn(b"Exception in thread", result.stderr)
+        self.assertNotIn(b"Traceback (most recent call last)", result.stderr)
+        self.assertEqual(json.loads(result.stdout), json.loads(json.dumps(observed[-1])))
+
     def test_discovery_uses_shared_simulation_limits_without_loading_tool_runtimes(self):
         import subprocess
 
@@ -45,7 +757,8 @@ import mlog_mcp as server
 messages = []
 server.handle({"jsonrpc": "2.0", "method": "tools/list", "id": 1}, emit=messages.append)
 assert messages[-1]["result"]["tools"]
-loaded = {"mlogcheck", "mlogir", "mlogval", "mlogsim"}.intersection(sys.modules)
+loaded = {"mlogcheck", "mlogir", "mlogval", "mlogsim", "msch", "mlogent.mcp.blueprints",
+          "mlogent.mcp.simulation", "urllib.request"}.intersection(sys.modules)
 assert not loaded, loaded
 import mlogsim
 schema = next(t for t in server.TOOLS if t["name"] == "mlog_sim")["inputSchema"]
@@ -156,7 +869,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                 patch.object(kb, "DB_PATH", Path(__file__)), \
                 patch.object(kb, "MODELS", Path(directory)), \
                 patch.object(kb, "search", return_value=[]) as search, \
-                patch.object(queries, "_knowledge_snapshot", side_effect=lambda: {
+                patch.object(queries, "_knowledge_snapshot", side_effect=lambda *, search_pool=None: {
                     "index": {"state": "available"}}), \
                 patch.object(queries, "_structured_lookup", return_value=None) as lookup:
             for attempt in (1, 2):
@@ -177,6 +890,226 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
             self.assertIsNone(structured_query.lookup("Mindustry logic processor"))
             missing = structured_query.lookup("block named missing-test-block-1234")
             self.assertEqual((missing["status"], missing["field"]), ("not_found", "id"))
+
+    def test_read_rejects_manifest_replacement_during_live_hashes(self):
+        # A dirty checkout and a release without Git cannot signal another edit.
+        for count in (1, 12):
+            for remove in ("article", "record"):
+                with self.subTest(count=count, remove=remove), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory).resolve()
+                    knowledge = root / "knowledge"
+                    knowledge.mkdir()
+                    articles = [{"path": f"knowledge/{i:02}.md"} for i in range(count)]
+                    for article in articles:
+                        (root / article["path"]).write_bytes(b"current")
+                    record = "knowledge/data.json"
+                    (root / record).write_bytes(b'[{"id":"test","label":"current"}]')
+                    index = knowledge / "index.json"
+                    initial = {"domains": [{"articles": articles}], "data": [{"path": record}]}
+                    index.write_text(json.dumps(initial), encoding="utf-8")
+                    changed = json.loads(json.dumps(initial))
+                    if remove == "article":
+                        target = changed["domains"][0]["articles"].pop()["path"]
+                        selector = {"start": 1, "end": 1}
+                    else:
+                        target = changed["data"].pop()["path"]
+                        selector = {"selector": "id=test"}
+                    with (
+                        patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", knowledge),
+                        patch.object(kb, "DB_PATH", root / "absent"),
+                        patch.object(kb, "DOC_FILES", []), patch.object(kb, "DOC_GLOBS", []),
+                        patch.object(queries, "_git_identity", return_value=("unknown", True)),
+                    ):
+                        snapshot = queries._knowledge_snapshot()
+                        paths = snapshot.pop("_allowed_paths")
+                        ref = queries._issue_reference(
+                            path=target, scope="knowledge", snapshot=snapshot, allowed_paths=paths,
+                            content_sha256=hashlib.sha256(paths[target].read_bytes()).hexdigest(), **selector)
+                        self.assertIsNotNone(ref)
+                        args = {"action": "read", "evidence_ref": ref}
+                        self.assertEqual(queries._read_reference(args)["status"], "ok")
+                        original = Path.read_bytes
+                        edits = []
+
+                        def replace(path):
+                            if path == root / articles[0]["path"] and not edits:
+                                index.write_text(json.dumps(changed), encoding="utf-8")
+                                edits.append(path)
+                            return original(path)
+
+                        with patch.object(Path, "read_bytes", replace):
+                            reply = queries._read_reference(args)
+                        self.assertEqual(len(edits), 1)
+                        self.assertTrue(paths[target].is_file())
+                        self.assertEqual(reply["status"], "error", reply)
+                        self.assertEqual(reply["error"]["code"], "stale_evidence")
+                        self.assertEqual(queries._read_reference(args)["error"]["code"], "stale_evidence")
+
+    def test_reference_publication_follows_the_entire_reply(self):
+        import threading
+        import mlog_resource_scheduler as resources
+
+        for edge in ("change", "cancel", "fit_cancel", "budget", "success"):
+            with self.subTest(edge=edge), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                index = root / "index.json"
+                index.write_bytes(b"{}")
+                article = root / "example.md"
+                article.write_bytes(b"one\ntwo")
+                digest = hashlib.sha256(article.read_bytes()).hexdigest()
+                snapshot = {"index": {"state": "available"},
+                            "_source_index": (index, hashlib.sha256(index.read_bytes()).hexdigest()),
+                            "_allowed_paths": {article.name: article}}
+                hits = [{"path": article.name, "start": i, "end": i, "content_hash": digest,
+                         "text": "body", "title": "x" * 1200} for i in (1, 2)]
+                token = threading.Event()
+                outer = resources.ResourceRequest("caller", "reader", "static_pool", "host", "read",
+                                                  cancellation_token=token)
+                read = Path.read_bytes
+                fit = queries._fit_budget
+                visible_during = []
+
+                def observe(path):
+                    raw = read(path)
+                    if path == article:
+                        visible_during.append(list(queries._EVIDENCE_REFS))
+                        if len(visible_during) == 2:
+                            if edge == "change":
+                                index.write_bytes(b'{"domains":[]}')
+                            elif edge == "cancel":
+                                token.set()
+                    return raw
+
+                def fit_reply(*args, **kwargs):
+                    reply = fit(*args, **kwargs)
+                    if edge == "fit_cancel":
+                        token.set()
+                    return reply
+
+                with (
+                    resources.ResourceScheduler(root / "scheduler.db").hold_many([outer]),
+                    patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.dict(queries._EVIDENCE_REFS, clear=True),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_knowledge_snapshot", return_value=snapshot),
+                    patch.object(queries, "_knowledge_legacy", return_value={"mode": "sparse", "hits": hits}),
+                    patch.object(queries, "_fit_budget", side_effect=fit_reply),
+                    patch.object(Path, "read_bytes", observe),
+                ):
+                    args = {"query": "example", "k": 2, "budget_bytes": 1024 if edge == "budget" else 8192}
+                    if edge in ("cancel", "fit_cancel"):
+                        with self.assertRaises(resources.ResourceCancelled):
+                            queries._compact_search(args)
+                    else:
+                        result = queries._compact_search(args)
+                        if edge == "change":
+                            self.assertEqual(result["status"], "stale_index")
+                            self.assertEqual(result["hits"], [])
+                        elif edge == "budget":
+                            self.assertFalse(result.get("hits"))
+                        else:
+                            self.assertEqual(result["status"], "ok")
+                            self.assertEqual(len(result["hits"]), 2)
+                            self.assertEqual(list(queries._EVIDENCE_REFS),
+                                             [hit["evidence_ref"] for hit in result["hits"]])
+                    if edge != "success":
+                        self.assertFalse(queries._EVIDENCE_REFS)
+                    self.assertEqual(visible_during, [[], []])
+
+    def test_structured_citation_cannot_switch_to_an_updated_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            path = root / "turrets.json"
+            fact = {"mode": "structured", "status": "found", "source": "turrets.json#id=duo",
+                    "entity": "duo", "field": "range", "value": 160, "game_version": "160.8"}
+            before = {"id": "duo", "range": 160, "ver": "160.8"}
+            for replacement in ([dict(before, range=161)], [dict(before, ver="161")], [before, before]):
+                with (
+                    self.subTest(rows=replacement),
+                    patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.dict(queries._EVIDENCE_REFS, clear=True),
+                    patch.object(queries, "_structured_lookup", return_value=fact),
+                    patch.object(queries, "_knowledge_snapshot", return_value={
+                        "index": {"state": "missing"}, "_allowed_paths": {path.name: path}}),
+                ):
+                    path.write_text(json.dumps(replacement), encoding="utf-8")
+                    result = queries._compact_search({"query": "duo range"})
+                    self.assertEqual(result["status"], "stale_index")
+                    self.assertNotIn("structured", result)
+                    self.assertFalse(queries._EVIDENCE_REFS)
+
+    def test_automatic_hybrid_never_retries_a_scheduler_rejection(self):
+        import mlog_resource_scheduler as resources
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "models--bge-small-zh").mkdir()
+            for reason in (resources.ResourceTimeout, resources.ResourceCapacityError, resources.ResourceCancelled):
+                with (
+                    self.subTest(reason=reason),
+                    patch.dict(os.environ, {}),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(kb, "DB_PATH", Path(__file__)),
+                    patch.object(kb, "MODELS", root),
+                    patch.object(kb, "LIBS", root),
+                    patch.object(kb, "search", side_effect=reason("scheduler rejected")) as search,
+                ):
+                    os.environ.pop("KB_MODE", None)
+                    with self.assertRaises(reason):
+                        queries._knowledge_legacy({"query": "processor"})
+                    search.assert_called_once()
+                    self.assertEqual(search.call_args.kwargs["mode"], "hybrid")
+
+    def test_compact_search_rechecks_manifest_before_publication(self):
+        for when in ("rank", "cite", "removed"):
+            with self.subTest(when=when), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                knowledge = root / "knowledge"
+                knowledge.mkdir()
+                rel = "knowledge/file.md"
+                article = root / rel
+                article.write_bytes(b"current")
+                digest = hashlib.sha256(b"current").hexdigest()
+                index = knowledge / "index.json"
+                index.write_text(json.dumps({"domains": [{"articles": [{"path": rel}]}]}), encoding="utf-8")
+                events = []
+                original = Path.read_bytes
+
+                def replace():
+                    if when == "removed":
+                        index.unlink()
+                    else:
+                        index.write_bytes(b"{}")
+                    events.append(when)
+
+                def rank(*args, **kwargs):
+                    if when != "cite":
+                        replace()
+                    return {"mode": "sparse", "hits": [{"path": rel, "start": 1, "end": 1,
+                                                         "content_hash": digest, "text": "current"}]}
+
+                def observe(path):
+                    raw = original(path)
+                    if path == article and ranking.called and not events:
+                        replace()
+                    return raw
+
+                with (
+                    patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", knowledge),
+                    patch.object(kb, "DB_PATH", root / "absent"),
+                    patch.object(kb, "DOC_FILES", []), patch.object(kb, "DOC_GLOBS", []),
+                    patch.object(queries, "_git_identity", return_value=("unknown", True)),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_knowledge_legacy", side_effect=rank) as ranking,
+                    patch.object(Path, "read_bytes", observe),
+                ):
+                    refs = set(queries._EVIDENCE_REFS)
+                    reply = queries._compact_search({"query": "current", "k": 1})
+                    self.assertEqual(events, [when])
+                    self.assertEqual(reply["hits"], [])
+                    self.assertEqual(set(queries._EVIDENCE_REFS), refs)
+                    self.assertNotIn("_source_index", reply["snapshot"])
+                    self.assertIn(reply["status"], {"stale_index", "no_evidence_ref"})
 
     def test_snapshot_rechecks_source_bytes_and_containment(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -650,14 +1583,6 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                          ("corpus_manifest_sha256", "old-index-manifest"))
             conn.commit()
 
-        def corpus(*, allow_missing_articles=False, resolve_aliases=True):
-            if not missing.is_file() and not allow_missing_articles:
-                raise SystemExit("knowledge index points at a missing UTF-8 article")
-            sources = [(good, "doc")]
-            if missing.is_file():
-                sources.append((missing, "doc"))
-            return sources
-
         patches = [
             patch.object(kb, "ROOT", root),
             patch.object(kb, "KNOWLEDGE_DIR", knowledge),
@@ -665,7 +1590,6 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
             patch.object(kb, "DOC_FILES", ()),
             patch.object(kb, "DOC_GLOBS", ()),
             patch.object(kb, "EXCLUDE_DIRS", frozenset()),
-            patch.object(kb, "_corpus", side_effect=corpus),
         ]
         return patches, good, missing, db
 
@@ -680,6 +1604,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
         request = {"query": "duo range"}
         self.assertEqual(queries.knowledge(request), queries._knowledge_legacy(request))
 
+    @patch.object(kb, "DB_PATH", Path(_TMP.name) / "missing.sqlite3")
     def test_search_then_read_returns_verified_physical_lines(self):
         result = self._compact_search()
         self.assertEqual(result["schema"], "mlog-kb-compact/v1")
@@ -694,6 +1619,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
         self.assertIn("instructionsPerTick", read["text"])
         self.assertEqual(read["response_bytes"], len(json.dumps(read, ensure_ascii=False).encode("utf-8")))
 
+    @patch.object(kb, "DB_PATH", Path(_TMP.name) / "missing.sqlite3")
     def test_keyword_fallback_sources_are_bound_to_their_own_manifest(self):
         result = queries.knowledge({"query": "stop 语句执行时对 @counter 做了什么？",
                                     "response_mode": "compact"})
@@ -878,16 +1804,20 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                      b"", raw_hash))
                 conn.execute("INSERT INTO fts(rowid,text,heading,path) VALUES (1,?,?,?)",
                              (record_text, metadata_text, rel))
-                conn.execute("INSERT INTO index_meta VALUES (?,?)",
-                             ("data_record_text_version", "record-content-v2"))
+                corpus = queries._manifest_sha256([(rel, raw_hash)])
+                conn.executemany("INSERT INTO index_meta VALUES (?,?)", [
+                    ("data_record_text_version", "record-content-v2"),
+                    ("corpus_manifest_sha256", corpus), ("source_revision", "b" * 40),
+                ])
                 conn.commit()
+                metadata = dict(conn.execute("SELECT key,value FROM index_meta"))
 
             allowed = {rel: source}
             snapshot = {
-                "scope": "knowledge", "corpus_sha256": "a" * 64,
+                "scope": "knowledge", "corpus_sha256": corpus,
                 "source_revision": "b" * 40, "source_worktree_dirty": False,
                 "knowledge_index_sha256": "c" * 64,
-                "index": {"state": "available"}, "_allowed_paths": allowed,
+                "index": queries._index_info(metadata, corpus), "_allowed_paths": allowed,
             }
             with ExitStack() as stack:
                 stack.enter_context(patch.dict(os.environ, {"KB_MODE": "sparse"}))
@@ -897,7 +1827,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                 stack.enter_context(patch.object(kb, "_corpus_metadata", return_value={}))
                 stack.enter_context(patch.object(queries, "_structured_lookup", return_value=None))
                 stack.enter_context(patch.object(queries, "_knowledge_snapshot",
-                                                 side_effect=lambda: dict(snapshot)))
+                                                 side_effect=lambda *, search_pool=None: dict(snapshot)))
                 stack.enter_context(patch.object(queries, "_trusted_path", return_value=source))
 
                 # The row is returned by real trigram FTS because the metadata
@@ -1082,11 +2012,13 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
         self.assertEqual(metadata["data_record_text_version"], "record-content-v2")
         self.assertEqual(metadata["chunker_version"], "kb-chunker-v3")
 
+        corpus = metadata["corpus_manifest_sha256"]
         snapshot = {
-            "scope": "knowledge", "corpus_sha256": "a" * 64,
-            "source_revision": "b" * 40, "source_worktree_dirty": False,
+            "scope": "knowledge", "corpus_sha256": corpus,
+            "source_revision": metadata["source_revision"],
+            "source_worktree_dirty": metadata["source_worktree_dirty"] == "1",
             "knowledge_index_sha256": "c" * 64,
-            "index": {"state": "available"}, "_allowed_paths": allowed,
+            "index": queries._index_info(metadata, corpus), "_allowed_paths": allowed,
         }
 
         def trusted_path(path_text, *, scope, allowed_paths=None):
@@ -1101,7 +2033,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
             stack.enter_context(patch.object(kb, "_data_summaries", return_value=summary_pairs))
             stack.enter_context(patch.object(queries, "_structured_lookup", return_value=None))
             stack.enter_context(patch.object(
-                queries, "_knowledge_snapshot", side_effect=lambda: dict(snapshot)))
+                queries, "_knowledge_snapshot", side_effect=lambda *, search_pool=None: dict(snapshot)))
             stack.enter_context(patch.object(queries, "_trusted_path", side_effect=trusted_path))
             for rel, (selector, query, expected_record) in search_targets.items():
                 result = queries.knowledge({
@@ -1169,16 +2101,20 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                              metadata_text, record_text, b"", raw_hash))
                     conn.execute("INSERT INTO fts(rowid,text,heading,path) "
                                  "SELECT id,text,heading,path FROM chunks")
-                    conn.execute("INSERT INTO index_meta VALUES (?,?)",
-                                 ("data_record_text_version", "record-content-v2"))
+                    corpus = queries._manifest_sha256([(rel, raw_hash)])
+                    conn.executemany("INSERT INTO index_meta VALUES (?,?)", [
+                        ("data_record_text_version", "record-content-v2"),
+                        ("corpus_manifest_sha256", corpus), ("source_revision", "b" * 40),
+                    ])
                     conn.commit()
+                    metadata = dict(conn.execute("SELECT key,value FROM index_meta"))
 
                 allowed = {rel: source}
                 snapshot = {
-                    "scope": "knowledge", "corpus_sha256": "a" * 64,
+                    "scope": "knowledge", "corpus_sha256": corpus,
                     "source_revision": "b" * 40, "source_worktree_dirty": False,
                     "knowledge_index_sha256": "c" * 64,
-                    "index": {"state": "available"}, "_allowed_paths": allowed,
+                    "index": queries._index_info(metadata, corpus), "_allowed_paths": allowed,
                 }
                 with ExitStack() as stack:
                     stack.enter_context(patch.dict(os.environ, {"KB_MODE": "sparse"}))
@@ -1190,7 +2126,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                     stack.enter_context(patch.object(
                         queries, "_structured_lookup", return_value=None))
                     stack.enter_context(patch.object(
-                        queries, "_knowledge_snapshot", side_effect=lambda: dict(snapshot)))
+                        queries, "_knowledge_snapshot", side_effect=lambda *, search_pool=None: dict(snapshot)))
                     stack.enter_context(patch.object(
                         queries, "_trusted_path", return_value=source))
                     result = queries.knowledge({
@@ -1513,8 +2449,10 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                 "_allowed_paths": {},
             }
 
-            def keyword_search(args, *, structured_fact):
+            def keyword_search(args, *, structured_fact, checked_snapshot):
                 self.assertIsNone(structured_fact)
+                self.assertEqual(checked_snapshot["index"], base_snapshot["index"])
+                self.assertEqual(checked_snapshot["corpus_sha256"], base_snapshot["corpus_sha256"])
                 return {"mode": "keyword", "count": 1,
                         "hits": kb_grep.search(args["query"], k=6,
                                                root=str(knowledge_dir))}

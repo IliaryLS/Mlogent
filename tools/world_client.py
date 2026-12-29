@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,6 +56,7 @@ def call(req: dict, timeout: float = 180.0, hs: dict | None = None) -> dict:
         import world_sleep_client
         if world_sleep_client.available():
             return world_sleep_client.request({'op': 'call', 'request': req}, timeout=max(timeout, 120))
+    import socket
     hs = hs or handshake()
     port = int(hs["apiPort"])
     try:

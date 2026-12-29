@@ -19,13 +19,48 @@ Run:  python tools/mlog_mcp.py
 """
 from __future__ import annotations
 
-import re
 import threading
+import sys
+
+
+# On Windows a cancelled stdio request leaves the next caller paying for
+# another Python process. Overlap independent imports, finishing mandatory
+# scheduler initialization before reading the first request.
+def _prepare_types():
+    import typing
+    import dataclasses
+    from concurrent.futures import ThreadPoolExecutor
+
+
+def _prepare_io():
+    import sqlite3
+    import subprocess
+    import uuid
+    import secrets
+    try:
+        import ctypes
+    except ImportError:
+        pass  # Ownership checks have a fail-closed fallback.
+
+
+def _prepare_catalog():
+    try:
+        import world_mcp
+    except Exception:
+        pass  # tools/list also supports packages without the World catalog.
+
+
+_startup = []
+if __name__ == "__main__" and sys.platform == "win32":
+    for prepare in (_prepare_types, _prepare_io):
+        job = threading.Thread(target=prepare, name=prepare.__name__)
+        job.start()
+        _startup.append(job)
+
 import hashlib
+import re
 import json
 import os
-import subprocess  # Compatibility patch point for existing worker supervision clients.
-import sys
 import contextlib
 import time
 from pathlib import Path
@@ -36,26 +71,64 @@ _MCP_AUTHOR_LOCK = threading.Lock()
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from mlogent.paths import TOOLS_ROOT, WORKSPACE_ROOT  # noqa: E402
-from mlogent.mcp import blueprints as _blueprints  # noqa: E402
-from mlogent.mcp import simulation as _simulation  # noqa: E402
-from mlogent.mcp import tasks as _tasks  # noqa: E402
-from mlogent.mcp import queries as _queries  # noqa: E402
-from mlogent.mcp import experiments as _experiments  # noqa: E402
-import mlog_resource_scheduler as _resource_scheduler  # noqa: E402
-
-HERE = TOOLS_ROOT
-
-import msch  # noqa: E402
-from mlogent import simulation as _sim_limits  # noqa: E402
-import world_probe as _world_probe  # noqa: E402
-
 try:  # every byte this process writes is UTF-8
     sys.stdin.reconfigure(encoding="utf-8", errors="replace")
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except Exception:  # pragma: no cover
     pass
+
+
+def _local_stdio_module(filename):
+    if not _startup or sys.path[0] != str(HERE):
+        return False
+    import stat
+    try:
+        return stat.S_ISREG((HERE / filename).lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _import_scheduler():
+    global _resource_scheduler
+    if _startup:
+        # dataclasses consults sys.modules directly. Wait for typing.ClassVar
+        # before decorating requests, even when the types worker is still busy.
+        import typing
+    import mlog_resource_scheduler as _resource_scheduler
+
+
+def _prepare_scheduler():
+    global _scheduler_error
+    try:
+        _import_scheduler()
+    except BaseException as exc:
+        # The scheduler owns SQLite setup. Propagate its failure without retrying.
+        _scheduler_error = exc
+
+
+_scheduler_error = None
+_parallel_scheduler = _local_stdio_module("mlog_resource_scheduler.py")
+if _parallel_scheduler:
+    job = threading.Thread(target=_prepare_scheduler, name="stdio-scheduler")
+    job.start()
+    _startup.append(job)
+
+if _local_stdio_module("world_mcp.py"):
+    job = threading.Thread(target=_prepare_catalog, name="stdio-catalog")
+    job.start()
+    _startup.append(job)
+
+import subprocess  # Compatibility patch point for existing worker supervision clients.
+from mlogent.paths import TOOLS_ROOT, WORKSPACE_ROOT  # noqa: E402
+from mlogent.mcp import queries as _queries  # noqa: E402
+if not _parallel_scheduler:
+    _import_scheduler()
+
+HERE = TOOLS_ROOT
+
+from mlogent import simulation as _sim_limits  # noqa: E402
+import world_probe as _world_probe  # noqa: E402
 
 PROTO = "2024-11-05"
 NAME = "mlog-toolkit"
@@ -591,9 +664,30 @@ def _stash(text: str) -> dict:
             "how": "call mlog_fetch with this ref"}
 
 
+def __getattr__(name):
+    """Keep module access for the HTTP adapter and supervision clients."""
+    if name == "msch":
+        import msch
+        return msch
+    if name == "_blueprints":
+        from mlogent.mcp import blueprints
+        return blueprints
+    if name == "_simulation":
+        from mlogent.mcp import simulation
+        return simulation
+    if name == "_tasks":
+        from mlogent.mcp import tasks
+        return tasks
+    if name == "_experiments":
+        from mlogent.mcp import experiments
+        return experiments
+    raise AttributeError(name)
+
+
 def _programs(path: str):
     p = Path(path)
     if p.suffix.lower() == ".msch":
+        import msch
         sch = msch.parse_file(str(p))
         for t in sch.logic_tiles():
             assert t.logic is not None
@@ -705,6 +799,7 @@ def _cache_author(author):
 
 
 def _blueprint_context():
+    from mlogent.mcp import blueprints as _blueprints
     return _blueprints.BlueprintContext(
         tools_root=HERE, workspace_root=WORKSPACE_ROOT,
         workspace_input_path=_workspace_input_path, stash=_stash,
@@ -714,18 +809,22 @@ def _blueprint_context():
 
 
 def tool_gen(args):
+    from mlogent.mcp import blueprints as _blueprints
     return _blueprints.generate(args, context=_blueprint_context())
 
 
 def tool_extract(args):
+    from mlogent.mcp import blueprints as _blueprints
     return _blueprints.extract(args, context=_blueprint_context())
 
 
 def tool_inject(args):
+    from mlogent.mcp import blueprints as _blueprints
     return _blueprints.inject(args, context=_blueprint_context())
 
 
 def tool_revision(args):
+    from mlogent.mcp import blueprints as _blueprints
     return _blueprints.revision(args, context=_blueprint_context())
 
 
@@ -737,10 +836,12 @@ _MCP_SIM_INPUT_LIMITS = {".mlog": 100 * 1024, ".json": 2 * 1024 * 1024,
 
 
 def _projection_path(value: str) -> Path:
+    from mlogent.mcp import simulation as _simulation
     return _simulation.projection_path(value, workspace_root=WORKSPACE_ROOT)
 
 
 def _bounded_sim_worker(command: list[str]) -> str:
+    from mlogent.mcp import simulation as _simulation
     return _simulation.bounded_worker(
         command, workspace_root=WORKSPACE_ROOT, timeout=_MCP_SIM_TIMEOUT,
         result_limit=_MCP_SIM_RESULT_LIMIT,
@@ -749,6 +850,7 @@ def _bounded_sim_worker(command: list[str]) -> str:
 
 
 def _sim_subprocess(args):
+    from mlogent.mcp import simulation as _simulation
     context = _simulation.SimulationContext(
         tools_root=HERE, workspace_root=WORKSPACE_ROOT,
         workspace_input_path=_workspace_input_path, stash=_stash,
@@ -777,6 +879,7 @@ def tool_marker_from_svg(args):
 
 
 def tool_sim(args, *, images=None):
+    from mlogent.mcp import simulation as _simulation
     return _simulation.simulate(args, run_simulation=_sim_subprocess, stash=_stash, images=images)
 
 
@@ -793,10 +896,12 @@ def tool_mlog_validate(args):
 
 
 def tool_task(args):
+    from mlogent.mcp import tasks as _tasks
     return _tasks.task(args)
 
 
 def tool_scenario_run(args):
+    from mlogent.mcp import experiments as _experiments
     if args.get("via") == "world":
         import world_client
         from world_work import awake
@@ -806,6 +911,7 @@ def tool_scenario_run(args):
 
 
 def tool_diff(args):
+    from mlogent.mcp import experiments as _experiments
     import world_client
     from world_work import awake
     with awake(world_client):
@@ -817,10 +923,12 @@ def tool_fidelity(args):
 
 
 def tool_observe(args):
+    from mlogent.mcp import experiments as _experiments
     return _experiments.observe(args, stash=_stash)
 
 
 def tool_explore(args):
+    from mlogent.mcp import experiments as _experiments
     if args.get("via") == "world":
         import world_client
         from world_work import awake
@@ -1046,4 +1154,8 @@ def main():
 
 
 if __name__ == "__main__":
+    for job in _startup:
+        job.join()
+    if _scheduler_error is not None:
+        raise _scheduler_error
     raise SystemExit(main())
