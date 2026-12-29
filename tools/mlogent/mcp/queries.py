@@ -215,8 +215,12 @@ def _checkout_status(root: Path) -> tuple[str, bool]:
     # A single Git process reports both HEAD and dirtiness. Do not cache
     # across requests, skip untracked paths, or read loose refs directly.
     command = ["git", "-C", str(root)]
+    # A cancelled process tree may not get to remove index.lock. Keep
+    # status read-only, including the fallback, without changing the caller.
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
     result = subprocess.run(command + ["status", "--porcelain=v2", "--branch",
-                                       "--no-ahead-behind", "-z"], capture_output=True)
+                                       "--no-ahead-behind", "-z"], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     if not result.returncode:
         records = result.stdout.split(b"\0")
         if records and records[-1] == b"" and re.fullmatch(
@@ -224,9 +228,10 @@ def _checkout_status(root: Path) -> tuple[str, bool]:
             revision = records[0].split()[-1].decode("ascii")
             return revision, any(row and not row.startswith(b"# ") for row in records)
     # Older Git versions and unborn branches keep the original behavior.
-    revision = subprocess.run(command + ["rev-parse", "HEAD"], check=True,
+    revision = subprocess.run(command + ["rev-parse", "HEAD"], env=env, check=True,
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
-    status = subprocess.run(command + ["status", "--porcelain"], check=True, capture_output=True)
+    status = subprocess.run(command + ["status", "--porcelain"], env=env,
+                            check=True, capture_output=True)
     return revision.stdout.strip(), bool(status.stdout.strip())
 
 

@@ -436,11 +436,53 @@ class McpKnowledgeAccess(unittest.TestCase):
                 git.assert_called_once()
                 self.assertIn("-z", git.call_args.args[0])
                 self.assertIn("--porcelain=v2", git.call_args.args[0])
+                self.assertEqual(git.call_args.kwargs.get("env", {}).get("GIT_OPTIONAL_LOCKS"), "0")
         with patch.object(queries.subprocess, "run", side_effect=[
                 subprocess.CompletedProcess([], 129, b""),
                 subprocess.CompletedProcess([], 0, "b" * 40 + "\n"),
-                subprocess.CompletedProcess([], 0, b"?? local\n")]):
+                subprocess.CompletedProcess([], 0, b"?? local\n")]) as git:
             self.assertEqual(queries._checkout_status(root), ("b" * 40, True))
+            self.assertEqual([call.kwargs["env"]["GIT_OPTIONAL_LOCKS"] for call in git.call_args_list],
+                             ["0", "0", "0"])
+
+    def test_git_snapshot_does_not_refresh_or_lock_the_index(self):
+        import shutil
+        import subprocess
+
+        if not shutil.which("git"):
+            self.skipTest("requires Git")
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS="1")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, env, clear=True):
+            root = Path(tmp)
+
+            def git(*args):
+                return subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True).stdout
+
+            git("init", "--template=")
+            tracked = root / "tracked"
+            tracked.write_bytes(b"first\n")
+            git("add", "tracked")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "test")
+            head = git("rev-parse", "HEAD").decode("ascii").strip()
+            # Drop stat data so an ordinary status would rewrite the index.
+            git("read-tree", "--empty")
+            git("read-tree", "HEAD")
+            index = root / ".git" / "index"
+            lock = index.with_suffix(".lock")
+            before = index.read_bytes()
+            self.assertEqual(queries._checkout_status(root), (head, False))
+            self.assertEqual(index.read_bytes(), before)
+            self.assertFalse(lock.exists())
+            lock.write_bytes(b"another writer")
+            (root / "untracked").touch()
+            self.assertEqual(queries._checkout_status(root), (head, True))
+            (root / "untracked").unlink()
+            tracked.write_bytes(b"second\n")
+            self.assertEqual(queries._checkout_status(root), (head, True))
+            self.assertEqual(lock.read_bytes(), b"another writer")
+            self.assertEqual(index.read_bytes(), before)
+            self.assertEqual(os.environ["GIT_OPTIONAL_LOCKS"], "1")
 
     def test_stdio_discovery_matches_imported_implementation(self):
         import subprocess
