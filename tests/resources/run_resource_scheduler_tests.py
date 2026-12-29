@@ -2,6 +2,7 @@
 """Concurrency and recovery contracts for the host-local resource scheduler."""
 from __future__ import annotations
 
+from contextlib import closing
 import multiprocessing as mp
 import os
 from pathlib import Path
@@ -258,10 +259,33 @@ class ResourceSchedulerTests(unittest.TestCase):
         process = ctx.Process(target=_crash_holder, args=(str(self.db),))
         process.start(); process.join(5)
         self.assertEqual(process.exitcode, 0)
-        start = time.monotonic()
+        # The lease starts at grant. Process exit and join can consume any of it.
+        def world_leases():
+            with closing(self.scheduler._connect()) as cx:
+                return cx.execute("""
+                    SELECT request_id, principal, state, last_granted, expires
+                    FROM resource_requests LEFT JOIN resource_principals
+                    USING(resource_type, resource_id, principal)
+                    WHERE resource_type='world' AND resource_id='one'
+                """).fetchall()
+
+        crashed = world_leases()
+        self.assertEqual(len(crashed), 1)
+        _, owner, state, granted, expires = crashed[0]
+        self.assertEqual((owner, state), ("worker", "active"))
+        self.assertIsNotNone(granted)
+        # A heartbeat can extend the stored expiry before the process exits.
+        self.assertGreaterEqual(expires, granted + .35)
         req = self.request("after-crash", kind="world", rid="one", timeout=2, lease_seconds=1)
         with self.scheduler.hold(req):
-            self.assertGreaterEqual(time.monotonic() - start, .3)
+            current = world_leases()
+            self.assertEqual(len(current), 1)
+            request_id, owner, state, recovered, _ = current[0]
+            self.assertEqual((request_id, owner, state), (req.request_id, req.principal, "active"))
+            self.assertIsNotNone(recovered)
+            self.assertGreaterEqual(recovered, expires)
+            self.assertGreaterEqual(recovered - granted, .3)
+        self.assertEqual(world_leases(), [])
 
 
 if __name__ == "__main__":
