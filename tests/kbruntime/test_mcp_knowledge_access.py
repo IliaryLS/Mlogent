@@ -230,10 +230,14 @@ class McpKnowledgeAccess(unittest.TestCase):
                     finally:
                         finished.set()
 
-                def lookup(*args, **kwargs):
+                def lookup(args, *, structured_fact, checked_snapshot):
                     self.assertIs(threading.current_thread(), caller)
                     self.assertTrue(checking.wait(2))
                     looked_up.set()
+                    self.assertEqual(args["query"], "processor")
+                    self.assertIsNone(structured_fact)
+                    self.assertEqual(checked_snapshot["index"]["state"], "missing")
+                    self.assertEqual(checked_snapshot["corpus_sha256"], queries._manifest_sha256([]))
                     if failure == "lookup":
                         raise RuntimeError("lookup failed")
                     return {"mode": "sparse", "hits": []}
