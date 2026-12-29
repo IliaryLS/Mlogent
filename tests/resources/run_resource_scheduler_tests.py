@@ -252,6 +252,51 @@ class ResourceSchedulerTests(unittest.TestCase):
                     self.assertEqual(self.scheduler._attempt_grant(later, later_deadline), 0)
                     self.scheduler._release(later, 0)
 
+    def test_handoff_rechecks_deadline_after_metrics_and_heartbeat_start(self):
+        scheduler = self._reader_process(11)
+        for stage in ("metrics", "heartbeat"):
+            with self.subTest(stage=stage):
+                request = self.request(stage, kind="knowledge", op="read", timeout=1)
+                clock = [time.time()]
+                metric = scheduler._metric
+                start = threading.Thread.start
+
+                def record(req, **kwargs):
+                    metric(req, **kwargs)
+                    if stage == "metrics" and "wait" in kwargs:
+                        clock[0] += 1
+
+                def launch(thread):
+                    start(thread)
+                    if stage == "heartbeat":
+                        clock[0] += 1
+
+                with patch.object(resource_module.time, "time", side_effect=lambda: clock[0]), \
+                        patch.object(scheduler, "_metric", side_effect=record), \
+                        patch.object(threading.Thread, "start", launch):
+                    with self.assertRaises(ResourceTimeout):
+                        with scheduler.hold(request):
+                            self.fail("dispatched at the deadline")
+                self._assert_no_read_lease(scheduler)
+
+    def test_failed_heartbeat_start_releases_acquired_read_and_preserves_error(self):
+        scheduler = self._reader_process(11)
+        request = self.request("search", kind="knowledge", op="read")
+        failure = RuntimeError("heartbeat unavailable")
+        with patch.object(threading.Thread, "start", side_effect=failure):
+            with self.assertRaises(RuntimeError) as raised:
+                with scheduler.acquire(request):
+                    self.fail("dispatched without heartbeat")
+        self.assertIs(raised.exception, failure)
+        self._assert_no_read_lease(scheduler)
+        with scheduler.hold(self.request("rebuild", kind="knowledge", op="write")):
+            pass
+
+    def _assert_no_read_lease(self, scheduler):
+        with closing(scheduler._connect()) as cx:
+            self.assertEqual(cx.execute("SELECT COUNT(*) FROM resource_requests").fetchone()[0], 0)
+            self.assertEqual(cx.execute("SELECT COUNT(*) FROM resource_read_owners").fetchone()[0], 0)
+
     def test_admission_uses_fresh_expiry_and_original_deadline_after_lock_wait(self):
         start = time.time()
         self.scheduler._admit(self.request("old", timeout=.5), now=start)
