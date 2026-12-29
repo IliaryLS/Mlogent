@@ -146,7 +146,7 @@ class ResourceRequest:
 
 class ResourceLease:
     def __init__(self, scheduler: "ResourceScheduler", request: ResourceRequest,
-                 wait_seconds: float, queue_depth: int):
+                 wait_seconds: float, queue_depth: int, *, deadline: float | None = None):
         self.scheduler = scheduler
         self.request = request
         self.resource_wait_seconds = wait_seconds
@@ -156,12 +156,21 @@ class ResourceLease:
         self._stop = threading.Event()
         self._cancelled = False
         self._thread = None
+        self._deadline = deadline
         self._started = time.monotonic()
 
     def __enter__(self):
-        self._thread = threading.Thread(target=self._heartbeat, name="resource-lease-heartbeat", daemon=True)
-        self._thread.start()
-        return self
+        # __exit__ is skipped when entry fails. Join only a started heartbeat.
+        try:
+            thread = threading.Thread(target=self._heartbeat, name="resource-lease-heartbeat", daemon=True)
+            thread.start()
+            self._thread = thread
+            if self._deadline is not None:
+                self.scheduler._check_wait(self.request, self._deadline)
+            return self
+        except BaseException:
+            self.release()
+            raise
 
     def _heartbeat(self):
         while not self._stop.wait(HEARTBEAT_SECONDS):
@@ -407,7 +416,10 @@ class ResourceScheduler:
             self._check_wait(request, deadline)
             wait = max(0.0, time.monotonic() - start)
             self._metric(request, wait=wait, depth=depth)
-            return ResourceLease(self, request, wait, depth)
+            # Contention on the metrics lock counts against the same budget.
+            lease = ResourceLease(self, request, wait, depth, deadline=deadline)
+            self._check_wait(request, deadline)
+            return lease
         except BaseException:
             if granted:
                 self._release(request, 0.0)
