@@ -154,7 +154,7 @@ def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP, checked_snapshot=
             raise FileNotFoundError(
                 f"KB_MODE={requested_mode} requires a built SQLite index; not found at {kb.DB_PATH}")
         if index_available:
-            from mlog_resource_scheduler import ResourceCancelled
+            from mlog_resource_scheduler import ResourceError
             mode = requested_mode
             if mode is None:
                 mode = "sparse"
@@ -164,7 +164,7 @@ def _knowledge_legacy(args, *, structured_fact=_NOT_LOOKED_UP, checked_snapshot=
             try:
                 hits = kb.search(expanded, k=k, scope=kind, version=version,
                                  domain=domain, status=status, mode=mode, rerank=rerank, **options)
-            except (_IndexChanged, ResourceCancelled):
+            except (_IndexChanged, ResourceError):
                 raise
             except Exception:
                 if requested_mode is not None or mode != "hybrid":
@@ -436,6 +436,17 @@ def _source_hashes(sources, roots, pool):
             if row is not None:
                 yield row
 
+def _source_index_current(source_index: tuple[Path, str] | None) -> bool:
+    """Repository code has no knowledge manifest. Knowledge reads must recheck theirs."""
+    if source_index is None:
+        return True
+    path, expected = source_index
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest() == expected
+    except OSError:
+        return False
+
+
 def _knowledge_snapshot(*, search_pool=None) -> dict:
     """Return the same source manifest identity recorded by the KB builder."""
     import kb
@@ -446,19 +457,22 @@ def _knowledge_snapshot(*, search_pool=None) -> dict:
     # its own link check, strict resolution, containment check and live hash.
     roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
     with (nullcontext(search_pool) if search_pool is not None else _snapshot_io()) as pool:
-        partial_source_snapshot = False
-        try:
-            corpus = kb._corpus(resolve_aliases=False, pool=pool)
-        except SystemExit:
-            # An extracted release can have an incomplete Unicode filename set.
-            # Keep Compact Search usable for intact files, but mark its source view
-            # partial; hit-level hashes below decide whether a reference is safe.
-            corpus = kb._corpus(allow_missing_articles=True, resolve_aliases=False, pool=pool)
-            partial_source_snapshot = True
+        # Use one manifest for both article and data membership. Git alone
+        # cannot detect a second edit in an already dirty or unpacked tree.
         index_path = kb.KNOWLEDGE_DIR / "index.json"
         index_bytes = index_path.read_bytes()
         knowledge_index_sha256 = hashlib.sha256(index_bytes).hexdigest()
         index = json.loads(index_bytes.decode("utf-8"))
+        partial_source_snapshot = False
+        try:
+            corpus = kb._corpus(resolve_aliases=False, pool=pool, knowledge_index=index)
+        except SystemExit:
+            # An extracted release can have an incomplete Unicode filename set.
+            # Keep Compact Search usable for intact files, but mark its source view
+            # partial; hit-level hashes below decide whether a reference is safe.
+            corpus = kb._corpus(allow_missing_articles=True, resolve_aliases=False,
+                                pool=pool, knowledge_index=index)
+            partial_source_snapshot = True
         sources = [(path, None) for path, _kind in corpus]
         for entry in index.get("data", []):
             rel = entry.get("path")
@@ -492,6 +506,7 @@ def _knowledge_snapshot(*, search_pool=None) -> dict:
             meta = None
         index_info = _index_info(meta, corpus_sha)
     return {"scope": "knowledge", "corpus_sha256": corpus_sha, **source,
+            "_source_index": (index_path, knowledge_index_sha256),
             "knowledge_index_sha256": knowledge_index_sha256,
             "index": index_info, "source_snapshot_partial": partial_source_snapshot,
             "_allowed_paths": allowed_paths}
@@ -610,30 +625,53 @@ def _trusted_path(path_text: str, *, scope: str,
     return resolved
 
 
-def _issue_reference(*, path: str, scope: str, snapshot: dict,
-                     content_sha256: str, start: int | None = None,
-                     end: int | None = None, selector: str | None = None,
-                     allowed_paths: dict[str, Path] | None = None,
-                     trusted_path: Path | None = None) -> str | None:
-    try:
-        trusted = trusted_path or _trusted_path(path, scope=scope, allowed_paths=allowed_paths)
-        actual = content_sha256
-    except (OSError, ValueError):
-        return None
-    if actual != content_sha256:
-        return None
-    ref = "ev1_" + secrets.token_urlsafe(24)
-    entry = {"scope": scope, "path": path, "content_sha256": actual,
-             "snapshot": snapshot, "start": start, "end": end,
-             "selector": selector, "issued_at": time.monotonic()}
+def _check_cancellation() -> None:
+    from mlog_resource_scheduler import ResourceCancelled, current_cancellation_token
+
+    cancellation = current_cancellation_token()
+    if cancellation is not None and cancellation.is_set():
+        raise ResourceCancelled("resource request was cancelled")
+
+
+def _publish_references(entries: dict[str, dict]) -> None:
+    # No cache mutation (even LRU eviction) until the entire reply is ready.
     with _EVIDENCE_REFS_LOCK:
+        _check_cancellation()
+        if not entries:
+            return
         now = time.monotonic()
         for old_ref, old_entry in list(_EVIDENCE_REFS.items()):
             if now - old_entry["issued_at"] > _EVIDENCE_REF_TTL_SECONDS:
                 _EVIDENCE_REFS.pop(old_ref, None)
-        while len(_EVIDENCE_REFS) >= _EVIDENCE_REF_LIMIT:
-            _EVIDENCE_REFS.popitem(last=False)
-        _EVIDENCE_REFS[ref] = entry
+        for ref, entry in entries.items():
+            while len(_EVIDENCE_REFS) >= _EVIDENCE_REF_LIMIT:
+                _EVIDENCE_REFS.popitem(last=False)
+            _EVIDENCE_REFS[ref] = {**entry, "issued_at": now}
+
+
+def _issue_reference(*, path: str, scope: str, snapshot: dict,
+                     content_sha256: str, start: int | None = None,
+                     end: int | None = None, selector: str | None = None,
+                     allowed_paths: dict[str, Path] | None = None,
+                     trusted_path: Path | None = None,
+                     source_index: tuple[Path, str] | None = None,
+                     pending_refs: dict[str, dict] | None = None) -> str | None:
+    try:
+        if trusted_path is None:
+            _trusted_path(path, scope=scope, allowed_paths=allowed_paths)
+    except (OSError, ValueError):
+        return None
+    source_index = source_index or snapshot.get("_source_index")
+    ref = "ev1_" + secrets.token_urlsafe(24)
+    entry = {"scope": scope, "path": path, "content_sha256": content_sha256,
+             "snapshot": snapshot, "source_index": source_index,
+             "start": start, "end": end, "selector": selector}
+    if pending_refs is not None:
+        pending_refs[ref] = entry
+    elif _source_index_current(source_index):
+        _publish_references({ref: entry})
+    else:
+        return None
     return ref
 
 
@@ -779,7 +817,10 @@ def _read_reference(args: dict) -> dict:
                              allowed_paths=allowed_paths)
         raw = path.read_bytes()
         file_sha = hashlib.sha256(raw).hexdigest()
-        if file_sha != entry["content_sha256"]:
+        manifest = live.get("_source_index")
+        if (file_sha != entry["content_sha256"]
+                or (entry.get("source_index") is not None and manifest != entry["source_index"])
+                or not _source_index_current(manifest)):
             return {"schema": "mlog-kb-read/v1", "action": "read", "status": "error",
                     "error": {"code": "stale_evidence", "message": "Evidence source changed; run Search again."}}
         source = raw.decode("utf-8-sig")
@@ -858,8 +899,34 @@ def _compact_terms(result: dict) -> list[dict]:
     return values
 
 
+def _stale_search(snapshot: dict, *, changed: bool) -> dict:
+    message = ("Knowledge sources or index changed during search; retry with a fresh snapshot." if changed else
+               "Active index corpus does not match current sources; rebuild or publish a matching index.")
+    return {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "unavailable",
+            "status": "stale_index", "degraded": True, "snapshot": snapshot,
+            "hits": [], "official_terms": [], "truncated": False,
+            "error": {"code": "stale_index", "message": message}}
+
+
+def _finish_compact(result: dict, total_hits: int, args: dict, pending_refs: dict[str, dict],
+                    source_index: tuple[Path, str] | None = None) -> dict:
+    reply = _fit_budget(result, total_hits, args)
+    visible = {hit.get("evidence_ref") for hit in reply.get("hits", [])}
+    visible.add(reply.get("citation", {}).get("evidence_ref"))
+    # The manifest may change during any source read, including the last one.
+    # Keep file I/O outside the lock shared with independent readers.
+    if not _source_index_current(source_index):
+        _check_cancellation()
+        result["snapshot"]["index"]["state"] = "stale"
+        return _stale_search(result["snapshot"], changed=True)
+    _publish_references({ref: entry for ref, entry in pending_refs.items() if ref in visible})
+    return reply
+
+
 def _compact_hit(hit: dict, *, scope: str, snapshot: dict, rank: int,
                  allowed_paths: dict[str, Path],
+                 pending_refs: dict[str, dict] | None = None,
+                 source_index: tuple[Path, str] | None = None,
                  require_indexed_hash: bool = False) -> dict:
     path = str(hit.get("path") or "")
     start, end = hit.get("start"), hit.get("end")
@@ -893,7 +960,8 @@ def _compact_hit(hit: dict, *, scope: str, snapshot: dict, rank: int,
     evidence_ref = (_issue_reference(path=path, scope=scope, snapshot=snapshot,
                                      content_sha256=digest, start=start, end=end,
                                      selector=selector,
-                                     allowed_paths=allowed_paths, trusted_path=trusted)
+                                     allowed_paths=allowed_paths, trusted_path=trusted,
+                                     source_index=source_index, pending_refs=pending_refs)
                     if digest and trusted is not None else None)
     excerpt = hit.get("text") or hit.get("snippet") or ""
     excerpt = " ".join(str(excerpt).split())
@@ -917,9 +985,32 @@ def _compact_hit(hit: dict, *, scope: str, snapshot: dict, rank: int,
     return {key: value for key, value in item.items() if value is not None}
 
 
+def _matches_structured_fact(result: dict, selector: str, raw: bytes) -> bool:
+    """Check the bytes about to be cited, not another read or a second lookup."""
+    data = json.loads(raw.decode("utf-8-sig"))
+    rows = _selector_records(data)
+    wanted = _selector_value(selector)
+    matches = [row for row in rows if str(row.get("id")) == wanted]
+    if len(matches) != 1 or result.get("entity") != wanted:
+        return False
+    row = matches[0]
+    version = row.get("ver")
+    value = row
+    for key in result["field"].split("."):
+        if not isinstance(value, dict) or key not in value:
+            return False
+        value = value[key]
+    return (result.get("game_version") == (None if version is None else str(version))
+            and type(result.get("value")) is type(value) and value == result.get("value")
+            and result.get("source_anchor") == row.get("src"))
+
+
 def _structured_compact(result: dict, snapshot: dict,
-                        allowed_paths: dict[str, Path]) -> dict:
-    snapshot = {key: value for key, value in snapshot.items() if key != "_allowed_paths"}
+                        allowed_paths: dict[str, Path], *,
+                        pending_refs: dict[str, dict] | None = None,
+                        source_index: tuple[Path, str] | None = None) -> dict:
+    source_index = source_index or snapshot.get("_source_index")
+    snapshot = {key: value for key, value in snapshot.items() if key not in ("_allowed_paths", "_source_index")}
     out = {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "structured",
            "status": result.get("status", "ok"), "structured": result,
            "snapshot": snapshot, "hits": [], "official_terms": [], "truncated": False}
@@ -930,11 +1021,17 @@ def _structured_compact(result: dict, snapshot: dict,
             try:
                 file_path = _trusted_path(path_text, scope="knowledge",
                                           allowed_paths=allowed_paths)
-                digest = hashlib.sha256(file_path.read_bytes()).hexdigest()
+                raw = file_path.read_bytes()
+                if result.get("status") == "found" and not _matches_structured_fact(result, selector, raw):
+                    return _stale_search(snapshot, changed=True)
+                digest = hashlib.sha256(raw).hexdigest()
                 ref = _issue_reference(path=path_text, scope="knowledge", snapshot=snapshot,
                                        content_sha256=digest, selector=selector,
-                                       allowed_paths=allowed_paths, trusted_path=file_path)
+                                       allowed_paths=allowed_paths, trusted_path=file_path,
+                                       source_index=source_index, pending_refs=pending_refs)
             except (OSError, ValueError):
+                if result.get("status") == "found":
+                    return _stale_search(snapshot, changed=True)
                 ref = None
             out["citation"] = {"path": path_text, "selector": selector,
                                "line_range": None, "content_sha256": digest if ref else None,
@@ -977,9 +1074,11 @@ def _code_search(args: dict, response_mode: str) -> dict:
                 "hits": hits}
     page = hits[offset:offset + k]
     compact = []
+    pending_refs: dict[str, dict] = {}
     for i, hit in enumerate(page, 1):
+        _check_cancellation()
         item = _compact_hit(hit, scope="repo_python_ast", snapshot=snapshot,
-                            rank=offset + i, allowed_paths=files)
+                            rank=offset + i, allowed_paths=files, pending_refs=pending_refs)
         if item.get("evidence_ref"):
             compact.append(item)
     base = {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "repo_ast",
@@ -991,7 +1090,7 @@ def _code_search(args: dict, response_mode: str) -> dict:
                            "next_offset": None},
             "budget": {"limit_bytes": _budget(args), "response_bytes": 0,
                        "token_estimate": {"method": "ceil(UTF-8 bytes / 3), heuristic only", "value": 0}}}
-    return _fit_budget(base, len(compact), {**args, "offset": offset})
+    return _finish_compact(base, len(compact), {**args, "offset": offset}, pending_refs)
 
 
 def _budget(args: dict) -> int:
@@ -1073,6 +1172,7 @@ def _compact_search(args: dict) -> dict:
     with _snapshot_io() as pool:
         snapshot = _knowledge_snapshot(search_pool=pool)
         allowed_paths = snapshot.pop("_allowed_paths", {})
+        source_index = snapshot.pop("_source_index", None)
         index_state = snapshot["index"]["state"]
         partial_source_snapshot = bool(snapshot.get("source_snapshot_partial"))
         stale = index_state == "stale" and structured_fact is None and not partial_source_snapshot
@@ -1101,30 +1201,30 @@ def _compact_search(args: dict) -> dict:
         pending = snapshot.pop("_pending_git", None)
         if pending is not None:
             snapshot["source_revision"], snapshot["source_worktree_dirty"] = pending.result()
-    # A cancellation can also arrive while waiting for the final source check.
-    from mlog_resource_scheduler import ResourceCancelled, current_cancellation_token
-    cancellation = current_cancellation_token()
-    if cancellation is not None and cancellation.is_set():
-        raise ResourceCancelled("resource request was cancelled")
+    if not _source_index_current(source_index):
+        changed = stale = True
+        snapshot["index"]["state"] = "stale"
+    _check_cancellation()
     if stale:
-        message = ("Knowledge index changed during search; retry with a fresh snapshot." if changed else
-                   "Active index corpus does not match current sources; rebuild or publish a matching index.")
-        return {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "unavailable",
-                "status": "stale_index", "degraded": True, "snapshot": snapshot,
-                "hits": [], "official_terms": [], "truncated": False,
-                "error": {"code": "stale_index", "message": message}}
+        return _stale_search(snapshot, changed=changed)
     if invalid:
         return {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "unavailable",
                 "status": "index_error", "degraded": True, "snapshot": snapshot,
                 "hits": [], "official_terms": [], "truncated": False,
                 "error": {"code": "index_error", "message": "Active index metadata cannot be read safely."}}
+    pending_refs: dict[str, dict] = {}
     if result.get("mode") == "structured":
-        structured = _structured_compact(result, snapshot, allowed_paths)
+        structured = _structured_compact(result, snapshot, allowed_paths, source_index=source_index,
+                                         pending_refs=pending_refs)
+        if structured.get("status") == "stale_index":
+            _check_cancellation()
+            return structured
         structured["budget"] = {"limit_bytes": _budget(args), "response_bytes": 0,
                                 "token_estimate": {"method": "ceil(UTF-8 bytes / 3), heuristic only", "value": 0}}
         structured["truncation"] = {"hits_omitted": 0, "official_terms_omitted": 0,
                                     "next_offset": None}
-        return _fit_budget(structured, 0, {**args, "offset": requested_offset})
+        return _finish_compact(structured, 0, {**args, "offset": requested_offset},
+                               pending_refs, source_index)
     mode = result.get("mode", "keyword")
     hit_scope = "knowledge"
     if mode == "keyword":
@@ -1134,8 +1234,11 @@ def _compact_search(args: dict) -> dict:
     raw_hits = result.get("hits", [])[requested_offset:requested_offset + k]
     compact = []
     for i, hit in enumerate(raw_hits, 1):
+        _check_cancellation()
         item = _compact_hit(hit, scope=hit_scope, snapshot=snapshot,
                             rank=requested_offset + i, allowed_paths=allowed_paths,
+                            pending_refs=pending_refs,
+                            source_index=source_index,
                             require_indexed_hash=(hit_scope.startswith("keyword_")
                                                   or (partial_source_snapshot
                                                       and hit_scope == "knowledge")))
@@ -1167,7 +1270,8 @@ def _compact_search(args: dict) -> dict:
             "budget": {"limit_bytes": _budget(args), "response_bytes": 0,
                        "token_estimate": {"method": "ceil(UTF-8 bytes / 3), heuristic only", "value": 0}}}
     base = {key: value for key, value in base.items() if value is not None}
-    return _fit_budget(base, len(compact), {**args, "offset": requested_offset})
+    return _finish_compact(base, len(compact), {**args, "offset": requested_offset},
+                           pending_refs, source_index)
 
 
 def knowledge(args):

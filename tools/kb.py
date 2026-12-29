@@ -363,15 +363,16 @@ def _rel(p: Path) -> str:
             return p.name
 
 
-def _knowledge_files(*, pool=None, allow_missing: bool = False) -> list[Path]:
+def _knowledge_files(*, pool=None, index: dict | None = None, allow_missing: bool = False) -> list[Path]:
     """Return article sources listed in the checked-in knowledge index only."""
     if not KNOWLEDGE_DIR.is_dir():
         return []
-    index_path = KNOWLEDGE_DIR / "index.json"
-    try:
-        index = json.loads(index_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        raise SystemExit("knowledge/index.json is missing or invalid; rebuild and validate it first")
+    if index is None:
+        index_path = KNOWLEDGE_DIR / "index.json"
+        try:
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise SystemExit("knowledge/index.json is missing or invalid; rebuild and validate it first")
     articles = []
     for domain in index.get("domains", []):
         for article in domain.get("articles", []):
@@ -495,7 +496,8 @@ def _data_summary_index_fields(chunk: dict) -> tuple[str, str]:
     return "\n".join(record_lines), "\n".join(metadata_lines)
 
 
-def _corpus(*, pool=None, allow_missing_articles: bool = False, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
+def _corpus(*, pool=None, knowledge_index: dict | None = None,
+            allow_missing_articles: bool = False, resolve_aliases: bool = True) -> list[tuple[Path, str]]:
     # Use the snapshot's existing pool for the fixed documents too.
     # Consume checks in allowlist order so the first path still wins.
     docs = [ROOT / rel for rel in DOC_FILES]
@@ -505,7 +507,7 @@ def _corpus(*, pool=None, allow_missing_articles: bool = False, resolve_aliases:
         for p in sorted(ROOT.glob(pattern)):
             if p.is_file() and not any(part in EXCLUDE_DIRS for part in p.parts):
                 files.append((p, "doc"))
-    for p in _knowledge_files(pool=pool, allow_missing=allow_missing_articles):
+    for p in _knowledge_files(pool=pool, index=knowledge_index, allow_missing=allow_missing_articles):
         files.append((p, "doc"))
     claims = KNOWLEDGE_DIR / "08-evidence" / "claims.jsonl"
     if claims.is_file():

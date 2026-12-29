@@ -891,6 +891,226 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
             missing = structured_query.lookup("block named missing-test-block-1234")
             self.assertEqual((missing["status"], missing["field"]), ("not_found", "id"))
 
+    def test_read_rejects_manifest_replacement_during_live_hashes(self):
+        # A dirty checkout and a release without Git cannot signal another edit.
+        for count in (1, 12):
+            for remove in ("article", "record"):
+                with self.subTest(count=count, remove=remove), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory).resolve()
+                    knowledge = root / "knowledge"
+                    knowledge.mkdir()
+                    articles = [{"path": f"knowledge/{i:02}.md"} for i in range(count)]
+                    for article in articles:
+                        (root / article["path"]).write_bytes(b"current")
+                    record = "knowledge/data.json"
+                    (root / record).write_bytes(b'[{"id":"test","label":"current"}]')
+                    index = knowledge / "index.json"
+                    initial = {"domains": [{"articles": articles}], "data": [{"path": record}]}
+                    index.write_text(json.dumps(initial), encoding="utf-8")
+                    changed = json.loads(json.dumps(initial))
+                    if remove == "article":
+                        target = changed["domains"][0]["articles"].pop()["path"]
+                        selector = {"start": 1, "end": 1}
+                    else:
+                        target = changed["data"].pop()["path"]
+                        selector = {"selector": "id=test"}
+                    with (
+                        patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", knowledge),
+                        patch.object(kb, "DB_PATH", root / "absent"),
+                        patch.object(kb, "DOC_FILES", []), patch.object(kb, "DOC_GLOBS", []),
+                        patch.object(queries, "_git_identity", return_value=("unknown", True)),
+                    ):
+                        snapshot = queries._knowledge_snapshot()
+                        paths = snapshot.pop("_allowed_paths")
+                        ref = queries._issue_reference(
+                            path=target, scope="knowledge", snapshot=snapshot, allowed_paths=paths,
+                            content_sha256=hashlib.sha256(paths[target].read_bytes()).hexdigest(), **selector)
+                        self.assertIsNotNone(ref)
+                        args = {"action": "read", "evidence_ref": ref}
+                        self.assertEqual(queries._read_reference(args)["status"], "ok")
+                        original = Path.read_bytes
+                        edits = []
+
+                        def replace(path):
+                            if path == root / articles[0]["path"] and not edits:
+                                index.write_text(json.dumps(changed), encoding="utf-8")
+                                edits.append(path)
+                            return original(path)
+
+                        with patch.object(Path, "read_bytes", replace):
+                            reply = queries._read_reference(args)
+                        self.assertEqual(len(edits), 1)
+                        self.assertTrue(paths[target].is_file())
+                        self.assertEqual(reply["status"], "error", reply)
+                        self.assertEqual(reply["error"]["code"], "stale_evidence")
+                        self.assertEqual(queries._read_reference(args)["error"]["code"], "stale_evidence")
+
+    def test_reference_publication_follows_the_entire_reply(self):
+        import threading
+        import mlog_resource_scheduler as resources
+
+        for edge in ("change", "cancel", "fit_cancel", "budget", "success"):
+            with self.subTest(edge=edge), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                index = root / "index.json"
+                index.write_bytes(b"{}")
+                article = root / "example.md"
+                article.write_bytes(b"one\ntwo")
+                digest = hashlib.sha256(article.read_bytes()).hexdigest()
+                snapshot = {"index": {"state": "available"},
+                            "_source_index": (index, hashlib.sha256(index.read_bytes()).hexdigest()),
+                            "_allowed_paths": {article.name: article}}
+                hits = [{"path": article.name, "start": i, "end": i, "content_hash": digest,
+                         "text": "body", "title": "x" * 1200} for i in (1, 2)]
+                token = threading.Event()
+                outer = resources.ResourceRequest("caller", "reader", "static_pool", "host", "read",
+                                                  cancellation_token=token)
+                read = Path.read_bytes
+                fit = queries._fit_budget
+                visible_during = []
+
+                def observe(path):
+                    raw = read(path)
+                    if path == article:
+                        visible_during.append(list(queries._EVIDENCE_REFS))
+                        if len(visible_during) == 2:
+                            if edge == "change":
+                                index.write_bytes(b'{"domains":[]}')
+                            elif edge == "cancel":
+                                token.set()
+                    return raw
+
+                def fit_reply(*args, **kwargs):
+                    reply = fit(*args, **kwargs)
+                    if edge == "fit_cancel":
+                        token.set()
+                    return reply
+
+                with (
+                    resources.ResourceScheduler(root / "scheduler.db").hold_many([outer]),
+                    patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.dict(queries._EVIDENCE_REFS, clear=True),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_knowledge_snapshot", return_value=snapshot),
+                    patch.object(queries, "_knowledge_legacy", return_value={"mode": "sparse", "hits": hits}),
+                    patch.object(queries, "_fit_budget", side_effect=fit_reply),
+                    patch.object(Path, "read_bytes", observe),
+                ):
+                    args = {"query": "example", "k": 2, "budget_bytes": 1024 if edge == "budget" else 8192}
+                    if edge in ("cancel", "fit_cancel"):
+                        with self.assertRaises(resources.ResourceCancelled):
+                            queries._compact_search(args)
+                    else:
+                        result = queries._compact_search(args)
+                        if edge == "change":
+                            self.assertEqual(result["status"], "stale_index")
+                            self.assertEqual(result["hits"], [])
+                        elif edge == "budget":
+                            self.assertFalse(result.get("hits"))
+                        else:
+                            self.assertEqual(result["status"], "ok")
+                            self.assertEqual(len(result["hits"]), 2)
+                            self.assertEqual(list(queries._EVIDENCE_REFS),
+                                             [hit["evidence_ref"] for hit in result["hits"]])
+                    if edge != "success":
+                        self.assertFalse(queries._EVIDENCE_REFS)
+                    self.assertEqual(visible_during, [[], []])
+
+    def test_structured_citation_cannot_switch_to_an_updated_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            path = root / "turrets.json"
+            fact = {"mode": "structured", "status": "found", "source": "turrets.json#id=duo",
+                    "entity": "duo", "field": "range", "value": 160, "game_version": "160.8"}
+            before = {"id": "duo", "range": 160, "ver": "160.8"}
+            for replacement in ([dict(before, range=161)], [dict(before, ver="161")], [before, before]):
+                with (
+                    self.subTest(rows=replacement),
+                    patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.dict(queries._EVIDENCE_REFS, clear=True),
+                    patch.object(queries, "_structured_lookup", return_value=fact),
+                    patch.object(queries, "_knowledge_snapshot", return_value={
+                        "index": {"state": "missing"}, "_allowed_paths": {path.name: path}}),
+                ):
+                    path.write_text(json.dumps(replacement), encoding="utf-8")
+                    result = queries._compact_search({"query": "duo range"})
+                    self.assertEqual(result["status"], "stale_index")
+                    self.assertNotIn("structured", result)
+                    self.assertFalse(queries._EVIDENCE_REFS)
+
+    def test_automatic_hybrid_never_retries_a_scheduler_rejection(self):
+        import mlog_resource_scheduler as resources
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "models--bge-small-zh").mkdir()
+            for reason in (resources.ResourceTimeout, resources.ResourceCapacityError, resources.ResourceCancelled):
+                with (
+                    self.subTest(reason=reason),
+                    patch.dict(os.environ, {}),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(kb, "DB_PATH", Path(__file__)),
+                    patch.object(kb, "MODELS", root),
+                    patch.object(kb, "LIBS", root),
+                    patch.object(kb, "search", side_effect=reason("scheduler rejected")) as search,
+                ):
+                    os.environ.pop("KB_MODE", None)
+                    with self.assertRaises(reason):
+                        queries._knowledge_legacy({"query": "processor"})
+                    search.assert_called_once()
+                    self.assertEqual(search.call_args.kwargs["mode"], "hybrid")
+
+    def test_compact_search_rechecks_manifest_before_publication(self):
+        for when in ("rank", "cite", "removed"):
+            with self.subTest(when=when), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                knowledge = root / "knowledge"
+                knowledge.mkdir()
+                rel = "knowledge/file.md"
+                article = root / rel
+                article.write_bytes(b"current")
+                digest = hashlib.sha256(b"current").hexdigest()
+                index = knowledge / "index.json"
+                index.write_text(json.dumps({"domains": [{"articles": [{"path": rel}]}]}), encoding="utf-8")
+                events = []
+                original = Path.read_bytes
+
+                def replace():
+                    if when == "removed":
+                        index.unlink()
+                    else:
+                        index.write_bytes(b"{}")
+                    events.append(when)
+
+                def rank(*args, **kwargs):
+                    if when != "cite":
+                        replace()
+                    return {"mode": "sparse", "hits": [{"path": rel, "start": 1, "end": 1,
+                                                         "content_hash": digest, "text": "current"}]}
+
+                def observe(path):
+                    raw = original(path)
+                    if path == article and ranking.called and not events:
+                        replace()
+                    return raw
+
+                with (
+                    patch.object(kb, "ROOT", root), patch.object(kb, "KNOWLEDGE_DIR", knowledge),
+                    patch.object(kb, "DB_PATH", root / "absent"),
+                    patch.object(kb, "DOC_FILES", []), patch.object(kb, "DOC_GLOBS", []),
+                    patch.object(queries, "_git_identity", return_value=("unknown", True)),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_knowledge_legacy", side_effect=rank) as ranking,
+                    patch.object(Path, "read_bytes", observe),
+                ):
+                    refs = set(queries._EVIDENCE_REFS)
+                    reply = queries._compact_search({"query": "current", "k": 1})
+                    self.assertEqual(events, [when])
+                    self.assertEqual(reply["hits"], [])
+                    self.assertEqual(set(queries._EVIDENCE_REFS), refs)
+                    self.assertNotIn("_source_index", reply["snapshot"])
+                    self.assertIn(reply["status"], {"stale_index", "no_evidence_ref"})
+
     def test_snapshot_rechecks_source_bytes_and_containment(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve() / "repo"
@@ -1363,14 +1583,6 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                          ("corpus_manifest_sha256", "old-index-manifest"))
             conn.commit()
 
-        def corpus(*, allow_missing_articles=False, resolve_aliases=True, pool=None):
-            if not missing.is_file() and not allow_missing_articles:
-                raise SystemExit("knowledge index points at a missing UTF-8 article")
-            sources = [(good, "doc")]
-            if missing.is_file():
-                sources.append((missing, "doc"))
-            return sources
-
         patches = [
             patch.object(kb, "ROOT", root),
             patch.object(kb, "KNOWLEDGE_DIR", knowledge),
@@ -1378,7 +1590,6 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
             patch.object(kb, "DOC_FILES", ()),
             patch.object(kb, "DOC_GLOBS", ()),
             patch.object(kb, "EXCLUDE_DIRS", frozenset()),
-            patch.object(kb, "_corpus", side_effect=corpus),
         ]
         return patches, good, missing, db
 
