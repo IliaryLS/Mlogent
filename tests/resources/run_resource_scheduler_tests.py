@@ -232,6 +232,26 @@ class ResourceSchedulerTests(unittest.TestCase):
             self.assertEqual(current._attempt_grant(retry, retry_deadline), 0)
             current._release(retry, 0)
 
+    def test_same_tick_uses_queue_order_before_request_ids(self):
+        # A restarted client can register in the same clock tick as a
+        # pending rebuild. A UUID is an identity, not an arrival order.
+        with patch.object(resource_module.time, "time", return_value=time.time()):
+            cases = (("read", "retry"), ("read", "builder"), ("write", "other"))
+            for i, (op, principal) in enumerate(cases):
+                with self.subTest(operation=op, principal=principal):
+                    scope = op + "-" + principal
+                    writer = self.request("first", kind="knowledge", rid=scope, op="write",
+                                          principal="builder", request_id="f" * 31 + str(i))
+                    later = self.request("second", kind="knowledge", rid=scope, op=op,
+                                         principal=principal, request_id="0" * 31 + str(i))
+                    deadline = self.scheduler._admit(writer)
+                    later_deadline = self.scheduler._admit(later)
+                    self.assertIsNone(self.scheduler._attempt_grant(later, later_deadline))
+                    self.assertEqual(self.scheduler._attempt_grant(writer, deadline), 1)
+                    self.scheduler._release(writer, 0)
+                    self.assertEqual(self.scheduler._attempt_grant(later, later_deadline), 0)
+                    self.scheduler._release(later, 0)
+
     def test_admission_uses_fresh_expiry_and_original_deadline_after_lock_wait(self):
         start = time.time()
         self.scheduler._admit(self.request("old", timeout=.5), now=start)

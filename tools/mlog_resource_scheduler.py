@@ -330,9 +330,11 @@ class ResourceScheduler:
             if current[0] == "cancelled":
                 cx.execute("COMMIT")
                 raise ResourceCancelled("resource request was cancelled")
-            rows = cx.execute("""SELECT request_id,principal,operation,priority,created
+            # Clocks can tie across admissions. SQLite assigns a rowid inside
+            # the serialized insert, so UUIDs never decide queue order.
+            rows = cx.execute("""SELECT request_id,principal,operation,priority,created,rowid
                 FROM resource_requests WHERE resource_type=? AND resource_id=? AND state='queued'
-                ORDER BY priority DESC,created,request_id""", scope).fetchall()
+                ORDER BY priority DESC,created,rowid""", scope).fetchall()
             active = cx.execute("""SELECT principal,operation FROM resource_requests
                 WHERE resource_type=? AND resource_id=? AND state IN ('active','cancel_requested')""", scope).fetchall()
             active_by_principal = {}
@@ -357,7 +359,7 @@ class ResourceScheduler:
                     heads.append(row)
             candidate = min(heads, key=lambda r: (
                 -r[3], active_by_principal.get(r[1], 0),
-                last_granted.get(r[1], 0.0), r[4], r[0]), default=None)
+                last_granted.get(r[1], 0.0), r[4], r[5]), default=None)
             current_ops = [op for _principal, op in active]
             compatible = False
             if candidate and candidate[0] == request.request_id:
