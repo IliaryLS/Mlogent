@@ -300,13 +300,21 @@ def _ordered_source_map(pool, fn, items):
         yield from map(fn, items)
         return
     pending = deque()
+
+    def take_first():
+        # A consumer can be interrupted while the first job is still
+        # queued. Keep it in the cancellation set until the wait succeeds.
+        result = pending[0].result()
+        pending.popleft()
+        return result
+
     try:
         for item in items:
             pending.append(pool.submit(fn, item))
             if len(pending) >= 32:
-                yield pending.popleft().result()
+                yield take_first()
         while pending:
-            yield pending.popleft().result()
+            yield take_first()
     finally:
         for job in pending:
             job.cancel()
