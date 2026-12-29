@@ -69,6 +69,108 @@ class McpKnowledgeAccess(unittest.TestCase):
                 self.assertEqual(paths(), names)
                 self.assertEqual(kb._corpus(pool=pool), kb._corpus())
 
+    def test_compact_search_joins_source_check_before_reply_and_on_error(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import threading
+
+        caller = threading.current_thread()
+        for failure in (None, "lookup", "git"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                (root / "index.json").write_bytes(b"{}")
+                checking = threading.Event()
+                looked_up = threading.Event()
+                finished = threading.Event()
+
+                def identify(path):
+                    self.assertIsNot(threading.current_thread(), caller)
+                    self.assertEqual(path, root)
+                    checking.set()
+                    try:
+                        self.assertTrue(looked_up.wait(2))
+                        if failure == "git":
+                            raise RuntimeError("git failed")
+                        return "a" * 40, True
+                    finally:
+                        finished.set()
+
+                def lookup(*args, **kwargs):
+                    self.assertIs(threading.current_thread(), caller)
+                    self.assertTrue(checking.wait(2))
+                    looked_up.set()
+                    if failure == "lookup":
+                        raise RuntimeError("lookup failed")
+                    return {"mode": "sparse", "hits": []}
+
+                with (
+                    patch.object(kb, "ROOT", root),
+                    patch.object(kb, "KNOWLEDGE_DIR", root),
+                    patch.object(kb, "DB_PATH", root / "missing.db"),
+                    patch.object(kb, "_corpus", return_value=[]),
+                    patch.object(queries, "_snapshot_io", side_effect=lambda: ThreadPoolExecutor(max_workers=1)),
+                    patch.object(queries, "_structured_lookup", return_value=None),
+                    patch.object(queries, "_git_identity", side_effect=identify),
+                    patch.object(queries, "_knowledge_legacy", side_effect=lookup),
+                    patch.object(queries, "_issue_reference") as issue,
+                ):
+                    if failure:
+                        with self.assertRaisesRegex(RuntimeError, failure + " failed"):
+                            queries._compact_search({"query": "processor"})
+                    else:
+                        reply = queries._compact_search({"query": "processor"})
+                        self.assertEqual(reply["snapshot"]["source_revision"], "a" * 40)
+                        self.assertTrue(reply["snapshot"]["source_worktree_dirty"])
+                        self.assertNotIn("_pending_git", json.dumps(reply))
+                    self.assertTrue(finished.is_set())
+                    issue.assert_not_called()
+
+    def test_compact_source_overlap_preserves_index_gate_and_provenance(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "index.json").write_bytes(b"{}")
+            db = root / "index.sqlite3"
+            connect = sqlite3.connect
+
+            def track(*args, **kwargs):
+                connection = connect(*args, **kwargs)
+                opened.append(connection)
+                return connection
+
+            with (
+                patch.object(kb, "ROOT", root),
+                patch.object(kb, "KNOWLEDGE_DIR", root),
+                patch.object(kb, "DB_PATH", db),
+                patch.object(kb, "_corpus", return_value=[]),
+                patch.object(queries, "_snapshot_io", side_effect=lambda: ThreadPoolExecutor(max_workers=1)),
+                patch.object(queries, "_git_identity", return_value=("b" * 40, True)) as identity,
+                patch.object(queries, "_structured_lookup", return_value=None),
+                patch.object(queries, "_knowledge_legacy") as lookup,
+            ):
+                for code in ("index_error", "stale_index"):
+                    with closing(sqlite3.connect(db)) as cx:
+                        if code == "stale_index":
+                            cx.execute("CREATE TABLE index_meta (key TEXT, value TEXT)")
+                    opened = []
+                    try:
+                        with patch.object(queries.sqlite3, "connect", side_effect=track):
+                            result = queries._compact_search({"query": "processor"})
+                        self.assertEqual(len(opened), 1)
+                        # A connection context by itself only ends a transaction.
+                        # Retain a strong reference to rule out incidental GC.
+                        with self.assertRaises(sqlite3.ProgrammingError):
+                            opened[0].execute("SELECT 1")
+                    finally:
+                        for connection in opened:
+                            connection.close()
+                    self.assertEqual(result["status"], code)
+                    self.assertEqual(result["snapshot"]["source_revision"], "b" * 40)
+                    self.assertTrue(result["snapshot"]["source_worktree_dirty"])
+                    self.assertNotIn("_pending_git", json.dumps(result))
+                    lookup.assert_not_called()
+                self.assertEqual(identity.call_count, 2)
+
     def test_git_identity_observes_edits_during_parallel_hashing(self):
         from concurrent.futures import ThreadPoolExecutor
         import hashlib
@@ -619,7 +721,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                 patch.object(kb, "DB_PATH", Path(__file__)), \
                 patch.object(kb, "MODELS", Path(directory)), \
                 patch.object(kb, "search", return_value=[]) as search, \
-                patch.object(queries, "_knowledge_snapshot", side_effect=lambda: {
+                patch.object(queries, "_knowledge_snapshot", side_effect=lambda *, search_pool=None: {
                     "index": {"state": "available"}}), \
                 patch.object(queries, "_structured_lookup", return_value=None) as lookup:
             for attempt in (1, 2):
@@ -1362,7 +1464,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                 stack.enter_context(patch.object(kb, "_corpus_metadata", return_value={}))
                 stack.enter_context(patch.object(queries, "_structured_lookup", return_value=None))
                 stack.enter_context(patch.object(queries, "_knowledge_snapshot",
-                                                 side_effect=lambda: dict(snapshot)))
+                                                 side_effect=lambda *, search_pool=None: dict(snapshot)))
                 stack.enter_context(patch.object(queries, "_trusted_path", return_value=source))
 
                 # The row is returned by real trigram FTS because the metadata
@@ -1566,7 +1668,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
             stack.enter_context(patch.object(kb, "_data_summaries", return_value=summary_pairs))
             stack.enter_context(patch.object(queries, "_structured_lookup", return_value=None))
             stack.enter_context(patch.object(
-                queries, "_knowledge_snapshot", side_effect=lambda: dict(snapshot)))
+                queries, "_knowledge_snapshot", side_effect=lambda *, search_pool=None: dict(snapshot)))
             stack.enter_context(patch.object(queries, "_trusted_path", side_effect=trusted_path))
             for rel, (selector, query, expected_record) in search_targets.items():
                 result = queries.knowledge({
@@ -1655,7 +1757,7 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                     stack.enter_context(patch.object(
                         queries, "_structured_lookup", return_value=None))
                     stack.enter_context(patch.object(
-                        queries, "_knowledge_snapshot", side_effect=lambda: dict(snapshot)))
+                        queries, "_knowledge_snapshot", side_effect=lambda *, search_pool=None: dict(snapshot)))
                     stack.enter_context(patch.object(
                         queries, "_trusted_path", return_value=source))
                     result = queries.knowledge({

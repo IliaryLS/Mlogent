@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict, deque
-from contextlib import closing
+from contextlib import closing, nullcontext
 import hashlib
 import json
 import os
@@ -326,7 +326,6 @@ def _snapshot_io():
     if os.name == "nt":
         from concurrent.futures import ThreadPoolExecutor
         return ThreadPoolExecutor(max_workers=16, thread_name_prefix="kb-source")
-    from contextlib import nullcontext
     return nullcontext()
 
 
@@ -399,7 +398,7 @@ def _source_hashes(sources, roots, pool):
             if row is not None:
                 yield row
 
-def _knowledge_snapshot() -> dict:
+def _knowledge_snapshot(*, search_pool=None) -> dict:
     """Return the same source manifest identity recorded by the KB builder."""
     import kb
 
@@ -408,7 +407,7 @@ def _knowledge_snapshot() -> dict:
     # Resolve fixed roots once per snapshot. Each candidate still needs
     # its own link check, strict resolution, containment check and live hash.
     roots = (kb.ROOT.resolve(), kb.KNOWLEDGE_DIR.resolve())
-    with _snapshot_io() as pool:
+    with (nullcontext(search_pool) if search_pool is not None else _snapshot_io()) as pool:
         partial_source_snapshot = False
         try:
             corpus = kb._corpus(resolve_aliases=False, pool=pool)
@@ -435,7 +434,13 @@ def _knowledge_snapshot() -> dict:
             records.append((rel, digest))
     # Sample Git after the live reads so an edit included in this manifest
     # cannot be paired with a clean status captured before hashing.
-    revision, dirty = _git_identity(kb.ROOT)
+    if search_pool is None:
+        revision, dirty = _git_identity(kb.ROOT)
+        source = {"source_revision": revision, "source_worktree_dirty": dirty}
+    else:
+        # Only compact search supplies a request-scoped pool. Keep the caller
+        # on its own thread for SQLite, resource ownership and cancellation.
+        source = {"_pending_git": search_pool.submit(_git_identity, kb.ROOT)}
     corpus_sha = _manifest_sha256(records)
     index_info = {"state": "missing", "corpus_sha256": None,
                   "source_revision": None, "schema_version": None,
@@ -460,8 +465,7 @@ def _knowledge_snapshot() -> dict:
                           "source_revision": None, "schema_version": None,
                           "chunker_version": None, "embedding_model": None,
                           "embedding_dimensions": None, "source_worktree_dirty": None}
-    return {"scope": "knowledge", "corpus_sha256": corpus_sha,
-            "source_revision": revision, "source_worktree_dirty": dirty,
+    return {"scope": "knowledge", "corpus_sha256": corpus_sha, **source,
             "knowledge_index_sha256": knowledge_index_sha256,
             "index": index_info, "source_snapshot_partial": partial_source_snapshot,
             "_allowed_paths": allowed_paths}
@@ -1038,29 +1042,38 @@ def _compact_search(args: dict) -> dict:
     query = args.get("query")
     structured_fact = _structured_lookup(query.strip() if isinstance(query, str) else query,
                                          args.get("version"))
-    snapshot = _knowledge_snapshot()
-    allowed_paths = snapshot.pop("_allowed_paths", {})
-    index_state = snapshot["index"]["state"]
-    partial_source_snapshot = bool(snapshot.get("source_snapshot_partial"))
-    if index_state == "stale" and structured_fact is None and not partial_source_snapshot:
+    # Start Git only after live hashing. Index eligibility still gates the
+    # lookup. Join Git before emitting any snapshot, error or evidence ref.
+    with _snapshot_io() as pool:
+        snapshot = _knowledge_snapshot(search_pool=pool)
+        allowed_paths = snapshot.pop("_allowed_paths", {})
+        index_state = snapshot["index"]["state"]
+        partial_source_snapshot = bool(snapshot.get("source_snapshot_partial"))
+        stale = index_state == "stale" and structured_fact is None and not partial_source_snapshot
+        invalid = index_state == "invalid" and structured_fact is None
+        if not stale and not invalid:
+            requested_offset = args.get("offset", 0)
+            if type(requested_offset) is not int or not 0 <= requested_offset <= 20:
+                raise ValueError("offset must be an integer from 0 to 20")
+            k = args.get("k", 3)
+            if type(k) is not int or not 1 <= k <= 20:
+                raise ValueError("k must be an integer from 1 to 20")
+            fetch_args = dict(args)
+            fetch_args["k"] = min(20, k + requested_offset)
+            result = _knowledge_legacy(fetch_args, structured_fact=structured_fact)
+        pending = snapshot.pop("_pending_git", None)
+        if pending is not None:
+            snapshot["source_revision"], snapshot["source_worktree_dirty"] = pending.result()
+    if stale:
         return {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "unavailable",
                 "status": "stale_index", "degraded": True, "snapshot": snapshot,
                 "hits": [], "official_terms": [], "truncated": False,
                 "error": {"code": "stale_index", "message": "Active index corpus does not match current sources; rebuild or publish a matching index."}}
-    if index_state == "invalid" and structured_fact is None:
+    if invalid:
         return {"schema": "mlog-kb-compact/v1", "action": "search", "mode": "unavailable",
                 "status": "index_error", "degraded": True, "snapshot": snapshot,
                 "hits": [], "official_terms": [], "truncated": False,
                 "error": {"code": "index_error", "message": "Active index metadata cannot be read safely."}}
-    requested_offset = args.get("offset", 0)
-    if type(requested_offset) is not int or not 0 <= requested_offset <= 20:
-        raise ValueError("offset must be an integer from 0 to 20")
-    k = args.get("k", 3)
-    if type(k) is not int or not 1 <= k <= 20:
-        raise ValueError("k must be an integer from 1 to 20")
-    fetch_args = dict(args)
-    fetch_args["k"] = min(20, k + requested_offset)
-    result = _knowledge_legacy(fetch_args, structured_fact=structured_fact)
     if result.get("mode") == "structured":
         structured = _structured_compact(result, snapshot, allowed_paths)
         structured["budget"] = {"limit_bytes": _budget(args), "response_bytes": 0,
