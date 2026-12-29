@@ -238,10 +238,14 @@ class McpKnowledgeAccess(unittest.TestCase):
                     finally:
                         finished.set()
 
-                def lookup(*args, **kwargs):
+                def lookup(args, *, structured_fact, checked_snapshot):
                     self.assertIs(threading.current_thread(), caller)
                     self.assertTrue(checking.wait(2))
                     looked_up.set()
+                    self.assertEqual(args["query"], "processor")
+                    self.assertIsNone(structured_fact)
+                    self.assertEqual(checked_snapshot["index"]["state"], "missing")
+                    self.assertEqual(checked_snapshot["corpus_sha256"], queries._manifest_sha256([]))
                     if failure == "lookup":
                         raise RuntimeError("lookup failed")
                     return {"mode": "sparse", "hits": []}
@@ -1589,16 +1593,20 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                      b"", raw_hash))
                 conn.execute("INSERT INTO fts(rowid,text,heading,path) VALUES (1,?,?,?)",
                              (record_text, metadata_text, rel))
-                conn.execute("INSERT INTO index_meta VALUES (?,?)",
-                             ("data_record_text_version", "record-content-v2"))
+                corpus = queries._manifest_sha256([(rel, raw_hash)])
+                conn.executemany("INSERT INTO index_meta VALUES (?,?)", [
+                    ("data_record_text_version", "record-content-v2"),
+                    ("corpus_manifest_sha256", corpus), ("source_revision", "b" * 40),
+                ])
                 conn.commit()
+                metadata = dict(conn.execute("SELECT key,value FROM index_meta"))
 
             allowed = {rel: source}
             snapshot = {
-                "scope": "knowledge", "corpus_sha256": "a" * 64,
+                "scope": "knowledge", "corpus_sha256": corpus,
                 "source_revision": "b" * 40, "source_worktree_dirty": False,
                 "knowledge_index_sha256": "c" * 64,
-                "index": {"state": "available"}, "_allowed_paths": allowed,
+                "index": queries._index_info(metadata, corpus), "_allowed_paths": allowed,
             }
             with ExitStack() as stack:
                 stack.enter_context(patch.dict(os.environ, {"KB_MODE": "sparse"}))
@@ -1793,11 +1801,13 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
         self.assertEqual(metadata["data_record_text_version"], "record-content-v2")
         self.assertEqual(metadata["chunker_version"], "kb-chunker-v3")
 
+        corpus = metadata["corpus_manifest_sha256"]
         snapshot = {
-            "scope": "knowledge", "corpus_sha256": "a" * 64,
-            "source_revision": "b" * 40, "source_worktree_dirty": False,
+            "scope": "knowledge", "corpus_sha256": corpus,
+            "source_revision": metadata["source_revision"],
+            "source_worktree_dirty": metadata["source_worktree_dirty"] == "1",
             "knowledge_index_sha256": "c" * 64,
-            "index": {"state": "available"}, "_allowed_paths": allowed,
+            "index": queries._index_info(metadata, corpus), "_allowed_paths": allowed,
         }
 
         def trusted_path(path_text, *, scope, allowed_paths=None):
@@ -1880,16 +1890,20 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                              metadata_text, record_text, b"", raw_hash))
                     conn.execute("INSERT INTO fts(rowid,text,heading,path) "
                                  "SELECT id,text,heading,path FROM chunks")
-                    conn.execute("INSERT INTO index_meta VALUES (?,?)",
-                                 ("data_record_text_version", "record-content-v2"))
+                    corpus = queries._manifest_sha256([(rel, raw_hash)])
+                    conn.executemany("INSERT INTO index_meta VALUES (?,?)", [
+                        ("data_record_text_version", "record-content-v2"),
+                        ("corpus_manifest_sha256", corpus), ("source_revision", "b" * 40),
+                    ])
                     conn.commit()
+                    metadata = dict(conn.execute("SELECT key,value FROM index_meta"))
 
                 allowed = {rel: source}
                 snapshot = {
-                    "scope": "knowledge", "corpus_sha256": "a" * 64,
+                    "scope": "knowledge", "corpus_sha256": corpus,
                     "source_revision": "b" * 40, "source_worktree_dirty": False,
                     "knowledge_index_sha256": "c" * 64,
-                    "index": {"state": "available"}, "_allowed_paths": allowed,
+                    "index": queries._index_info(metadata, corpus), "_allowed_paths": allowed,
                 }
                 with ExitStack() as stack:
                     stack.enter_context(patch.dict(os.environ, {"KB_MODE": "sparse"}))
@@ -2224,8 +2238,10 @@ assert limit == mlogsim.POWER_PROFILE_MAX_PER_SECOND
                 "_allowed_paths": {},
             }
 
-            def keyword_search(args, *, structured_fact):
+            def keyword_search(args, *, structured_fact, checked_snapshot):
                 self.assertIsNone(structured_fact)
+                self.assertEqual(checked_snapshot["index"], base_snapshot["index"])
+                self.assertEqual(checked_snapshot["corpus_sha256"], base_snapshot["corpus_sha256"])
                 return {"mode": "keyword", "count": 1,
                         "hits": kb_grep.search(args["query"], k=6,
                                                root=str(knowledge_dir))}
