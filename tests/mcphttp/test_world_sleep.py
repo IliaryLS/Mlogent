@@ -155,6 +155,49 @@ class UDPReceiver(asyncio.DatagramProtocol):
         self.received.put_nowait((data, addr))
 
 
+async def read_front_packet(reader):
+    # After TCP registration the proxy can send keepalives even while relaying
+    # the backend. Leave the caller's deadline around the entire read.
+    while True:
+        packet = await read_packet(reader)
+        if packet != KEEPALIVE:
+            return packet
+
+
+async def assert_front_closed(reader):
+    # A due keepalive may race the backend FIN. One deadline still requires EOF.
+    tail = await asyncio.wait_for(reader.read(), 1)
+    heartbeat = frame(KEEPALIVE)
+    for offset in range(0, len(tail), len(heartbeat)):
+        if tail[offset:offset + len(heartbeat)] != heartbeat:
+            raise AssertionError(f'Unexpected data before EOF: {tail[offset:]!r}')
+
+
+class FrontPacketTests(unittest.IsolatedAsyncioTestCase):
+    def stream(self, data):
+        reader = asyncio.StreamReader()
+        reader.feed_data(data)
+        reader.feed_eof()
+        return reader
+
+    async def test_front_reader_preserves_order_and_rejects_broken_frames(self):
+        heartbeat = frame(KEEPALIVE)
+        reader = self.stream(heartbeat + frame(KEEPALIVE + b'x') + frame(b'kick') + heartbeat + frame(b'game-update'))
+        self.assertEqual(await read_front_packet(reader), KEEPALIVE + b'x')
+        self.assertEqual(await read_front_packet(reader), b'kick')
+        self.assertEqual(await read_front_packet(reader), b'game-update')
+        for broken in (b'\x00\x00', heartbeat[:1], heartbeat[:2], heartbeat[:-1]):
+            with self.subTest(broken=broken), self.assertRaises((ValueError, asyncio.IncompleteReadError)):
+                await read_front_packet(self.stream(heartbeat + broken))
+
+    async def test_front_close_accepts_only_complete_keepalives(self):
+        heartbeat = frame(KEEPALIVE)
+        await assert_front_closed(self.stream(heartbeat * 2))
+        for extra in (frame(b'fake-kick'), frame(b'\xfe\x03'), heartbeat[:-1], b'\x00'):
+            with self.subTest(extra=extra), self.assertRaises(AssertionError):
+                await assert_front_closed(self.stream(heartbeat + extra))
+
+
 class SleepProxyTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.owner = SimpleNamespace(ensure_awake=AsyncMock(), restore_peer=AsyncMock(),
@@ -193,7 +236,7 @@ class SleepProxyTests(unittest.IsolatedAsyncioTestCase):
         packet = await read_packet(reader)
         identity, = struct.unpack('>i', packet[2:])
         self.transport.sendto(register(3, identity), ('127.0.0.1', self.proxy.port))
-        self.assertEqual(await read_packet(reader), register(3))
+        self.assertEqual(await asyncio.wait_for(read_front_packet(reader), 2), register(3))
         return reader, writer
 
     async def test_discovery_and_bare_handshake_do_not_wake(self):
@@ -242,23 +285,23 @@ class SleepProxyTests(unittest.IsolatedAsyncioTestCase):
             self.fail('No available backend TCP+UDP test port')
         reader, writer = await self.connect()
         writer.write(frame(b'\x03\x00\x01\x00X')); await writer.drain()
-        self.assertEqual(await asyncio.wait_for(read_packet(reader), 2), b'world-stream:\x03\x00\x01\x00X')
+        self.assertEqual(await asyncio.wait_for(read_front_packet(reader), 2), b'world-stream:\x03\x00\x01\x00X')
         self.owner.restore_peer.assert_awaited_once_with(901, '127.0.0.1')
         self.transport.sendto(b'udp-update', ('127.0.0.1', self.proxy.port))
         data, _ = await asyncio.wait_for(self.udp.received.get(), 1)
         self.assertEqual(data, b'echo:udp-update')
         writer.write(frame(b'game-update')); await writer.drain()
-        self.assertEqual(await read_packet(reader), b'game-update')
-        self.assertEqual(await read_packet(reader), b'actual-kick-reason')
+        self.assertEqual(await asyncio.wait_for(read_front_packet(reader), 2), b'game-update')
+        self.assertEqual(await asyncio.wait_for(read_front_packet(reader), 2), b'actual-kick-reason')
         # A normal backend close cannot append the proxy's fake wake kick.
-        self.assertEqual(await asyncio.wait_for(reader.read(), 1), b'')
+        await assert_front_closed(reader)
 
     async def test_failed_boot_returns_configured_kick_and_closes(self):
         self.owner.ensure_awake.side_effect = RuntimeError('boot failed')
         reader, writer = await self.connect()
         writer.write(frame(b'\x03hello')); await writer.drain()
-        self.assertEqual(await asyncio.wait_for(read_packet(reader), 1), b'fake-kick')
-        self.assertEqual(await asyncio.wait_for(reader.read(), 1), b'')
+        self.assertEqual(await asyncio.wait_for(read_front_packet(reader), 1), b'fake-kick')
+        await assert_front_closed(reader)
 
 
 class SleepLifecycleTests(unittest.IsolatedAsyncioTestCase):
