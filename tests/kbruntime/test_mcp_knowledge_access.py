@@ -269,6 +269,30 @@ class McpKnowledgeAccess(unittest.TestCase):
                         rows.close()
                         check_pending()
 
+    def test_source_queue_keeps_front_future_tracked_while_waiting(self):
+        from concurrent.futures import Future
+        from unittest.mock import Mock
+
+        # Simulate an interruption on the waiting thread before a worker
+        # starts. Cover both a full window and a short final window.
+        for count in (1, 64):
+            with self.subTest(count=count):
+                jobs = []
+
+                def submit(fn, item):
+                    future = Future()
+                    jobs.append(future)
+                    return future
+
+                pool = Mock()
+                pool.submit.side_effect = submit
+                results = queries._ordered_source_map(pool, str, range(count))
+                with patch.object(Future, "result", side_effect=InterruptedError("wait interrupted")):
+                    with self.assertRaises(InterruptedError):
+                        next(results)
+                self.assertEqual(len(jobs), min(32, count))
+                self.assertTrue(all(job.cancelled() for job in jobs))
+
     def test_queued_read_rejects_redirection_after_reservation(self):
         from concurrent.futures import ThreadPoolExecutor
 
