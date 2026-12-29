@@ -182,6 +182,93 @@ class McpKnowledgeAccess(unittest.TestCase):
                 ):
                     self.assertEqual(list(queries._source_hashes(sources, (root,), pool)), [])
 
+    def test_source_queue_rechecks_each_parent_at_read_time(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event, get_ident
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / "nested"
+            folder.mkdir()
+            first, second = folder / "a.md", folder / "b.md"
+            for path in (first, second):
+                path.write_bytes(b"expected")
+            original_check = Path.is_symlink
+            for workers in (1, 2):
+                with self.subTest(workers=workers):
+                    ready, redirected = Event(), Event()
+                    readers = {}
+
+                    def check(path):
+                        if path == second:
+                            # B has resolved its path. Redirect its parent only
+                            # after A has checked the same directory.
+                            self.assertTrue(ready.wait(5))
+                            readers["b"] = get_ident()
+                            redirected.set()
+                        return (path == folder and redirected.is_set()) or original_check(path)
+
+                    def read(path):
+                        self.assertEqual(path, first, "followed the replaced parent")
+                        readers["a"] = get_ident()
+                        ready.set()
+                        if workers > 1:
+                            self.assertTrue(redirected.wait(5))
+                        return b"expected"
+
+                    with (
+                        patch.object(Path, "is_symlink", check),
+                        patch.object(Path, "read_bytes", read),
+                        ThreadPoolExecutor(max_workers=workers) as pool,
+                    ):
+                        rows = list(queries._source_hashes([(first, None), (second, None)], (root,), pool))
+                    self.assertEqual([row[1] for row in rows], [first])
+                    self.assertEqual(len(set(readers.values())), workers)
+
+    def test_source_queue_closes_both_stages_on_failure_or_consumer_exit(self):
+        from unittest.mock import Mock
+
+        # Run work only when demanded, leaving both queues observably pending.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            sources = [(root / f"{i}.md", None) for i in range(100)]
+            for path, _ in sources:
+                path.touch()
+
+            for fail in (True, False):
+                with self.subTest(fail=fail):
+                    jobs = {"resolve": [], "hash": []}
+
+                    def submit(fn, item):
+                        job = Mock()
+                        job.result.side_effect = lambda: fn(item)
+                        jobs["resolve" if fn is queries._resolve_source else "hash"].append(job)
+                        return job
+
+                    def check_pending():
+                        for stage, group in jobs.items():
+                            pending = [job for job in group if not job.result.called]
+                            self.assertTrue(pending, stage)
+                            for job in pending:
+                                job.cancel.assert_called_once_with()
+
+                    pool = Mock()
+                    pool.submit.side_effect = submit
+                    rows = queries._source_hashes(sources, (root,), pool)
+                    if fail:
+                        with patch.object(Path, "read_bytes", side_effect=PermissionError("unreadable")):
+                            try:
+                                next(rows)
+                            except PermissionError:
+                                # Keep the traceback alive. Cleanup must be synchronous.
+                                check_pending()
+                            else:
+                                self.fail("source read failure was swallowed")
+                    else:
+                        self.assertEqual(next(rows)[1], sources[0][0])
+                        rows.close()
+                        check_pending()
+
     def test_queued_read_rejects_redirection_after_reservation(self):
         from concurrent.futures import ThreadPoolExecutor
 
